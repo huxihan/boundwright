@@ -1,0 +1,44 @@
+[build-system]
+requires = []
+build-backend = "_bw_build_backend"
+backend-path = ["."]
+
+[project]
+name = "boundwright"
+version = "0.3.0"
+description = "Boundwright: Zero-dependency Statechart blueprint, Mini-TLC bounded model checker, and progressive repository hardening guardrails for AI-assisted engineering."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [
+  { name = "Boundwright Contributors" },
+]
+keywords = [
+  "boundwright",
+  "statechart",
+  "ai-engineering",
+  "architecture",
+  "hardening",
+  "model-checking",
+  "skills",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = []
+
+[project.scripts]
+bw = "boundwright.cli:main"
+boundwright = "boundwright.cli:main"
+
+[project.urls]
+Repository = "https://github.com/huxihan/boundwright"

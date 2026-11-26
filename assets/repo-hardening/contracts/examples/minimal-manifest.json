@@ -1,0 +1,241 @@
+{
+  "contractVersion": "1.0",
+  "coverageLedger": {
+    "tier1UnitMatrix": [
+      {
+        "adoptionMode": "adopted-existing",
+        "boundCaseName": "test_submit_verified",
+        "boundTestFile": "tests/posts/test_post_kernel.py",
+        "diagnosticStatus": "VERIFIED",
+        "kind": "allowed",
+        "moduleId": "posts",
+        "required": true,
+        "requiredAssertionKind": "positive-assertion",
+        "stateMachineId": "post-lifecycle",
+        "status": "bound",
+        "targetId": "tier1:post-lifecycle#p-submit",
+        "transitionId": "p-submit"
+      },
+      {
+        "adoptionMode": "adopted-existing",
+        "boundCaseName": "test_schedule_plan_todo",
+        "boundTestFile": "tests/posts/test_post_kernel.py",
+        "diagnosticStatus": "PLAN",
+        "kind": "allowed",
+        "moduleId": "posts",
+        "required": true,
+        "requiredAssertionKind": "native-todo-or-skip",
+        "stateMachineId": "post-lifecycle",
+        "status": "bound",
+        "targetId": "tier1:post-lifecycle#p-schedule",
+        "transitionId": "p-schedule"
+      }
+    ],
+    "tier2BoundaryContracts": [
+      {
+        "aligned": true,
+        "boundCaseName": "test_share_card_readonly_contract",
+        "boundTestFile": "tests/contracts/test_posts_share_contract.py",
+        "boundaryId": "share-handoff",
+        "diagnosticStatus": "VERIFIED",
+        "moduleId": "posts",
+        "peerModuleIds": [
+          "im"
+        ],
+        "required": true,
+        "status": "bound",
+        "targetId": "tier2:posts:share-handoff"
+      }
+    ],
+    "tier3TargetedSmoke": []
+  },
+  "existingHandwrittenTests": [
+    {
+      "discoveredFrom": "workspace",
+      "path": "tests/posts/test_post_kernel.py",
+      "protection": "preserve-never-overwrite",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "freshnessGates": [],
+  "generatedAt": "2026-11-25T08:00:00+00:00",
+  "hostStack": {
+    "contractRunner": {
+      "commandTemplate": "python3 -m unittest {files}",
+      "name": "unittest"
+    },
+    "languages": [
+      "python"
+    ],
+    "linter": {
+      "boundaryMechanism": "python-ast-boundary-gate",
+      "commandTemplate": null,
+      "name": "python-ast"
+    },
+    "monorepoProjects": [
+      "."
+    ],
+    "packageManager": null,
+    "profileRefs": [
+      "profile-1"
+    ],
+    "smokeRunner": {
+      "commandTemplate": null,
+      "name": null
+    },
+    "tsconfigPaths": [],
+    "unitRunner": {
+      "commandTemplate": "python3 -m unittest {files}",
+      "name": "unittest",
+      "skipSyntax": "@unittest.skip",
+      "todoSyntax": "@unittest.skip"
+    }
+  },
+  "manifestId": "hardening-synthetic-community",
+  "modules": [
+    {
+      "allowedNewFileGlobs": [
+        "server/posts/**/*kernel*",
+        "server/posts/**/*sprout*",
+        "tests/contracts/*posts*",
+        "tests/posts/**"
+      ],
+      "approvedDigest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "entangledPaths": [],
+      "forbiddenImports": [
+        "http",
+        "importlib",
+        "redis",
+        "socket",
+        "sqlalchemy",
+        "subprocess",
+        "urllib"
+      ],
+      "gates": [
+        "ratchet-no-increase",
+        "pure-seam-matrix-tests"
+      ],
+      "governanceLevel": "L2",
+      "governanceStatus": "approved",
+      "mode": "active-hardening",
+      "moduleId": "posts",
+      "name": "帖子发布（合成示例）",
+      "ownedPaths": [
+        "server/posts/models.py",
+        "server/posts/service.py"
+      ],
+      "publicEntryPaths": [
+        "server/posts/service.py"
+      ],
+      "pureKernelGlobs": [
+        "server/posts/**/*kernel*",
+        "server/posts/**/*sprout*"
+      ],
+      "pureKernelPaths": [],
+      "staticCheckCommands": [],
+      "testSuites": {
+        "tier1Unit": [
+          "python3 -m unittest tests/posts/test_post_kernel.py"
+        ],
+        "tier2Contracts": [
+          {
+            "boundaryId": "share-handoff",
+            "command": "python3 -m unittest tests/contracts/test_posts_share_contract.py",
+            "peerModuleIds": [
+              "im"
+            ]
+          }
+        ],
+        "tier3Smoke": []
+      }
+    },
+    {
+      "allowedNewFileGlobs": [],
+      "approvedDigest": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "entangledPaths": [],
+      "forbiddenImports": [],
+      "gates": [],
+      "governanceLevel": "L0",
+      "governanceStatus": "deferred",
+      "mode": "black-box-protected-zone",
+      "moduleId": "im",
+      "name": "即时通讯（合成黑盒保护区）",
+      "ownedPaths": [],
+      "publicEntryPaths": [],
+      "pureKernelGlobs": [],
+      "pureKernelPaths": [],
+      "staticCheckCommands": [],
+      "testSuites": {
+        "tier1Unit": [],
+        "tier2Contracts": [],
+        "tier3Smoke": []
+      }
+    }
+  ],
+  "project": {
+    "id": "synthetic-community",
+    "name": "合成社区示例"
+  },
+  "protectedZones": [
+    {
+      "blocking": false,
+      "governanceLevel": "L0",
+      "kind": "module",
+      "mode": "black-box",
+      "moduleId": "im",
+      "paths": [],
+      "reason": "L0 暂缓模块黑盒禁区"
+    }
+  ],
+  "routingIndex": {
+    "freshnessWatchPaths": {},
+    "moduleOwnedMap": {
+      "posts": [
+        "server/posts/models.py",
+        "server/posts/service.py"
+      ]
+    },
+    "publicEntryPaths": {
+      "posts": [
+        "server/posts/service.py"
+      ]
+    },
+    "sharedObjectPaths": {}
+  },
+  "sourceAnchors": {
+    "allVerified": true,
+    "files": [
+      {
+        "actualDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "digestScope": "full",
+        "expectedDigest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "materialRef": "material-1#read-1",
+        "path": "server/posts/service.py",
+        "status": "verified"
+      }
+    ],
+    "mode": "workspace"
+  },
+  "upstream": {
+    "investigations": [
+      {
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "id": "investigation-1",
+        "round": 1,
+        "seriesId": "series-1"
+      }
+    ],
+    "statechartIr": {
+      "contractVersion": "3.0",
+      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "irVersion": "1.0",
+      "model": {
+        "contractVersion": "3.0",
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "modelId": "model-community",
+        "revision": 1
+      }
+    }
+  },
+  "verificationStatus": "static-verified"
+}

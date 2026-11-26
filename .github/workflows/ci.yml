@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run unit suites, contract builds, on-demand self-bootstrap hardening verify, and link checks
+        run: |
+          python3 tests/run_all.py --contracts --links
+          python3 -m boundwright verify --workspace . --require-runtime
+
+      - name: Offline wheel build, isolated venv install, and global bw CLI smoke check
+        run: |
+          python3 -c 'import _bw_build_backend as b; print(b.build_wheel("/tmp/bw-ci-wheel"))'
+          python3 -m venv /tmp/bw-ci-venv
+          /tmp/bw-ci-venv/bin/pip install --no-index --no-deps /tmp/bw-ci-wheel/*.whl
+          /tmp/bw-ci-venv/bin/bw doctor --workspace . --json
+          /tmp/bw-ci-venv/bin/bw status --workspace . --json
+          /tmp/bw-ci-venv/bin/bw playground --output /tmp/bw-ci-playground --json

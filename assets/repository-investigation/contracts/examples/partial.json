@@ -1,0 +1,294 @@
+{
+  "investigation": {
+    "contractVersion": "1.0",
+    "seriesId": "series-1",
+    "id": "investigation-1",
+    "requestId": "request-1",
+    "round": 1,
+    "previous": {
+      "value": null,
+      "reason": "合成示例没有此项依据",
+      "refs": []
+    },
+    "goal": "系统全貌初查（合成空目录）",
+    "startedAt": "2026-11-03T17:00:00+08:00",
+    "endedAt": "2026-11-03T17:00:00+08:00",
+    "status": "finalized",
+    "result": "partial",
+    "resultReasons": [
+      "合成预算耗尽"
+    ]
+  },
+  "request": {
+    "requestId": "request-1",
+    "goal": "系统全貌初查（合成空目录）",
+    "goalSource": "default",
+    "roots": [
+      {
+        "rootId": "root-1",
+        "path": "/synthetic/root-1",
+        "projects": [
+          "."
+        ],
+        "git": {
+          "value": null,
+          "reason": "合成示例没有此项依据",
+          "refs": []
+        }
+      }
+    ],
+    "scope": {
+      "declared": [
+        "root-1:."
+      ],
+      "peripheral": [],
+      "excluded": [],
+      "focus": [],
+      "actual": []
+    },
+    "context": [],
+    "policy": {
+      "outputRoot": "/synthetic-output",
+      "authorizationSource": "合成授权，不授予真实访问权限",
+      "ignore": "conservative",
+      "sensitiveRules": [
+        "默认敏感项"
+      ],
+      "links": "reject",
+      "budgets": {
+        "candidates": 2000,
+        "perFileBytes": 131072,
+        "totalBytes": 2097152,
+        "visibleBytes": 16384,
+        "toolCalls": 120,
+        "activeSeconds": 900
+      },
+      "capabilities": [
+        "synthetic"
+      ],
+      "extraActions": []
+    },
+    "previous": {
+      "value": null,
+      "reason": "合成示例没有此项依据",
+      "refs": []
+    },
+    "followup": []
+  },
+  "roots": [
+    {
+      "rootId": "root-1",
+      "path": "/synthetic/root-1",
+      "projects": [
+        "."
+      ],
+      "git": {
+        "value": null,
+        "reason": "合成示例没有此项依据",
+        "refs": []
+      }
+    }
+  ],
+  "scope": {
+    "declared": [
+      "root-1:."
+    ],
+    "peripheral": [],
+    "excluded": [],
+    "focus": [],
+    "actual": []
+  },
+  "technicalProfile": {
+    "facets": [
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "environment",
+        "status": "not-found",
+        "scope": "合成空目录",
+        "refs": [],
+        "reason": "合成示例未发现声明"
+      },
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "dependency",
+        "status": "not-found",
+        "scope": "合成空目录",
+        "refs": [],
+        "reason": "合成示例未发现声明"
+      },
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "selection",
+        "status": "not-found",
+        "scope": "合成空目录",
+        "refs": [],
+        "reason": "合成示例未发现声明"
+      },
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "middleware",
+        "status": "not-found",
+        "scope": "合成空目录",
+        "refs": [],
+        "reason": "合成示例未发现声明"
+      }
+    ],
+    "entries": []
+  },
+  "coverage": {
+    "budgets": {
+      "candidates": 2000,
+      "perFileBytes": 131072,
+      "totalBytes": 2097152,
+      "visibleBytes": 16384,
+      "toolCalls": 120,
+      "activeSeconds": 900
+    },
+    "processedBytes": {
+      "value": 56,
+      "reason": "",
+      "refs": []
+    },
+    "visibleBytes": {
+      "value": 56,
+      "reason": "",
+      "refs": []
+    },
+    "candidateCount": {
+      "value": 0,
+      "reason": "",
+      "refs": []
+    },
+    "toolCalls": {
+      "value": 0,
+      "reason": "",
+      "refs": []
+    },
+    "activeSeconds": {
+      "value": 0,
+      "reason": "",
+      "refs": []
+    },
+    "currentReadIds": [
+      "read-1"
+    ],
+    "excluded": [],
+    "limitations": [
+      "合成预算耗尽"
+    ],
+    "snapshot": "non-atomic"
+  },
+  "handoff": {
+    "observationRefs": [
+      "observation-1"
+    ],
+    "itemRefs": [],
+    "blockingGapRefs": [],
+    "nonBlockingGapRefs": [],
+    "next": [
+      "仅供契约演示，不批准后续文档表达"
+    ],
+    "responses": [],
+    "checks": {
+      "mechanical": {
+        "status": "not-run",
+        "source": "合成示例",
+        "date": "2026-11-03T17:00:00+08:00",
+        "reason": "未执行该层验收"
+      },
+      "host": {
+        "status": "not-run",
+        "source": "合成示例",
+        "date": "2026-11-03T17:00:00+08:00",
+        "reason": "未执行该层验收"
+      },
+      "independent": {
+        "status": "not-run",
+        "source": "合成示例",
+        "date": "2026-11-03T17:00:00+08:00",
+        "reason": "未执行该层验收"
+      }
+    }
+  },
+  "idRegistry": [
+    "material-1",
+    "read-1",
+    "observation-1",
+    "context-1",
+    "investigation-1"
+  ],
+  "materials": [
+    {
+      "id": "material-1",
+      "rootId": "root-1",
+      "path": "cancel.py",
+      "type": "code",
+      "discoveredBy": "合成候选",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-1",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            1
+          ],
+          "visibleRange": [
+            1,
+            1
+          ],
+          "readAt": "2026-11-03T17:00:00+08:00",
+          "digest": "db1d5c38a36a675c9920ab02cc6d3b95e027f746f075bfe1dee54eed636f4a21",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 56,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 56,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成片段，非真实回执"
+        }
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "id": "observation-1",
+      "statement": "合成片段在非 pending 时抛出异常",
+      "scope": "root-1:cancel.py:1",
+      "readRefs": [
+        "read-1"
+      ],
+      "validity": "current"
+    }
+  ],
+  "leads": [],
+  "items": [],
+  "context": [
+    {
+      "id": "context-1",
+      "kind": "user-report",
+      "source": "合成用户",
+      "date": "2026-11-03T17:00:00+08:00",
+      "statement": "尚未启用，计划废弃",
+      "representation": "summary",
+      "confirmation": "reported",
+      "readRefs": []
+    }
+  ],
+  "gaps": [],
+  "discrepancies": [],
+  "diagnostics": []
+}

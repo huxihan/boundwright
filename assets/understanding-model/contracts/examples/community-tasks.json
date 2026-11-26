@@ -1,0 +1,117 @@
+{
+  "contractVersion": "1.0",
+  "modelId": "model-community",
+  "partitionRef": "partition-6b525996c4303cd89c300088@1",
+  "revision": 1,
+  "tasks": [
+    {
+      "dependencyRefs": [],
+      "id": "task-a44f1b975171163546d46ba5",
+      "inputRefs": [
+        "input-8a06795e89a1d4bed7cab828"
+      ],
+      "modelRefs": [
+        "author@1",
+        "c-author@1",
+        "c-db-reverse@1",
+        "c-diet-direct-write@1",
+        "c-diet-handoff-plan@1",
+        "c-legacy-publish@1",
+        "c-legacy-service@1",
+        "c-post-flow@1",
+        "c-post-internal@1",
+        "c-post-object@1",
+        "c-posts-purpose@1",
+        "c-posts-scan@1",
+        "c-review-rule@1",
+        "c-scheduled@1",
+        "c-share-handoff@1",
+        "diet-tag-handoff@1",
+        "diet-write@1",
+        "diet-writes-post@1",
+        "post-lifecycle@1",
+        "post-scene@1",
+        "post@1",
+        "posts@1",
+        "review-rule@1",
+        "share-handoff@1"
+      ],
+      "moduleId": "posts",
+      "next": "按蓝图范围检查表达就绪",
+      "partitionRef": "partition-6b525996c4303cd89c300088@1",
+      "previousTaskIds": [],
+      "questionRefs": [],
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "status": "completed"
+    },
+    {
+      "dependencyRefs": [],
+      "id": "task-a898df22bfc74a1ae298c732",
+      "inputRefs": [
+        "input-8a06795e89a1d4bed7cab828"
+      ],
+      "modelRefs": [
+        "c-im-flags@1",
+        "c-im-flow@1",
+        "c-im-hooks@1",
+        "c-im-internal@1",
+        "c-im-purpose@1",
+        "c-im-retry-rule@1",
+        "c-im-session@1",
+        "c-im-user@1",
+        "c-legacy-service@1",
+        "c-share-handoff@1",
+        "connection-lifecycle@1",
+        "im-flags@1",
+        "im-hooks@1",
+        "im-scene@1",
+        "im-session@1",
+        "im-user@1",
+        "im@1",
+        "retry-rule@1",
+        "share-handoff@1"
+      ],
+      "moduleId": "im",
+      "next": "按蓝图范围检查表达就绪",
+      "partitionRef": "partition-6b525996c4303cd89c300088@1",
+      "previousTaskIds": [],
+      "questionRefs": [
+        "question-a8c7fcf54ae8fda0ca09dfc1"
+      ],
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "status": "completed"
+    },
+    {
+      "dependencyRefs": [],
+      "id": "task-a36c443337b53097a1ba3231",
+      "inputRefs": [
+        "input-8a06795e89a1d4bed7cab828"
+      ],
+      "modelRefs": [
+        "c-diet-actor@1",
+        "c-diet-branches@1",
+        "c-diet-direct-write@1",
+        "c-diet-flow@1",
+        "c-diet-handoff-plan@1",
+        "c-diet-purpose@1",
+        "c-diet-stateless@1",
+        "diet-adapter@1",
+        "diet-branches@1",
+        "diet-rule@1",
+        "diet-scene@1",
+        "diet-tag-handoff@1",
+        "diet-write@1",
+        "diet-writes-post@1",
+        "diet@1",
+        "post@1"
+      ],
+      "moduleId": "diet",
+      "next": "按蓝图范围检查表达就绪",
+      "partitionRef": "partition-6b525996c4303cd89c300088@1",
+      "previousTaskIds": [],
+      "questionRefs": [],
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "status": "completed"
+    }
+  ]
+}

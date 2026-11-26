@@ -1,0 +1,868 @@
+{
+  "checks": {
+    "host": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "示例不是验收结果",
+      "source": "合成示例",
+      "status": "not-run"
+    },
+    "independent": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "示例不是验收结果",
+      "source": "合成示例",
+      "status": "not-run"
+    },
+    "mechanical": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "示例不是验收结果",
+      "source": "合成示例",
+      "status": "not-run"
+    }
+  },
+  "contractVersion": "1.0",
+  "decisions": [],
+  "entries": [
+    {
+      "freezeRefs": [],
+      "id": "purpose",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。"
+      },
+      "kind": "purpose",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "writer",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：快照提交器是执行提交协议的运行参与者。"
+      },
+      "kind": "object",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "快照提交器是执行提交协议的运行参与者。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "snapshot-object",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：候选快照是一次持久提交的目录；目录存在不代表已经生效。"
+      },
+      "kind": "object",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "候选快照是一次持久提交的目录；目录存在不代表已经生效。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "flow",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。"
+      },
+      "kind": "scenario",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "conflict",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：写前版本或包身份冲突时拒绝提交，不写入新快照。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "写前版本或包身份冲突时拒绝提交，不写入新快照。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "lock",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：写入锁由当前提交进程独占持有，其它写入者不得并行提交。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "写入锁由当前提交进程独占持有，其它写入者不得并行提交。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "verify",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：只有回读内容与候选摘要完全一致才允许写入提交清单并发布。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "只有回读内容与候选摘要完全一致才允许写入提交清单并发布。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "rollback",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "no-reuse",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "concurrent",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "internal",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "published",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：指针替换后该快照成为当前读取入口。"
+      },
+      "kind": "scenario",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "指针替换后该快照成为当前读取入口。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "smell-scan",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "decision-io",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。"
+      },
+      "kind": "rule",
+      "moduleId": "snapshot",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    }
+  ],
+  "followups": [],
+  "freezes": [],
+  "handoff": {
+    "limitations": [
+      "合成资料，非真实负责人或实现验收"
+    ],
+    "next": [
+      "按模块深化单轨 3.0 理解"
+    ],
+    "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为"
+  },
+  "impacts": [],
+  "inputs": [
+    {
+      "access": "accessible",
+      "goal": "合成代码观察",
+      "id": "inv-1",
+      "identity": {
+        "bundleId": "bundle-snapshot-protocol",
+        "contractVersion": "1.0",
+        "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "round": 1,
+        "seriesId": "series-snapshot-protocol"
+      },
+      "limitations": [
+        "合成材料，非真实调查"
+      ],
+      "locator": "synthetic/snapshot-protocol",
+      "objects": [
+        {
+          "id": "obs-1",
+          "kind": "observation",
+          "validity": {
+            "reason": "",
+            "status": "current"
+          }
+        }
+      ],
+      "reason": "",
+      "result": "completed",
+      "scope": {
+        "actual": [],
+        "declared": [
+          "root-1:."
+        ],
+        "excluded": [],
+        "focus": [],
+        "peripheral": []
+      },
+      "seriesResult": null,
+      "validity": {
+        "reason": "",
+        "status": "current"
+      }
+    }
+  ],
+  "moduleMappings": [],
+  "modules": [
+    {
+      "basis": "按独立业务责任划分的合成案例",
+      "boundary": "只描述提交协议，不规定孤立目录回收策略",
+      "codeMapping": [
+        "assets/understanding-model/scripts/model_files.py"
+      ],
+      "id": "snapshot",
+      "name": "快照提交",
+      "purpose": "在写入锁内构建候选快照、核对内容并原子发布当前指针",
+      "relatedModuleIds": [],
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "status": "agreed"
+    }
+  ],
+  "previousVersion": null,
+  "project": {
+    "goal": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "",
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "value": "区分写前校验、候选构建、发布与回滚"
+    },
+    "id": "snapshot-protocol",
+    "name": "合成快照提交协议"
+  },
+  "questions": [
+    {
+      "answer": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "待决定",
+        "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+        "sourceRefs": [],
+        "value": null
+      },
+      "entryRefs": [],
+      "id": "cleanup-unknown",
+      "impact": "回滚失败后的去向只能标为 GAP",
+      "moduleIds": [
+        "snapshot"
+      ],
+      "neededFrom": "负责人",
+      "next": "请负责人决定",
+      "question": "释放写入锁失败或残留孤立快照目录如何回收？",
+      "reason": "资料未约定",
+      "relatedQuestionIds": [],
+      "resolutionSourceRefs": [],
+      "route": "owner",
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "status": "open",
+      "statusReason": ""
+    }
+  ],
+  "recordId": "synthetic-snapshot-protocol",
+  "revisions": [],
+  "savedAt": "2026-11-23T00:00:00+08:00",
+  "session": {
+    "activeModuleIds": [
+      "snapshot"
+    ],
+    "goal": "3.0 状态机契约示例",
+    "round": 1,
+    "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为"
+  },
+  "snapshotVersion": 1,
+  "sources": [
+    {
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-23T00:00:00+08:00",
+      "id": "owner-report",
+      "inputRef": null,
+      "intent": "confirm",
+      "kind": "owner",
+      "representation": "summary",
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [],
+      "statement": "合成角色确认以下业务边界、状态与禁令；只确认示例含义。",
+      "synthetic": true,
+      "validity": {
+        "reason": "",
+        "status": "current"
+      }
+    },
+    {
+      "actor": "模块 1 合成调查包",
+      "date": "2026-11-23T00:00:00+08:00",
+      "id": "inv-code",
+      "inputRef": {
+        "inputId": "inv-1",
+        "objectId": "obs-1"
+      },
+      "intent": "report",
+      "kind": "investigation",
+      "representation": "summary",
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "sourceRefs": [],
+      "statement": "合成代码观察：记录文件与符号定位，不代表真实仓库重验。",
+      "synthetic": true,
+      "validity": {
+        "reason": "",
+        "status": "current"
+      }
+    }
+  ],
+  "synthetic": true
+}

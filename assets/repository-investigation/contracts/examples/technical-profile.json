@@ -1,0 +1,960 @@
+{
+  "investigation": {
+    "contractVersion": "1.0",
+    "seriesId": "series-1",
+    "id": "investigation-1",
+    "requestId": "request-1",
+    "round": 1,
+    "previous": {
+      "value": null,
+      "reason": "合成示例没有此项依据",
+      "refs": []
+    },
+    "goal": "系统全貌初查（合成空目录）",
+    "startedAt": "2026-11-03T17:00:00+08:00",
+    "endedAt": "2026-11-03T17:00:00+08:00",
+    "status": "finalized",
+    "result": "completed",
+    "resultReasons": [
+      "合成空目录初查已完成，无实现"
+    ]
+  },
+  "request": {
+    "requestId": "request-1",
+    "goal": "系统全貌初查（合成空目录）",
+    "goalSource": "default",
+    "roots": [
+      {
+        "rootId": "root-1",
+        "path": "/synthetic/root-1",
+        "projects": [
+          "."
+        ],
+        "git": {
+          "value": null,
+          "reason": "合成示例没有此项依据",
+          "refs": []
+        }
+      }
+    ],
+    "scope": {
+      "declared": [
+        "root-1:."
+      ],
+      "peripheral": [],
+      "excluded": [],
+      "focus": [],
+      "actual": []
+    },
+    "context": [],
+    "policy": {
+      "outputRoot": "/synthetic-output",
+      "authorizationSource": "合成授权，不授予真实访问权限",
+      "ignore": "conservative",
+      "sensitiveRules": [
+        "默认敏感项"
+      ],
+      "links": "reject",
+      "budgets": {
+        "candidates": 2000,
+        "perFileBytes": 131072,
+        "totalBytes": 2097152,
+        "visibleBytes": 16384,
+        "toolCalls": 120,
+        "activeSeconds": 900
+      },
+      "capabilities": [
+        "synthetic"
+      ],
+      "extraActions": []
+    },
+    "previous": {
+      "value": null,
+      "reason": "合成示例没有此项依据",
+      "refs": []
+    },
+    "followup": []
+  },
+  "roots": [
+    {
+      "rootId": "root-1",
+      "path": "/synthetic/root-1",
+      "projects": [
+        "."
+      ],
+      "git": {
+        "value": null,
+        "reason": "合成示例没有此项依据",
+        "refs": []
+      }
+    }
+  ],
+  "scope": {
+    "declared": [
+      "root-1:."
+    ],
+    "peripheral": [],
+    "excluded": [],
+    "focus": [],
+    "actual": []
+  },
+  "technicalProfile": {
+    "facets": [
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "environment",
+        "status": "investigated",
+        "scope": "合成清单、锁文件、开发 compose 与装配",
+        "refs": [
+          "read-1",
+          "read-4",
+          "read-5"
+        ],
+        "reason": "合成示例未发现声明"
+      },
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "dependency",
+        "status": "investigated",
+        "scope": "合成清单、锁文件、开发 compose 与装配",
+        "refs": [
+          "read-1",
+          "read-4",
+          "read-5"
+        ],
+        "reason": "合成示例未发现声明"
+      },
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "selection",
+        "status": "investigated",
+        "scope": "合成清单、锁文件、开发 compose 与装配",
+        "refs": [
+          "read-1",
+          "read-4",
+          "read-5"
+        ],
+        "reason": "合成示例未发现声明"
+      },
+      {
+        "rootId": "root-1",
+        "project": ".",
+        "category": "middleware",
+        "status": "investigated",
+        "scope": "合成清单、锁文件、开发 compose 与装配",
+        "refs": [
+          "read-1",
+          "read-4",
+          "read-5"
+        ],
+        "reason": "合成示例未发现声明"
+      }
+    ],
+    "entries": [
+      {
+        "id": "profile-1",
+        "category": "environment",
+        "name": "Python 声明",
+        "rootId": "root-1",
+        "project": ".",
+        "environment": {
+          "value": "development",
+          "reason": "",
+          "refs": [
+            "read-4"
+          ]
+        },
+        "versions": {
+          "declaredConstraint": [],
+          "lockedVersions": [],
+          "runtimeVersions": []
+        },
+        "adoption": [
+          {
+            "status": "declared",
+            "environment": {
+              "value": "development",
+              "reason": "",
+              "refs": [
+                "read-4"
+              ]
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-1"
+            ]
+          },
+          {
+            "status": "integrated",
+            "environment": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-5"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "read-1"
+        ],
+        "usage": {
+          "value": "用户报告未启用",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "planning": {
+          "value": "用户计划迁移",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "rationale": {
+          "value": null,
+          "reason": "没有历史决策依据",
+          "refs": []
+        },
+        "dependency": {
+          "depth": "direct",
+          "role": "runtime",
+          "selectionReason": "合成装配涉及客户端",
+          "omissions": "不调查依赖源码"
+        },
+        "itemRefs": [],
+        "leadRefs": [],
+        "gapRefs": [],
+        "validity": "current"
+      },
+      {
+        "id": "profile-2",
+        "category": "dependency",
+        "name": "queue-client 合成材料",
+        "rootId": "root-1",
+        "project": ".",
+        "environment": {
+          "value": "development",
+          "reason": "",
+          "refs": [
+            "read-4"
+          ]
+        },
+        "versions": {
+          "declaredConstraint": [
+            {
+              "value": ">=1,<3",
+              "reason": "",
+              "refs": [
+                "read-1"
+              ]
+            }
+          ],
+          "lockedVersions": [
+            {
+              "value": "2.1",
+              "reason": "",
+              "refs": [
+                "read-2"
+              ]
+            }
+          ],
+          "runtimeVersions": [
+            {
+              "value": {
+                "version": "2.0",
+                "environment": "development",
+                "recordedAt": "2026-10-01T00:00:00+00:00"
+              },
+              "reason": "",
+              "refs": [
+                "read-3"
+              ]
+            }
+          ]
+        },
+        "adoption": [
+          {
+            "status": "declared",
+            "environment": {
+              "value": "development",
+              "reason": "",
+              "refs": [
+                "read-4"
+              ]
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-1"
+            ]
+          },
+          {
+            "status": "integrated",
+            "environment": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-5"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "read-1",
+          "read-2",
+          "read-5"
+        ],
+        "usage": {
+          "value": "用户报告未启用",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "planning": {
+          "value": "用户计划迁移",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "rationale": {
+          "value": null,
+          "reason": "没有历史决策依据",
+          "refs": []
+        },
+        "dependency": {
+          "depth": "direct",
+          "role": "runtime",
+          "selectionReason": "合成装配涉及客户端",
+          "omissions": "不调查依赖源码"
+        },
+        "itemRefs": [],
+        "leadRefs": [],
+        "gapRefs": [],
+        "validity": "current"
+      },
+      {
+        "id": "profile-3",
+        "category": "selection",
+        "name": "queue-client 合成材料",
+        "rootId": "root-1",
+        "project": ".",
+        "environment": {
+          "value": "development",
+          "reason": "",
+          "refs": [
+            "read-4"
+          ]
+        },
+        "versions": {
+          "declaredConstraint": [],
+          "lockedVersions": [],
+          "runtimeVersions": []
+        },
+        "adoption": [
+          {
+            "status": "declared",
+            "environment": {
+              "value": "development",
+              "reason": "",
+              "refs": [
+                "read-4"
+              ]
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-1"
+            ]
+          },
+          {
+            "status": "integrated",
+            "environment": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-5"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "read-1",
+          "read-2",
+          "read-5"
+        ],
+        "usage": {
+          "value": "用户报告未启用",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "planning": {
+          "value": "用户计划迁移",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "rationale": {
+          "value": null,
+          "reason": "没有历史决策依据",
+          "refs": []
+        },
+        "dependency": {
+          "depth": "direct",
+          "role": "runtime",
+          "selectionReason": "合成装配涉及客户端",
+          "omissions": "不调查依赖源码"
+        },
+        "itemRefs": [],
+        "leadRefs": [],
+        "gapRefs": [],
+        "validity": "current"
+      },
+      {
+        "id": "profile-4",
+        "category": "middleware",
+        "name": "queue-client 合成材料",
+        "rootId": "root-1",
+        "project": ".",
+        "environment": {
+          "value": "development",
+          "reason": "",
+          "refs": [
+            "read-4"
+          ]
+        },
+        "versions": {
+          "declaredConstraint": [],
+          "lockedVersions": [],
+          "runtimeVersions": []
+        },
+        "adoption": [
+          {
+            "status": "declared",
+            "environment": {
+              "value": "development",
+              "reason": "",
+              "refs": [
+                "read-4"
+              ]
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-1"
+            ]
+          },
+          {
+            "status": "integrated",
+            "environment": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-5"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "read-1",
+          "read-2",
+          "read-5"
+        ],
+        "usage": {
+          "value": "用户报告未启用",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "planning": {
+          "value": "用户计划迁移",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "rationale": {
+          "value": null,
+          "reason": "没有历史决策依据",
+          "refs": []
+        },
+        "dependency": {
+          "depth": "direct",
+          "role": "runtime",
+          "selectionReason": "合成装配涉及客户端",
+          "omissions": "不调查依赖源码"
+        },
+        "itemRefs": [],
+        "leadRefs": [],
+        "gapRefs": [],
+        "validity": "current"
+      },
+      {
+        "id": "profile-5",
+        "category": "dependency",
+        "name": "合成锁文件传递依赖汇总",
+        "rootId": "root-1",
+        "project": ".",
+        "environment": {
+          "value": "development",
+          "reason": "",
+          "refs": [
+            "read-4"
+          ]
+        },
+        "versions": {
+          "declaredConstraint": [],
+          "lockedVersions": [],
+          "runtimeVersions": []
+        },
+        "adoption": [
+          {
+            "status": "declared",
+            "environment": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "date": {
+              "value": null,
+              "reason": "合成示例没有此项依据",
+              "refs": []
+            },
+            "refs": [
+              "read-2"
+            ]
+          }
+        ],
+        "evidenceRefs": [
+          "read-2"
+        ],
+        "usage": {
+          "value": "用户报告未启用",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "planning": {
+          "value": "用户计划迁移",
+          "reason": "",
+          "refs": [
+            "context-1"
+          ]
+        },
+        "rationale": {
+          "value": null,
+          "reason": "没有历史决策依据",
+          "refs": []
+        },
+        "dependency": {
+          "depth": "summary",
+          "role": "unknown",
+          "selectionReason": "锁文件传递项汇总；关键客户端单列",
+          "omissions": "12 项不展开源码"
+        },
+        "itemRefs": [],
+        "leadRefs": [],
+        "gapRefs": [],
+        "validity": "current"
+      }
+    ]
+  },
+  "coverage": {
+    "budgets": {
+      "candidates": 2000,
+      "perFileBytes": 131072,
+      "totalBytes": 2097152,
+      "visibleBytes": 16384,
+      "toolCalls": 120,
+      "activeSeconds": 900
+    },
+    "processedBytes": {
+      "value": 270,
+      "reason": "",
+      "refs": []
+    },
+    "visibleBytes": {
+      "value": 270,
+      "reason": "",
+      "refs": []
+    },
+    "candidateCount": {
+      "value": 0,
+      "reason": "",
+      "refs": []
+    },
+    "toolCalls": {
+      "value": 0,
+      "reason": "",
+      "refs": []
+    },
+    "activeSeconds": {
+      "value": 0,
+      "reason": "",
+      "refs": []
+    },
+    "currentReadIds": [
+      "read-1",
+      "read-2",
+      "read-3",
+      "read-4",
+      "read-5"
+    ],
+    "excluded": [],
+    "limitations": [],
+    "snapshot": "non-atomic"
+  },
+  "handoff": {
+    "observationRefs": [],
+    "itemRefs": [],
+    "blockingGapRefs": [],
+    "nonBlockingGapRefs": [
+      "gap-1"
+    ],
+    "next": [
+      "仅供契约演示，不批准后续文档表达"
+    ],
+    "responses": [],
+    "checks": {
+      "mechanical": {
+        "status": "not-run",
+        "source": "合成示例",
+        "date": "2026-11-03T17:00:00+08:00",
+        "reason": "未执行该层验收"
+      },
+      "host": {
+        "status": "not-run",
+        "source": "合成示例",
+        "date": "2026-11-03T17:00:00+08:00",
+        "reason": "未执行该层验收"
+      },
+      "independent": {
+        "status": "not-run",
+        "source": "合成示例",
+        "date": "2026-11-03T17:00:00+08:00",
+        "reason": "未执行该层验收"
+      }
+    }
+  },
+  "idRegistry": [
+    "material-1",
+    "read-1",
+    "material-2",
+    "read-2",
+    "material-3",
+    "read-3",
+    "material-4",
+    "read-4",
+    "material-5",
+    "read-5",
+    "context-1",
+    "profile-1",
+    "profile-2",
+    "profile-3",
+    "profile-4",
+    "difference-1",
+    "gap-1",
+    "profile-5",
+    "investigation-1"
+  ],
+  "materials": [
+    {
+      "id": "material-1",
+      "rootId": "root-1",
+      "path": "manifest.json",
+      "type": "config",
+      "discoveredBy": "合成材料",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-1",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            1
+          ],
+          "visibleRange": [
+            1,
+            1
+          ],
+          "readAt": "2026-11-03T17:00:00+08:00",
+          "digest": "b399cd83ecc56612288f351c734c70e085714ef28a789129e232fa36513da9ee",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 62,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 62,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成画像来源"
+        }
+      ]
+    },
+    {
+      "id": "material-2",
+      "rootId": "root-1",
+      "path": "lock.json",
+      "type": "config",
+      "discoveredBy": "合成材料",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-2",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            1
+          ],
+          "visibleRange": [
+            1,
+            1
+          ],
+          "readAt": "2026-11-03T17:00:00+08:00",
+          "digest": "f98d4e41486594fc1dcc693d53cbcaead47587e57db0c6ade9ab538b4643e1f6",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 44,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 44,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成画像来源"
+        }
+      ]
+    },
+    {
+      "id": "material-3",
+      "rootId": "root-1",
+      "path": "history.log",
+      "type": "runtime-record",
+      "discoveredBy": "合成材料",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-3",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            1
+          ],
+          "visibleRange": [
+            1,
+            1
+          ],
+          "readAt": "2026-11-03T17:00:00+08:00",
+          "digest": "4462de773a4d089076f92ba57adf810da3c045532ed908d4e5913255aab7b9a6",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 55,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 55,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成画像来源"
+        }
+      ]
+    },
+    {
+      "id": "material-4",
+      "rootId": "root-1",
+      "path": "compose.example.yml",
+      "type": "config",
+      "discoveredBy": "合成材料",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-4",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            4
+          ],
+          "visibleRange": [
+            1,
+            4
+          ],
+          "readAt": "2026-11-03T17:00:00+08:00",
+          "digest": "cade357f3b0b15e8669a993dd6df5d608f6a28209abfad0c2f650e3bdef41b85",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 59,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 59,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成画像来源"
+        }
+      ]
+    },
+    {
+      "id": "material-5",
+      "rootId": "root-1",
+      "path": "wiring.py",
+      "type": "code",
+      "discoveredBy": "合成材料",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-5",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            2
+          ],
+          "visibleRange": [
+            1,
+            2
+          ],
+          "readAt": "2026-11-03T17:00:00+08:00",
+          "digest": "02d5eb6246f800fe22824a4e93b4b976cea6ff3cf478c940fa3e6dfa9fe2487c",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 50,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 50,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成画像来源"
+        }
+      ]
+    }
+  ],
+  "observations": [],
+  "leads": [],
+  "items": [],
+  "context": [
+    {
+      "id": "context-1",
+      "kind": "user-report",
+      "source": "合成用户",
+      "date": "2026-11-03T17:00:00+08:00",
+      "statement": "客户端尚未启用，准备迁移",
+      "representation": "summary",
+      "confirmation": "reported",
+      "readRefs": []
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-1",
+      "question": "生产环境及官方兼容语义未知",
+      "goal": "系统全貌初查（合成空目录）",
+      "impact": "不能推出生产部署或兼容性",
+      "next": "没有联网授权，仅记录待核查问题",
+      "itemRefs": [],
+      "refs": [
+        "read-4"
+      ],
+      "resolutionRefs": [],
+      "status": "open",
+      "blocking": false
+    }
+  ],
+  "discrepancies": [
+    {
+      "id": "difference-1",
+      "question": "三种版本为何不同",
+      "goal": "系统全貌初查（合成空目录）",
+      "impact": "不能指定单一实际版本",
+      "next": "补查适用环境与运行时间",
+      "itemRefs": [],
+      "refs": [
+        "read-1",
+        "read-2",
+        "read-3"
+      ],
+      "resolutionRefs": [],
+      "status": "open",
+      "blocking": false
+    }
+  ],
+  "diagnostics": []
+}

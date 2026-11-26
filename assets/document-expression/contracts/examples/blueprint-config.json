@@ -1,0 +1,13 @@
+{
+  "contractVersion": "3.0",
+  "id": "blueprint-default",
+  "title": "系统 Statechart 蓝图",
+  "audience": "接手维护者与项目负责人",
+  "readerGoals": [
+    "先在 L0 看清模块职责、跨模块禁写边界与风险计数",
+    "再在 L1 看置顶风险切片与复合状态图主干",
+    "最后按需查 L2 完备性矩阵、迁移契约卡与治理建议"
+  ],
+  "defaultFilter": "all",
+  "groups": []
+}

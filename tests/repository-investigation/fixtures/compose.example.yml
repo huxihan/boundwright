@@ -1,0 +1,4 @@
+services:
+  queue:
+    image: queue:2.1
+# development only

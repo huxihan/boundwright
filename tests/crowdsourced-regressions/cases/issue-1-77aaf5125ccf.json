@@ -1,0 +1,150 @@
+{
+  "contractVersion": "1.0",
+  "environment": {
+    "nodeMajor": "v22",
+    "os": "Darwin",
+    "pythonVersion": "3.12",
+    "toolCommit": null,
+    "toolVersion": "1.0.0"
+  },
+  "fault": {
+    "category": "uncaught-runtime-exception",
+    "entryFunc": "analyze_machine",
+    "entryRelPath": "assets/document-expression/scripts/statechart_checker.py",
+    "errorCode": "AEK_INTERNAL_EXCEPTION",
+    "exceptionType": "KeyError",
+    "frames": [
+      {
+        "func": "build_ir",
+        "line": 318,
+        "relPath": "assets/document-expression/scripts/statechart_checker.py"
+      },
+      {
+        "func": "analyze_machine",
+        "line": 144,
+        "relPath": "assets/document-expression/scripts/statechart_checker.py"
+      }
+    ],
+    "operator": "statechart_checker.analyze_machine"
+  },
+  "fingerprint": "aek-fault:77aaf5125ccf",
+  "schema": "aek-repro-v1",
+  "topology": {
+    "metrics": {
+      "eventCount": 2,
+      "guardCount": 1,
+      "invariantCount": 1,
+      "maxNestingDepth": 1,
+      "moduleCount": 1,
+      "stateCount": 5,
+      "transitionCount": 5
+    },
+    "modules": [
+      {
+        "id": "M1"
+      }
+    ],
+    "stateMachines": [
+      {
+        "events": [
+          {
+            "id": "E1"
+          },
+          {
+            "id": "E2"
+          }
+        ],
+        "guards": [
+          {
+            "id": "G1"
+          }
+        ],
+        "invariants": [
+          {
+            "id": "I1",
+            "kind": "required-guard",
+            "requiredGuardIds": [
+              "G1"
+            ],
+            "targetStateId": "S5"
+          }
+        ],
+        "kind": "entity-lifecycle",
+        "moduleIds": [
+          "M1"
+        ],
+        "states": [
+          {
+            "id": "S1",
+            "kind": "initial",
+            "parentStateId": null
+          },
+          {
+            "id": "S2",
+            "kind": "compound",
+            "parentStateId": null
+          },
+          {
+            "id": "S3",
+            "kind": "initial",
+            "parentStateId": "S2"
+          },
+          {
+            "id": "S4",
+            "kind": "normal",
+            "parentStateId": "S2"
+          },
+          {
+            "id": "S5",
+            "kind": "final",
+            "parentStateId": null
+          }
+        ],
+        "transitions": [
+          {
+            "diagnosticStatus": null,
+            "eventId": null,
+            "fromStateId": "S1",
+            "guardIds": [],
+            "kind": "allowed",
+            "toStateId": "S2"
+          },
+          {
+            "diagnosticStatus": null,
+            "eventId": null,
+            "fromStateId": "S3",
+            "guardIds": [],
+            "kind": "allowed",
+            "toStateId": "S4"
+          },
+          {
+            "diagnosticStatus": "VERIFIED",
+            "eventId": "E1",
+            "fromStateId": "S4",
+            "guardIds": [
+              "G1"
+            ],
+            "kind": "allowed",
+            "toStateId": "S5"
+          },
+          {
+            "diagnosticStatus": null,
+            "eventId": "E2",
+            "fromStateId": "S4",
+            "guardIds": [],
+            "kind": "forbidden",
+            "toStateId": null
+          },
+          {
+            "diagnosticStatus": "DRIFT",
+            "eventId": "E2",
+            "fromStateId": "S2",
+            "guardIds": [],
+            "kind": "allowed",
+            "toStateId": "S5"
+          }
+        ]
+      }
+    ]
+  }
+}

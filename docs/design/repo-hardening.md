@@ -1,0 +1,54 @@
+# 第五模块：仓库硬化总控、覆盖对账与最小回归路由（`repo-hardening`）
+
+状态：已完成实现并接入本仓库自举闭环。规程入口见 [SKILL.md](../../assets/repo-hardening/SKILL.md)，数据契约见 [hardening-v1.md](../../assets/repo-hardening/contracts/hardening-v1.md)，最小示例见 [minimal-manifest.json](../../assets/repo-hardening/contracts/examples/minimal-manifest.json)。
+
+## 定位与核心分工
+
+在模块 1–4 完成技术画像取证、负责人业务校对、单轨 `3.0` 状态机建模、Mini-TLC 秒验与 `L0–L3` 治理定挡之后，模块 5 解决最后一步工程闭环：**如何指挥并机械核验编码 Agent 围绕用户项目真实技术栈落地物理边界与分层最小回归测试网，使后续每次需求改动只需运行最小必要回归测试集即可控风险交付**。
+
+三方职责严格解耦：
+
+1. **目标仓库自身的原生测试与边界工具**（如 Jest/Vitest/Playwright、`unittest`/`pytest`、`go test`、ESLint、`tsconfig` 等）：长在用户仓库里的真正硬化资产，直接融入用户日常 IDE 与 CI。
+2. **编码 Agent（施工者）**：遵循 [SKILL.md](../../assets/repo-hardening/SKILL.md)，按模块治理挡位在受控白名单内抽离零依赖纯核/Sprout、配置原生边界约束并编写三层原生测试。
+3. **模块 5 确定性脚本（总控、对账与监理）**：100% Python 3 标准库实现，消费模块 1 `technicalProfile` 与模块 4 `statechart-ir.json`，提供写前源码哈希锚定、Default-Deny 范围守卫、跨语言静态边界复核、三层测试双向对账、双粒度存量棘轮、最小回归命令路由与实跑回执封存。
+
+## 核心架构机制
+
+### 1. 双源输入对齐宿主技术栈与写前安全保护（`hardening_store.py`）
+
+- **技术画像驱动 `hostStack`**：从模块 1 `technicalProfile` 与受控材料提取目标仓语言、包管理器、单测运行器、契约/集成测试工具、E2E 框架与静态检查器命令模板，拒绝引入异构外挂测试运行时。
+- **治理审批强校验**：重算模块 `module_binding` 并核对 `approvedDigest`；拒绝 `draft` 未拍板模块与 `needs-review` 摘要过期模块；`L0`（`deferred`）模块仅登记为外围黑盒保护区。
+- **写前源码 SHA-256 锚定与手写资产保护**：核验受控业务源码未偏离上游调查回执摘要；自动识别既有手写测试文件并支持 `adopted-existing` 非侵入纳管，严禁静默覆盖用户既有文件。
+- **原子快照存储**：在 `.boundwright/hardening/` 下沿用 `CURRENT.json + snapshots/snapshot-NNNNNNNN/commit.json` 原子提交协议。
+
+### 2. 默认拒绝范围守卫、跨语言边界复核与双粒度棘轮（`hardening_gates.py`）
+
+- **Default-Deny 改动范围守卫（`check_diff_scope`）**：以激活模块的 `ownedPaths` 与 `allowedNewFileGlobs` 为唯一合法白名单（兼容 `GIT_CONFIG_GLOBAL=/dev/null` 沙箱 `git diff`）。即使 `L0` 黑盒邻接模块尚未展开源码调查（路径列表为空），任何越界触碰邻接目录的行为也会被立即拦截。
+- **跨语言轻量边界与纯核禁令复核（`check_static_boundaries`）**：结合 Python `ast`、支持 `tsconfig.json` 路径别名与剥离注释的 TS/JS 扫描器及常见编译型语言声明式 `import/use` 规则，机械拦截：
+  1. `sharedInfra` 共享底座反向引用业务模块；
+  2. 跨模块绕过 `publicEntryPaths` 直引邻接模块私有实现；
+  3. 纯状态核与 `Sprout` 旁路单元引入数据库、网络、重框架或动态导入原语；
+  4. `L1` 挡位向 `entangledPaths` 纠缠文件内联新增控制流分支。
+- **派生资产新鲜度门禁（`check_freshness_gates`）**：校验上游源码树聚合 SHA-256 与预编译产物摘要同步（如本仓 `ui/inspector/src/` 与离线模板 `inspector-template.html`）。
+- **双粒度存量豁免棘轮（`check_ratchet` / `tighten_ratchet`）**：分离“模型级漂移/病灶条目计数（`modelMetrics`，避免被多文件粗粒度 `codeUnit` 放大）”与“文件级静态特征计数（`fileMetrics`）”，执行严格 `no-increase` 并支持修复后单向收紧防回潮。
+
+### 3. 三层原生测试网与双向覆盖对账（`coverage_ledger.py`）
+
+1. **Tier 1（模块内状态与守卫单测）**：核对状态机每条迁移是否绑定真实原生单测且符合四态语义——`VERIFIED`/`FORBIDDEN` 对应强正负断言、`DRIFT` 对应显式偏差锚点、`PLAN`/`GAP` 强制使用宿主原生 `todo`/`skip`（机械拦截空 `pass`、`assert True` 或把未实现分支伪造为通过）。
+2. **Tier 2（跨模块边界契约测试）**：核对跨模块公开交接（尤其邻接对端为 `L0` 暂缓老模块时）是否建立契约测试锁死输入输出语义。
+3. **Tier 3（高风险协调链路定向冒烟测试）**：仅针对跨模块 `coordination-protocol` 状态机且宿主具备集成/E2E 运行器时核对最小关键链路冒烟绑定。
+
+### 4. 最小回归命令路由器与无上下文独立盲审（`regression_router.py` & `hardening_cli.py`）
+
+`hardening_cli.py` 提供完整生命周期子命令（可通过 `python3 assets/repo-hardening/scripts/hardening_cli.py --help` 查看）：
+
+```sh
+python3 assets/repo-hardening/scripts/hardening_cli.py plan --ir <ir.json> --investigation <bundle.json> --workspace .
+python3 assets/repo-hardening/scripts/hardening_cli.py route --workspace .
+python3 assets/repo-hardening/scripts/hardening_cli.py record-run --workspace .
+python3 assets/repo-hardening/scripts/hardening_cli.py verify --workspace . --require-runtime
+python3 assets/repo-hardening/scripts/hardening_cli.py tighten --workspace .
+python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet --workspace . --output <audit-dir>
+```
+
+路由器按变更波及半径实现分级提速：模块内部纯实现修改（Radius 1）只跑本模块毫秒/秒级单测与静态检查；唯当触及 `publicEntryPaths`、跨模块交接、共享对象或跨模块派生模板时（Radius 2），才自动升级加跑关联 Tier 2 契约测试与 Tier 3 定向冒烟测试。缺少匹配当前 `workspaceDigest` 的绿灯实跑回执时，`verify --require-runtime` 与 `audit-packet` 均拒绝放行验收。

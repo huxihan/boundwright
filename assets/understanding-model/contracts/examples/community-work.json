@@ -1,0 +1,1528 @@
+{
+  "checks": {
+    "host": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "示例不是验收结果",
+      "source": "合成示例",
+      "status": "not-run"
+    },
+    "independent": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "示例不是验收结果",
+      "source": "合成示例",
+      "status": "not-run"
+    },
+    "mechanical": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "示例不是验收结果",
+      "source": "合成示例",
+      "status": "not-run"
+    }
+  },
+  "contractVersion": "1.0",
+  "decisions": [],
+  "entries": [
+    {
+      "freezeRefs": [],
+      "id": "posts-purpose",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：帖子模块管理帖子从草稿、审核到发布与下架的生命周期。"
+      },
+      "kind": "purpose",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "帖子模块管理帖子从草稿、审核到发布与下架的生命周期。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "post-object",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：帖子是发布内容的聚合根；帖子存储表只由帖子模块写入。"
+      },
+      "kind": "object",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "帖子是发布内容的聚合根；帖子存储表只由帖子模块写入。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "author",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：作者在帖子模块提交草稿并发起审核。"
+      },
+      "kind": "object",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "作者在帖子模块提交草稿并发起审核。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "review-rule",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：帖子必须经内容审核通过后才可发布。"
+      },
+      "kind": "rule",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "帖子必须经内容审核通过后才可发布。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "post-flow",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。"
+      },
+      "kind": "scenario",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "legacy-publish",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：旧版管理接口直接把草稿置为已发布，未经过内容审核。"
+      },
+      "kind": "rule",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "旧版管理接口直接把草稿置为已发布，未经过内容审核。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "scheduled",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成设计尚未实现",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "kind": "plan",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "value": "第二阶段实现定时发布"
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "statement": "计划支持定时发布：审核通过后可进入待定时发布，到点自动发布。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "post-internal",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：审核结果与定时事件只在审核中或待定时发布阶段产生；旧接口直发只对草稿生效。"
+      },
+      "kind": "rule",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "审核结果与定时事件只在审核中或待定时发布阶段产生；旧接口直发只对草稿生效。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "posts-scan",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：帖子状态以单一 status 枚举字段表达，未发现散装布尔标志或同构变体分支。"
+      },
+      "kind": "rule",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "帖子状态以单一 status 枚举字段表达，未发现散装布尔标志或同构变体分支。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-purpose",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：即时通讯模块管理会话连接与消息展示。"
+      },
+      "kind": "purpose",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "即时通讯模块管理会话连接与消息展示。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-session",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：会话连接是客户端与消息服务之间的长连接对象。"
+      },
+      "kind": "object",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "会话连接是客户端与消息服务之间的长连接对象。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-user",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：会话用户发起连接并收发消息。"
+      },
+      "kind": "object",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "会话用户发起连接并收发消息。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-flow",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      },
+      "kind": "scenario",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-retry-rule",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：重连超过 5 次后回到断开状态。"
+      },
+      "kind": "rule",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "重连超过 5 次后回到断开状态。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-internal",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：握手成功只在连接中产生，重试与重连超限只在重连中产生，网络中断只对已建立或建立中的连接产生。"
+      },
+      "kind": "rule",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "握手成功只在连接中产生，重试与重连超限只在重连中产生，网络中断只对已建立或建立中的连接产生。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-flags",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：会话连接阶段由 isConnecting、isConnected、isRetrying 三个布尔标志组合表达。"
+      },
+      "kind": "rule",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "会话连接阶段由 isConnecting、isConnected、isRetrying 三个布尔标志组合表达。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "im-hooks",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：连接状态转换写在界面 useEffect 钩子与 socket 异步回调中，判断与网络副作用交织。"
+      },
+      "kind": "rule",
+      "moduleId": "im",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "连接状态转换写在界面 useEffect 钩子与 socket 异步回调中，判断与网络副作用交织。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "share-handoff",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：帖子模块提供分享卡片，会话模块接收并在会话内展示，不改写帖子。"
+      },
+      "kind": "connection",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [
+        "im"
+      ],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "帖子模块提供分享卡片，会话模块接收并在会话内展示，不改写帖子。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-purpose",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：饮食适配模块按人群规则给帖子计算饮食适配标签。"
+      },
+      "kind": "purpose",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "饮食适配模块按人群规则给帖子计算饮食适配标签。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-actor",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：饮食适配器是执行人群规则判断的服务能力。"
+      },
+      "kind": "object",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "饮食适配器是执行人群规则判断的服务能力。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-flow",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：帖子发布后饮食适配器按人群规则计算标签。"
+      },
+      "kind": "scenario",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "帖子发布后饮食适配器按人群规则计算标签。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-branches",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：饮食适配守卫函数按糖尿病、低脂、素食、孕期人群堆叠 if/else 分支。"
+      },
+      "kind": "rule",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "饮食适配守卫函数按糖尿病、低脂、素食、孕期人群堆叠 if/else 分支。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-direct-write",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：饮食适配流程末尾直接更新帖子存储表的推荐标签字段。"
+      },
+      "kind": "rule",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [
+        "posts"
+      ],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "饮食适配流程末尾直接更新帖子存储表的推荐标签字段。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-stateless",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：饮食适配为无跨步状态保持的纯换算与规则判断，不建状态机。"
+      },
+      "kind": "rule",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "饮食适配为无跨步状态保持的纯换算与规则判断，不建状态机。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "diet-handoff-plan",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成设计尚未实现",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "kind": "connection",
+      "moduleId": "diet",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "value": "待负责人确认交接契约"
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [
+        "posts"
+      ],
+      "review": {
+        "sourceRefs": [],
+        "status": "proposed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "statement": "饮食适配结果应通过帖子模块公开的标签接口交接。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "legacy-service",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：legacy_service 同时修改帖子发布状态并直写会话内部消息表。"
+      },
+      "kind": "rule",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [
+        "im"
+      ],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "legacy_service 同时修改帖子发布状态并直写会话内部消息表。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    },
+    {
+      "freezeRefs": [],
+      "id": "db-reverse",
+      "implementation": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [
+          "inv-code"
+        ],
+        "value": "合成代码观察：公共数据库中间件直接引用帖子审核规则实现。"
+      },
+      "kind": "technology",
+      "moduleId": "posts",
+      "planning": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "无额外规划",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [],
+      "review": {
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "status": "confirmed"
+      },
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report",
+        "inv-code"
+      ],
+      "statement": "公共数据库中间件直接引用帖子审核规则实现。",
+      "usage": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "合成案例未调查实际使用",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "validity": {
+        "reason": "",
+        "status": "current"
+      },
+      "version": 1
+    }
+  ],
+  "followups": [],
+  "freezes": [],
+  "handoff": {
+    "limitations": [
+      "合成资料，非真实负责人或实现验收"
+    ],
+    "next": [
+      "按模块深化单轨 3.0 理解"
+    ],
+    "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码"
+  },
+  "impacts": [],
+  "inputs": [
+    {
+      "access": "accessible",
+      "goal": "合成代码观察",
+      "id": "inv-1",
+      "identity": {
+        "bundleId": "bundle-community",
+        "contractVersion": "1.0",
+        "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "round": 1,
+        "seriesId": "series-community"
+      },
+      "limitations": [
+        "合成材料，非真实调查"
+      ],
+      "locator": "synthetic/community",
+      "objects": [
+        {
+          "id": "obs-1",
+          "kind": "observation",
+          "validity": {
+            "reason": "",
+            "status": "current"
+          }
+        }
+      ],
+      "reason": "",
+      "result": "completed",
+      "scope": {
+        "actual": [],
+        "declared": [
+          "root-1:."
+        ],
+        "excluded": [],
+        "focus": [],
+        "peripheral": []
+      },
+      "seriesResult": null,
+      "validity": {
+        "reason": "",
+        "status": "current"
+      }
+    }
+  ],
+  "moduleMappings": [],
+  "modules": [
+    {
+      "basis": "按独立业务责任划分的合成案例",
+      "boundary": "帖子存储只由帖子模块写入",
+      "codeMapping": [
+        "server/posts"
+      ],
+      "id": "posts",
+      "name": "帖子",
+      "purpose": "管理帖子从草稿、审核到发布与下架的生命周期",
+      "relatedModuleIds": [],
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "status": "agreed"
+    },
+    {
+      "basis": "按独立业务责任划分的合成案例",
+      "boundary": "不改写帖子，只展示分享卡片",
+      "codeMapping": [
+        "app/im"
+      ],
+      "id": "im",
+      "name": "即时通讯",
+      "purpose": "管理会话连接与消息展示",
+      "relatedModuleIds": [],
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "status": "agreed"
+    },
+    {
+      "basis": "按独立业务责任划分的合成案例",
+      "boundary": "标签应经帖子模块公开接口交接",
+      "codeMapping": [
+        "server/diet"
+      ],
+      "id": "diet",
+      "name": "饮食适配",
+      "purpose": "按人群规则给帖子计算饮食适配标签",
+      "relatedModuleIds": [],
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "status": "agreed"
+    }
+  ],
+  "previousVersion": null,
+  "project": {
+    "goal": {
+      "date": "2026-11-23T00:00:00+08:00",
+      "reason": "",
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "value": "让帖子、会话与饮食适配的边界与状态可独立核对"
+    },
+    "id": "community",
+    "name": "合成社区业务"
+  },
+  "questions": [
+    {
+      "answer": {
+        "date": "2026-11-23T00:00:00+08:00",
+        "reason": "待决定",
+        "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+        "sourceRefs": [],
+        "value": null
+      },
+      "entryRefs": [],
+      "id": "im-connecting-lost",
+      "impact": "连接中断线去向只能标为 GAP",
+      "moduleIds": [
+        "im"
+      ],
+      "neededFrom": "负责人",
+      "next": "请负责人决定",
+      "question": "连接中收到网络中断后进入哪个状态？",
+      "reason": "资料未约定",
+      "relatedQuestionIds": [],
+      "resolutionSourceRefs": [],
+      "route": "owner",
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "status": "open",
+      "statusReason": ""
+    }
+  ],
+  "recordId": "synthetic-community",
+  "revisions": [],
+  "savedAt": "2026-11-23T00:00:00+08:00",
+  "session": {
+    "activeModuleIds": [
+      "posts",
+      "im",
+      "diet"
+    ],
+    "goal": "3.0 状态机契约示例",
+    "round": 1,
+    "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码"
+  },
+  "snapshotVersion": 1,
+  "sources": [
+    {
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-23T00:00:00+08:00",
+      "id": "owner-report",
+      "inputRef": null,
+      "intent": "confirm",
+      "kind": "owner",
+      "representation": "summary",
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [],
+      "statement": "合成角色确认以下业务边界、状态与禁令；只确认示例含义。",
+      "synthetic": true,
+      "validity": {
+        "reason": "",
+        "status": "current"
+      }
+    },
+    {
+      "actor": "模块 1 合成调查包",
+      "date": "2026-11-23T00:00:00+08:00",
+      "id": "inv-code",
+      "inputRef": {
+        "inputId": "inv-1",
+        "objectId": "obs-1"
+      },
+      "intent": "report",
+      "kind": "investigation",
+      "representation": "summary",
+      "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+      "sourceRefs": [],
+      "statement": "合成代码观察：记录文件与符号定位，不代表真实仓库重验。",
+      "synthetic": true,
+      "validity": {
+        "reason": "",
+        "status": "current"
+      }
+    }
+  ],
+  "synthetic": true
+}

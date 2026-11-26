@@ -1,0 +1,677 @@
+{
+  "investigation": {
+    "contractVersion": "1.1",
+    "seriesId": "synthetic-commerce-api-series",
+    "id": "investigation-2",
+    "requestId": "synthetic-commerce-followup",
+    "round": 2,
+    "previous": {
+      "value": "investigation-1",
+      "reason": "",
+      "refs": []
+    },
+    "goal": "按补查请求读取 HealthService.checkReadiness 成功、失败与超时分支",
+    "startedAt": "2026-11-03T10:15:00+00:00",
+    "endedAt": "2026-11-03T10:15:00+00:00",
+    "status": "finalized",
+    "result": "completed",
+    "resultReasons": [
+      "补查请求已按授权范围读取并关联观察"
+    ],
+    "seriesResult": "completed",
+    "rootMappings": []
+  },
+  "request": {
+    "requestId": "synthetic-commerce-followup",
+    "goal": "按补查请求读取 HealthService.checkReadiness 成功、失败与超时分支",
+    "goalSource": "user",
+    "roots": [
+      {
+        "rootId": "commerce-api",
+        "path": "/synthetic/commerce-api",
+        "projects": [
+          ".",
+          "apps/api"
+        ],
+        "git": {
+          "value": null,
+          "reason": "合成测试仓库，无真实 Git 提交",
+          "refs": []
+        }
+      }
+    ],
+    "scope": {
+      "declared": [
+        "commerce-api:."
+      ],
+      "peripheral": [],
+      "excluded": [
+        "node_modules",
+        "dist"
+      ],
+      "focus": [
+        "apps/api/src"
+      ],
+      "actual": [
+        "package.json",
+        "pnpm-workspace.yaml",
+        "apps/api/src/main.ts",
+        "apps/api/src/health.controller.ts"
+      ]
+    },
+    "context": [],
+    "policy": {
+      "outputRoot": "/synthetic/output",
+      "authorizationSource": "合成测试授权",
+      "ignore": "conservative",
+      "sensitiveRules": [
+        "默认敏感项"
+      ],
+      "links": "reject",
+      "budgets": {
+        "candidates": 2000,
+        "perFileBytes": 131072,
+        "totalBytes": 2097152,
+        "visibleBytes": 16384,
+        "toolCalls": 120,
+        "activeSeconds": 900
+      },
+      "capabilities": [
+        "synthetic"
+      ],
+      "extraActions": []
+    },
+    "previous": {
+      "value": "investigation-1",
+      "reason": "",
+      "refs": []
+    },
+    "followup": [
+      {
+        "requestId": "independent-readiness-mechanism-synthetic-v1",
+        "question": "HealthService.checkReadiness 如何产生 ready 与非 ready 状态？请定向读取实现并说明依赖成功、失败与超时分支。",
+        "itemRefs": [
+          "item-1",
+          "item-8"
+        ],
+        "gapRefs": [
+          "gap-1"
+        ],
+        "candidates": [
+          {
+            "rootId": "commerce-api",
+            "path": "apps/api/src/shared/infra/health/health.service.ts"
+          }
+        ],
+        "desiredObservation": "读取 checkReadiness 的检查对象、成功条件、超时与异常分支，保留未读生产配置为未知。",
+        "priority": "high"
+      }
+    ]
+  },
+  "roots": [
+    {
+      "rootId": "commerce-api",
+      "path": "/synthetic/commerce-api",
+      "projects": [
+        ".",
+        "apps/api"
+      ],
+      "git": {
+        "value": null,
+        "reason": "合成测试仓库，无真实 Git 提交",
+        "refs": []
+      }
+    }
+  ],
+  "scope": {
+    "declared": [
+      "commerce-api:."
+    ],
+    "peripheral": [],
+    "excluded": [
+      "node_modules",
+      "dist"
+    ],
+    "focus": [
+      "apps/api/src"
+    ],
+    "actual": [
+      "package.json",
+      "pnpm-workspace.yaml",
+      "apps/api/src/main.ts",
+      "apps/api/src/health.controller.ts"
+    ]
+  },
+  "materials": [
+    {
+      "id": "material-1",
+      "rootId": "commerce-api",
+      "path": "package.json",
+      "type": "config",
+      "discoveredBy": "synthetic-scan",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-1",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            40
+          ],
+          "visibleRange": [
+            1,
+            40
+          ],
+          "readAt": "2026-11-03T10:00:00+00:00",
+          "digest": "0b239ea6da1e132b4b9aeaaab8fbbb6c8a8ac5474396548c5d368d3be79a73b5",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "not-revalidated",
+          "reason": "前轮历史合成回执，本轮未重验"
+        }
+      ]
+    },
+    {
+      "id": "material-2",
+      "rootId": "commerce-api",
+      "path": "pnpm-workspace.yaml",
+      "type": "config",
+      "discoveredBy": "synthetic-scan",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-2",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            40
+          ],
+          "visibleRange": [
+            1,
+            40
+          ],
+          "readAt": "2026-11-03T10:00:00+00:00",
+          "digest": "6d344405a1d8b18c3689067b60ee834c2ea35b69b27116f644e6249bcbc3bff1",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "not-revalidated",
+          "reason": "前轮历史合成回执，本轮未重验"
+        }
+      ]
+    },
+    {
+      "id": "material-3",
+      "rootId": "commerce-api",
+      "path": "apps/api/src/main.ts",
+      "type": "code",
+      "discoveredBy": "synthetic-scan",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-3",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            40
+          ],
+          "visibleRange": [
+            1,
+            40
+          ],
+          "readAt": "2026-11-03T10:00:00+00:00",
+          "digest": "fe22ae384e4cdd9e4da4a805a8fe15380612c80d52b1934aaf8b71c891f69631",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "not-revalidated",
+          "reason": "前轮历史合成回执，本轮未重验"
+        }
+      ]
+    },
+    {
+      "id": "material-5",
+      "rootId": "commerce-api",
+      "path": "apps/api/src/app.module.ts",
+      "type": "code",
+      "discoveredBy": "synthetic-scan",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-5",
+          "round": 1,
+          "originRound": 1,
+          "requestedRange": [
+            1,
+            40
+          ],
+          "visibleRange": [
+            1,
+            40
+          ],
+          "readAt": "2026-11-03T10:00:00+00:00",
+          "digest": "1a6819f7fc169009a7c3d83489bf2534d049ae8ec6d1d5241a53decbff0d7484",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "not-revalidated",
+          "reason": "前轮历史合成回执，本轮未重验"
+        }
+      ]
+    },
+    {
+      "id": "material-12",
+      "rootId": "commerce-api",
+      "path": "apps/api/src/shared/infra/health/health.service.ts",
+      "type": "code",
+      "discoveredBy": "followup-read",
+      "readState": "full",
+      "reads": [
+        {
+          "readId": "read-12",
+          "round": 2,
+          "originRound": 2,
+          "requestedRange": [
+            1,
+            40
+          ],
+          "visibleRange": [
+            1,
+            40
+          ],
+          "readAt": "2026-11-03T10:15:00+00:00",
+          "digest": "381c9372eaf6f5fc3be9259d139eb013238dd110e23f4754914016dfa29297c9",
+          "digestScope": "full",
+          "processedBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "visibleBytes": {
+            "value": 512,
+            "reason": "",
+            "refs": []
+          },
+          "truncated": false,
+          "confirmedVisible": true,
+          "validity": "current",
+          "reason": "合成测试完整可见回执"
+        }
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "id": "observation-1",
+      "statement": "根 package.json 声明 pnpm 工作区与 TypeScript/Jest 脚本",
+      "scope": "commerce-api:package.json:1-40",
+      "readRefs": [
+        "read-1"
+      ],
+      "validity": "not-revalidated"
+    },
+    {
+      "id": "observation-3",
+      "statement": "健康端点控制器按 checkReadiness 返回 200 或 503",
+      "scope": "commerce-api:apps/api/src/main.ts:1-40",
+      "readRefs": [
+        "read-3"
+      ],
+      "validity": "not-revalidated"
+    },
+    {
+      "id": "observation-5",
+      "statement": "应用模块装配包含数据库、Redis 与队列客户端声明",
+      "scope": "commerce-api:apps/api/src/app.module.ts:1-40",
+      "readRefs": [
+        "read-5"
+      ],
+      "validity": "not-revalidated"
+    },
+    {
+      "id": "observation-8",
+      "statement": "checkReadiness 对数据库、Redis 与可选队列检查取合取",
+      "scope": "commerce-api:apps/api/src/shared/infra/health/health.service.ts:1-40",
+      "readRefs": [
+        "read-12"
+      ],
+      "validity": "current"
+    },
+    {
+      "id": "observation-10",
+      "statement": "单项探测超时返回 false；queueClient 为空时队列检查直接返回 true，生产注入配置未读",
+      "scope": "commerce-api:apps/api/src/shared/infra/health/health.service.ts:1-40",
+      "readRefs": [
+        "read-12"
+      ],
+      "validity": "current"
+    }
+  ],
+  "leads": [
+    {
+      "id": "lead-1",
+      "reason": "入口调用 HealthService.checkReadiness",
+      "target": "apps/api/src/shared/infra/health/health.service.ts",
+      "question": "checkReadiness 内部各依赖检查如何合取？",
+      "refs": [
+        "observation-3"
+      ],
+      "status": "resolved",
+      "observationRefs": [
+        "observation-8",
+        "observation-10"
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "item-1",
+      "category": "entry",
+      "statement": "就绪探测 HTTP 入口",
+      "observationRefs": [
+        "observation-3"
+      ],
+      "leadRefs": [],
+      "relatedItemRefs": [],
+      "untraced": [],
+      "validity": "not-revalidated"
+    },
+    {
+      "id": "item-8",
+      "category": "condition",
+      "statement": "运行就绪检查合取规则与超时降级分支已读取",
+      "observationRefs": [
+        "observation-8",
+        "observation-10"
+      ],
+      "leadRefs": [
+        "lead-1"
+      ],
+      "relatedItemRefs": [],
+      "untraced": [],
+      "validity": "not-revalidated"
+    }
+  ],
+  "technicalProfile": {
+    "facets": [
+      {
+        "rootId": "commerce-api",
+        "project": ".",
+        "category": "environment",
+        "status": "investigated",
+        "scope": ". 合成清单范围",
+        "refs": [
+          "read-1",
+          "read-2"
+        ],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": ".",
+        "category": "dependency",
+        "status": "investigated",
+        "scope": ". 合成清单范围",
+        "refs": [
+          "read-1",
+          "read-2"
+        ],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": ".",
+        "category": "selection",
+        "status": "investigated",
+        "scope": ". 合成清单范围",
+        "refs": [
+          "read-1",
+          "read-2"
+        ],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": ".",
+        "category": "middleware",
+        "status": "not-found",
+        "scope": ". 合成清单范围",
+        "refs": [],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": "apps/api",
+        "category": "environment",
+        "status": "investigated",
+        "scope": "apps/api 合成清单范围",
+        "refs": [
+          "read-1",
+          "read-2"
+        ],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": "apps/api",
+        "category": "dependency",
+        "status": "investigated",
+        "scope": "apps/api 合成清单范围",
+        "refs": [
+          "read-1",
+          "read-2"
+        ],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": "apps/api",
+        "category": "selection",
+        "status": "investigated",
+        "scope": "apps/api 合成清单范围",
+        "refs": [
+          "read-1",
+          "read-2"
+        ],
+        "reason": "合成声明层基线",
+        "round": 1
+      },
+      {
+        "rootId": "commerce-api",
+        "project": "apps/api",
+        "category": "middleware",
+        "status": "not-found",
+        "scope": "apps/api 合成清单范围",
+        "refs": [],
+        "reason": "合成声明层基线",
+        "round": 1
+      }
+    ],
+    "entries": []
+  },
+  "context": [],
+  "gaps": [
+    {
+      "id": "gap-1",
+      "question": "HealthService.checkReadiness 内部依赖合取与异常分支",
+      "goal": "定位关键失败线索",
+      "impact": "已定位代码层合取与空队列例外",
+      "next": "生产环境配置按需另查",
+      "itemRefs": [
+        "item-8"
+      ],
+      "refs": [
+        "lead-1"
+      ],
+      "resolutionRefs": [
+        "observation-8",
+        "observation-10"
+      ],
+      "status": "resolved",
+      "blocking": false
+    }
+  ],
+  "discrepancies": [],
+  "coverage": {
+    "budgets": {
+      "candidates": 2000,
+      "perFileBytes": 131072,
+      "totalBytes": 2097152,
+      "visibleBytes": 16384,
+      "toolCalls": 120,
+      "activeSeconds": 900
+    },
+    "processedBytes": {
+      "value": 512,
+      "reason": "",
+      "refs": []
+    },
+    "visibleBytes": {
+      "value": 512,
+      "reason": "",
+      "refs": []
+    },
+    "candidateCount": {
+      "value": 12,
+      "reason": "",
+      "refs": []
+    },
+    "toolCalls": {
+      "value": 3,
+      "reason": "",
+      "refs": []
+    },
+    "activeSeconds": {
+      "value": 3,
+      "reason": "",
+      "refs": []
+    },
+    "currentReadIds": [
+      "read-12"
+    ],
+    "excluded": [
+      "node_modules"
+    ],
+    "limitations": [],
+    "snapshot": "non-atomic"
+  },
+  "diagnostics": [],
+  "handoff": {
+    "observationRefs": [
+      "observation-8",
+      "observation-10"
+    ],
+    "itemRefs": [
+      "item-1",
+      "item-8"
+    ],
+    "blockingGapRefs": [],
+    "nonBlockingGapRefs": [],
+    "next": [
+      "移交模块 2 开展负责人校对"
+    ],
+    "responses": [
+      {
+        "requestId": "independent-readiness-mechanism-synthetic-v1",
+        "status": "processed",
+        "observationRefs": [
+          "observation-8",
+          "observation-10"
+        ],
+        "reason": "已读取合成 health.service.ts 全文并记录合取与超时分支"
+      }
+    ],
+    "checks": {
+      "mechanical": {
+        "status": "not-run",
+        "source": "合成测试基线",
+        "date": "2026-11-03T10:15:00+00:00",
+        "reason": "仅用于模块契约单测，非真实仓库验收"
+      },
+      "host": {
+        "status": "not-run",
+        "source": "合成测试基线",
+        "date": "2026-11-03T10:15:00+00:00",
+        "reason": "仅用于模块契约单测，非真实仓库验收"
+      },
+      "independent": {
+        "status": "not-run",
+        "source": "合成测试基线",
+        "date": "2026-11-03T10:15:00+00:00",
+        "reason": "仅用于模块契约单测，非真实仓库验收"
+      }
+    }
+  },
+  "idRegistry": [
+    "investigation-2",
+    "material-1",
+    "material-2",
+    "material-3",
+    "material-5",
+    "material-12",
+    "read-1",
+    "read-2",
+    "read-3",
+    "read-5",
+    "read-12",
+    "observation-1",
+    "observation-3",
+    "observation-5",
+    "observation-8",
+    "observation-10",
+    "lead-1",
+    "item-1",
+    "item-8",
+    "gap-1"
+  ]
+}

@@ -1,0 +1,55 @@
+# 零门槛 CLI 分发、阶段感知总控技能与极速破冰设计（`onboarding-and-distribution`）
+
+状态：2026-11-26。本模块在不改变模块 1–5 与 `issue-feedback` 核心数据契约及零第三方依赖铁律的前提下，为外部业务仓库提供标准 Python 包分发、全局统一 `bw`（及 `boundwright`）CLI、非破坏性 `.agents/skills/` 与原生插件挂载、阶段感知顶层入口 `/bw`、10 分钟单模块极速破冰以及内置迷你存量靶场。
+
+## 1. 解决的核心摩擦
+
+模块 1–5 定标硬化链路打通后，外部开发者首次接入仍面临三道现实门槛：
+
+1. **命令与资源路径耦合**：跨仓库使用时需要手工拼接 `python3 <checkout>/assets/<module>/scripts/*.py` 深层路径，难以通过 `uvx` 或 `pipx` 免配置调用；
+2. **技能上下文过载与斜杠菜单噪音**：若直接将 6 份底层模块 `SKILL.md` 裸装入业务仓库，用户难以判断当前该调哪个模块，而 Agent 一次性全量读取全部规程又会无谓消耗上下文窗口；
+3. **存量冷启动首轮投入偏重**：首次试用者往往只想先改造手头 1 个业务目录（如 `orders/`），希望 3 分钟先在零风险靶场看懂效果、10 分钟在自己仓库跑出首张离线 `inspector.html` 与最小回归护栏，而非第一天就全仓盘点。
+
+## 2. 架构组成与关键决策
+
+### 2.1 树内零依赖 PEP 517 后端与双模资源寻址
+
+- **标准打包底座**：根目录 [pyproject.toml](../../pyproject.toml) 声明 `dependencies = []` 与全局控制台入口 `bw = "boundwright.cli:main"` / `boundwright = "boundwright.cli:main"`，并指向树内纯标准库构建后端 [_bw_build_backend.py](../../_bw_build_backend.py)（`requires = []`，仅使用 `zipfile`、`tarfile`、`hashlib`、`base64`、`csv` 实现 PEP 517 `build_wheel` / `build_sdist` 与 PEP 660 `build_editable`）。
+- **工作树零搬迁内嵌**：构建 `.whl` 时，后端自动将 `assets/`（剔除 `__pycache__` 与 `.writer.lock`）映射打包至 `boundwright/_bundled_assets/`，同时保持 Git 源码树中 `assets/<module>/` 原位不动，100% 兼容全仓既有测试、相对链接与历史评测。
+- **双模确定性寻址**：[boundwright/paths.py](../../boundwright/paths.py) 优先识别开发态源码根 `<repo-root>/assets/`；当在隔离虚拟环境、`pipx` 或 `uvx` 中以 wheel 安装运行时，自动回退至 `boundwright/_bundled_assets/`。
+
+### 2.2 统一 `bw` CLI 与工作区生命周期状态探针
+
+[boundwright/cli.py](../../boundwright/cli.py) 与 [boundwright/workspace_status.py](../../boundwright/workspace_status.py) 以目标工作区（默认 `--workspace .`）为中心收敛全部高频子命令：
+
+| 分组 | 子命令 | 职责与底层编排接口 |
+| --- | --- | --- |
+| 诊断与上手 | `bw doctor` | 核验 Python 版本、内置规程与单文件 `inspector-template.html` 可读性、沙箱兼容 Git（`GIT_CONFIG_GLOBAL=/dev/null`）、`.agents/skills/` 挂载完整性及可选 `gh`/`node` 状态 |
+| 诊断与上手 | `bw status` | 扫描 `.boundwright/` 下极速破冰请求、调查包、理解记录、3.0 模型、蓝图与硬化清单，输出生命周期阶段、激活模块与 `L0` 黑盒计数、受控源码漂移列表及**唯一推荐下一步** |
+| 诊断与上手 | `bw playground` | 在新建临时目录或指定空目录释放内置纯标准库迷你存量靶场并完成沙箱本地 Git 初始提交 |
+| 诊断与上手 | `bw quickstart` | 校验 `--focus <subpath>` 聚焦子目录，自动将其余兄弟业务目录切入 `scope.peripheral`，落盘紧凑预算调查配置 `.boundwright/quickstart/request.json` |
+| 诊断与上手 | `bw open` | 定位（或加 `--browser` 打开）最新快照的离线把关台 `inspector.html` 与 `index.md` |
+| 安装与卸载 | `bw install` / `uninstall` | 面向工作区 `.agents/skills/`、全局 `~/.agents/skills/` 与原生插件目录执行带 `.bw-skill-manifest.json` 签名校验的非破坏性挂载与清理 |
+| 硬化与演进 | `plan` / `route` / `record-run` / `verify` / `tighten` / `audit-packet` / `diff` | 直接委托调用模块 5 公开入口 [hardening_cli.py](../../assets/repo-hardening/scripts/hardening_cli.py) 与模块 4 公开入口 [document_expression_api.py](../../assets/document-expression/scripts/document_expression_api.py) |
+| 脱敏反馈 | `bw feedback` | 委托调用 [consent_store.py](../../assets/issue-feedback/scripts/consent_store.py) 与 [issue_reporter.py](../../assets/issue-feedback/scripts/issue_reporter.py)（`status` / `terms` / `grant` / `revoke` / `report`） |
+
+`bw status` 确定性判定九个工作区阶段：`uninitialized` → `quickstart-ready` → `investigated` → `understanding-draft` → `modeled-v3` → `blueprint-pending-approval` → `approved-pending-hardening` → `hardened-clean` / `hardened-needs-route` / `stale-needs-review`。
+
+### 2.3 非破坏性 `.agents/skills` 挂载与原生插件包
+
+- **可移植单入口默认策略**：`bw install --workspace <repo>` 默认仅在 `.agents/skills/bw/` 安装单一顶层入口（底层 6 模块规程自动转换为内嵌 `modules/<mod>/playbook.md` 且不含机器绝对路径，安全支持提交进团队 Git 仓库共享）；加 `--all-skills` 可展开全部独立模块技能目录，加 `--bind-local-checkout` 或 `--global` 则额外写入本机 Python 解释器回退命令。
+- **原生插件清单**：仓库根提供标准 [plugin.json](../../plugin.json) 与高对比度方形图标 [assets/logo.svg](../../assets/logo.svg)，并支持 `bw install --plugin-dir <dir>` 导出完整独立插件包。
+- **托管签名防覆盖锁**：[boundwright/installer.py](../../boundwright/installer.py) 为每个托管目录写入 `.bw-skill-manifest.json`（记录 `managedBy: "boundwright"`、版本号与文件 SHA-256 映射）。若目标已存在无托管签名的同名自定义目录或用户已手改托管文件，安装器立即报错阻断；`bw uninstall` 仅移除验签通过的托管目录，完整保留第三方技能且在清空后自动回收空父目录。
+
+### 2.4 顶层阶段感知总控技能与单模块极速破冰
+
+- **渐进披露路由**：顶层技能 [assets/bw/SKILL.md](../../assets/bw/SKILL.md) 保持精悍（< 120 行），强制要求 Agent 第一步调用 `bw status --workspace . --json`，再按“阶段 × 用户意图”路由表每次只读取当前步骤所需的 **1 份**子模块规程。
+- **外围自动 `L0` 隔离**：[boundwright/quickstart.py](../../boundwright/quickstart.py) 沿根目录至 `--focus` 目标目录的路径链逐层切分未展开的兄弟业务目录，填入模块 1 请求的 `scope.peripheral`（紧凑预算 `candidates=300, totalBytes=524288`），经单模块定标硬化后自动映射为模块 5 的 `black-box-protected-zone`（`L0`），使编码 Agent 若越界触碰未展开的外围模块即被 `bw route` / `bw verify` 机械拦截。
+
+### 2.5 内置零依赖迷你存量靶场
+
+[assets/bw/playground/](../../assets/bw/playground/PLAYGROUND.md) 提供纯标准库迷你电商订单与优惠券仓库模板（[orders/service.py](../../assets/bw/playground/orders/service.py)、[coupons/wallet.py](../../assets/bw/playground/coupons/wallet.py)、[shared/db.py](../../assets/bw/playground/shared/db.py)、[demo_cli.py](../../assets/bw/playground/demo_cli.py)），浓缩散装布尔状态、跨模块私有账本直写、已发货误取消 `DRIFT` 与网关超时悬空 `GAP`。`bw playground` 严格拒绝非空目标目录，确保绝不污染用户既有工程文件。
+
+## 3. 本仓自举与验证覆盖
+
+本模块作为 `onboarding-and-distribution` 纳入 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 自举 `3.0` 蓝图与 `.boundwright/hardening/` 门禁，仅通过模块 1/4/5 显式公开入口交互，配套单测位于 `tests/onboarding-and-distribution/` 并在 CI 中执行离线 wheel 构建安装冒烟核验。

@@ -1,0 +1,48 @@
+{
+  "contractVersion": "1.0",
+  "modelId": "model-snapshot-protocol",
+  "partitionRef": "partition-2e7fa8ab5424e60547c31244@1",
+  "revision": 1,
+  "tasks": [
+    {
+      "dependencyRefs": [],
+      "id": "task-16a0eeb0791b6c92451fd284",
+      "inputRefs": [
+        "input-3de71e5d879dd1d036bc106b"
+      ],
+      "modelRefs": [
+        "c-concurrent@1",
+        "c-conflict@1",
+        "c-decision-io@1",
+        "c-flow@1",
+        "c-internal@1",
+        "c-lock@1",
+        "c-no-reuse@1",
+        "c-published@1",
+        "c-purpose@1",
+        "c-rollback@1",
+        "c-smell-scan@1",
+        "c-snapshot-object@1",
+        "c-verify@1",
+        "c-writer@1",
+        "candidate@1",
+        "commit-decision-io@1",
+        "commit-protocol@1",
+        "commit-scene@1",
+        "lock-rule@1",
+        "snapshot@1",
+        "verify-rule@1",
+        "writer@1"
+      ],
+      "moduleId": "snapshot",
+      "next": "按蓝图范围检查表达就绪",
+      "partitionRef": "partition-2e7fa8ab5424e60547c31244@1",
+      "previousTaskIds": [],
+      "questionRefs": [
+        "question-2c2cb6ece72f700924578d2c"
+      ],
+      "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
+      "status": "completed"
+    }
+  ]
+}

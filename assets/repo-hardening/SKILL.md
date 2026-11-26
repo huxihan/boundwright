@@ -1,0 +1,88 @@
+---
+name: repo-hardening
+description: 结合第一模块技术画像与第四模块获批 Statechart 蓝图，指挥并机械核验编码代理围绕目标仓库原生技术栈建立模块边界门禁、分层最小回归测试网、双粒度存量豁免棘轮与最小回归命令路由。
+---
+
+# 第五模块：仓库硬化总控、覆盖对账与最小回归路由（`repo-hardening`）
+
+本模块不是替代用户项目测试框架的外挂运行时，而是**「硬化总控规程 + 契约覆盖对账账本 + 最小回归路由器 + 零依赖监理检查器」**。所有落入目标仓库的纯逻辑接缝、单测、契约测试、定向 E2E 与静态边界配置 **100% 采用目标项目自身的语言与测试技术栈**；本模块 Python 3 标准库脚本负责对齐技术栈、拦截越界修改、对账覆盖完整性并核验宿主运行器的真实绿灯回执。
+
+契约定义见 [hardening-v1.md](contracts/hardening-v1.md)，最小清单示例见 [minimal-manifest.json](contracts/examples/minimal-manifest.json)，架构设计见 [repo-hardening.md](../../docs/design/repo-hardening.md)。
+
+## 前置准入纪律（严禁跳过）
+
+1. **双源齐备**：必须同时获取模块 1 调查包中的 `technicalProfile`（语言、包管理器、原生测试框架、Linter）与模块 4 经负责人拍板的单轨 `3.0` `statechart-ir.json`。
+2. **审批与源码哈希核验**：
+   - 处于 `draft`（未拍板）或 `needs-review`（模型改动导致 `approvedDigest` 失配）的模块严禁下发强制硬化改造，必须先退回模块 4 由负责人复核；
+   - 处于 `L0`（`deferred`）的模块仅登记为外围黑盒保护禁区（`black-box-protected-zone`），严禁触碰其目录；
+   - 写码前通过 `hardening_cli.py plan` 核验受控业务源码 SHA-256 与模块 1 调查回执一致；若源码已漂移，先补查或执行模块 3 `reanchor_evidence`。
+3. **保护用户手写资产**：已存在的原生单测或 E2E 文件一律通过非侵入纳管（`adopted-existing`）登记入账本，严禁静默覆盖。
+
+## 标准施工与验真六步工作流
+
+### 1. 生成初始硬化计划与状态矩阵向量（`plan`）
+
+```sh
+python3 assets/repo-hardening/scripts/hardening_cli.py plan \
+  --ir <path/to/statechart-ir.json> \
+  --investigation <path/to/bundle.json> \
+  --workspace <target-repo-root>
+```
+
+生成的 `.boundwright/hardening/` 原子快照包含：绑定宿主测试运行器模板的 `hardening-manifest.json`、双粒度棘轮基线 `ratchet-baseline.json` 以及各状态机的 `matrix-vectors/<machine-id>.json`。
+
+### 2. 配置目标仓原生模块边界 + 抽离零依赖纯核/Sprout
+
+- **原生规则优先**：在目标仓优先落地生态原生边界约束（例如 TS/JS 配置 ESLint `no-restricted-imports` 与 `tsconfig.json` `paths`、Go 使用 `internal/`、Java 配置 ArchUnit、Python 收敛显式公开导出模块），并将原生检查命令写入模块 `staticCheckCommands`。
+- **按治理挡位受控下刀**：
+  - `L1`（零存量重构）：冻结存量棘轮，严禁向 `entangledPaths` 纠缠文件内联新增控制流分支；增量逻辑写入匹配 `allowedNewFileGlobs` 的零依赖 `Sprout` 纯单元，原调用点仅单行接入；
+  - `L2`（微创抽核）：保留外层框架/事务外壳不动，按 `seamExtraction` 模式抽出零 IO 状态转换或规则决策纯函数；
+  - `L3`（完全体）：状态核与外壳分包隔离，所有入口（含历史兼容入口）统一调用纯核。
+- **纯核铁律**：纯状态核与 `Sprout` 单元严禁引入 `forbiddenImports` 中列出的数据库、网络、重框架及动态导入原语（`__import__`、`importlib`、`eval`、动态 `require`）。
+
+### 3. 围绕宿主原生框架落地三层最小有效测试网并登记账本
+
+严格依据 `matrix-vectors/<machine-id>.json` 与 `coverageLedger` 使用目标仓自己的测试运行器（如 `jest` / `vitest` / `pytest` / `unittest` / `go test` / `playwright`）建立三层测试：
+
+1. **Tier 1 — 模块内状态与守卫单测**：
+   - `VERIFIED` → 真实正例状态迁移断言；
+   - `FORBIDDEN` → 真实拒绝/异常负例断言；
+   - `DRIFT` → 显式偏差回归锚点断言（修复历史漂移后升级为正例断言并收紧棘轮）；
+   - `PLAN` / `GAP` → **必须使用宿主测试框架原生的 `todo` / `skip` 标记**（如 `it.todo`、`test.skip`、`@unittest.skip`），严禁写成空 `pass` 或 `assert True` 假通过。
+2. **Tier 2 — 跨模块边界契约测试**：针对 `contractTargets` 中 `required=true` 的交接边界（尤其是邻接方为 `L0` 暂缓黑盒老模块时），锁死公开入口的输入输出 DTO/事件/只读契约。
+3. **Tier 3 — 高风险协调链路定向集成 / E2E 冒烟测试**：仅针对跨模块 `coordination-protocol` 状态机补充 1–2 条核心流转定向冒烟测试，严禁盲目堆砌全量慢速 UI E2E。
+
+### 4. 计算最小回归命令并采集宿主实跑回执（`route` & `record-run`）
+
+每次硬化施工或后续增量需求修改后，先计算与变更半径精确匹配的最小回归集，再实跑采集回执：
+
+```sh
+# 预览当前变更集对应的最小回归命令（Radius 0 越界拦截 / Radius 1 模块内仅跑 Tier 1 / Radius 2 跨界自动升级）
+python3 assets/repo-hardening/scripts/hardening_cli.py route --workspace <target-repo-root>
+
+# 实跑路由出的宿主原生命令并将退出码与源码树摘要封存入 run-receipts.json（首次全量对账可加 --all-tiers）
+python3 assets/repo-hardening/scripts/hardening_cli.py record-run --workspace <target-repo-root>
+```
+
+若目标环境缺少外部中间件导致 Tier 2/Tier 3 暂时无法实跑，必须如实保留 `partial-blocked-by-env` / `static-verified` 状态并向用户报告阻塞原因，**绝不伪造 `runtime-verified` 结论**。
+
+### 5. 静态对账核验与单向收紧棘轮（`verify` & `tighten`）
+
+```sh
+python3 assets/repo-hardening/scripts/hardening_cli.py verify --workspace <target-repo-root> --require-runtime
+python3 assets/repo-hardening/scripts/hardening_cli.py tighten --workspace <target-repo-root>
+```
+
+当修复历史 `DRIFT` 或消除存量违规特征使计数低于基线时，运行 `tighten` 将基线单向收紧，防止债务回潮。
+
+### 6. 导出验真证据包并移交无上下文独立 AI 盲审（`audit-packet`）
+
+```sh
+python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet \
+  --workspace <target-repo-root> \
+  --old-ir <baseline-ir.json> \
+  --new-ir <updated-ir.json> \
+  --output <audit-packet-dir>
+```
+
+仅当 `audit-packet` 返回 `status="ready-for-blind-audit"` 后，启动**无主会话聊天历史的独立只读审阅子代理（`research`）**直接审阅 `audit-packet.json` 及新增原生测试与纯核源码，核查是否存在永真空断言、假跳过或契约退步，通过后方可结项。

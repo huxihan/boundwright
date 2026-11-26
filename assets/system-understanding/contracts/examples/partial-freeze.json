@@ -1,0 +1,288 @@
+{
+  "contractVersion": "1.0",
+  "recordId": "synthetic-orders",
+  "snapshotVersion": 1,
+  "previousVersion": null,
+  "savedAt": "2026-11-04T00:00:00+08:00",
+  "synthetic": true,
+  "project": {
+    "id": "demo",
+    "name": "合成订单示例",
+    "goal": {
+      "value": "理解下单及取消边界",
+      "reason": "",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "scope": "合成订单范围",
+      "date": "2026-11-04T00:00:00+08:00"
+    }
+  },
+  "session": {
+    "goal": "核对取消职责边界",
+    "scope": "订单规则，不含支付实现",
+    "activeModuleIds": [
+      "orders"
+    ],
+    "round": 1
+  },
+  "inputs": [],
+  "sources": [
+    {
+      "id": "owner-report",
+      "kind": "owner",
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "合成订单范围",
+      "statement": "目标是理解下单与取消，不代表实现已验证",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "inputRef": null,
+      "sourceRefs": []
+    },
+    {
+      "id": "plan-confirm",
+      "kind": "owner",
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "合成订单范围",
+      "statement": "批量取消还在设计；当前不用旧入口，计划废弃",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "confirm",
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "inputRef": null,
+      "sourceRefs": []
+    },
+    {
+      "id": "freeze-owner",
+      "kind": "owner",
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "合成订单范围",
+      "statement": "明确冻结已展示的 cancel@1；批量规划保持开放",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "freeze",
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "inputRef": null,
+      "sourceRefs": []
+    }
+  ],
+  "modules": [
+    {
+      "id": "orders",
+      "name": "订单",
+      "purpose": "管理订单生命周期",
+      "boundary": "退款由支付候选模块负责，连接待核查",
+      "basis": "根据能力提出，非目录等同业务",
+      "status": "candidate",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "codeMapping": [
+        "src/shared/orders"
+      ],
+      "relatedModuleIds": []
+    }
+  ],
+  "entries": [
+    {
+      "id": "cancel",
+      "version": 1,
+      "moduleId": "orders",
+      "kind": "rule",
+      "statement": "暂定：待支付订单可取消",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "implementation": {
+        "value": "说明有旧入口，但未用调查证据验证",
+        "reason": "",
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": "负责人报告当前不用",
+        "reason": "",
+        "sourceRefs": [
+          "plan-confirm"
+        ],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": "计划废弃旧入口",
+        "reason": "",
+        "sourceRefs": [
+          "plan-confirm"
+        ],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "confirmed",
+        "sourceRefs": [
+          "freeze-owner"
+        ]
+      },
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "freezeRefs": [
+        "freeze-cancel"
+      ],
+      "relatedEntryRefs": [],
+      "relatedModuleIds": []
+    },
+    {
+      "id": "batch",
+      "version": 1,
+      "moduleId": "orders",
+      "kind": "plan",
+      "statement": "批量取消为规划，规则尚未确定",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "implementation": {
+        "value": null,
+        "reason": "合成示例未调查",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "合成示例未调查",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": "负责人认可将来增加批量取消",
+        "reason": "",
+        "sourceRefs": [
+          "plan-confirm"
+        ],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "confirmed",
+        "sourceRefs": [
+          "plan-confirm"
+        ]
+      },
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [],
+      "relatedModuleIds": []
+    }
+  ],
+  "questions": [
+    {
+      "id": "batch-rules",
+      "question": "批量取消规则怎样确定？",
+      "reason": "规划无细则",
+      "impact": "影响批量失败处理",
+      "neededFrom": "负责人",
+      "scope": "批量规划",
+      "next": "规则决策后继续",
+      "route": "owner",
+      "moduleIds": [
+        "orders"
+      ],
+      "entryRefs": [
+        "batch@1"
+      ],
+      "sourceRefs": [
+        "plan-confirm"
+      ],
+      "relatedQuestionIds": [],
+      "answer": {
+        "value": null,
+        "reason": "合成示例未调查",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "status": "open",
+      "statusReason": "",
+      "resolutionSourceRefs": []
+    }
+  ],
+  "decisions": [],
+  "freezes": [
+    {
+      "id": "freeze-cancel",
+      "entryRefs": [
+        "cancel@1"
+      ],
+      "confirmationRef": "freeze-owner",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "已展示的当前取消规则",
+      "limitations": [
+        "不代表实现实测",
+        "批量规则仍开放"
+      ],
+      "sourceRefs": [
+        "owner-report",
+        "freeze-owner"
+      ]
+    }
+  ],
+  "revisions": [],
+  "impacts": [],
+  "moduleMappings": [],
+  "followups": [],
+  "handoff": {
+    "scope": "只交接本轮理解草案",
+    "next": [
+      "与负责人核对取消边界"
+    ],
+    "limitations": [
+      "全为合成角色，非真实负责人记录",
+      "第三模块模型及第四模块进入条件待设计"
+    ]
+  },
+  "checks": {
+    "mechanical": {
+      "status": "not-run",
+      "source": "合成示例",
+      "date": "2026-11-04T00:00:00+08:00",
+      "reason": "示例不是验收结果"
+    },
+    "host": {
+      "status": "not-run",
+      "source": "合成示例",
+      "date": "2026-11-04T00:00:00+08:00",
+      "reason": "示例不是验收结果"
+    },
+    "independent": {
+      "status": "not-run",
+      "source": "合成示例",
+      "date": "2026-11-04T00:00:00+08:00",
+      "reason": "示例不是验收结果"
+    }
+  }
+}
