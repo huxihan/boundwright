@@ -1,0 +1,125 @@
+"""测试一键自举安装器（boundwright/bootstrap.py）与原生 Agent 插件全家桶清单合法性。"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from boundwright import cli as bw_cli  # noqa: E402
+from boundwright.bootstrap import load_registered_workspaces, run_bootstrap  # noqa: E402
+from boundwright.installer import install_skills, uninstall_skills  # noqa: E402
+from boundwright.playground import initialize_playground  # noqa: E402
+
+ALLOWED_PLUGIN_MANIFEST_KEYS = {
+    'name',
+    'description',
+    'logo',
+    'suggestedPrompts',
+    'displayName',
+    'version',
+    'author',
+    'homepage',
+    'repository',
+    'disabled',
+}
+
+
+class BootstrapAndPluginBundleTests(unittest.TestCase):
+    def test_repo_root_and_exported_plugin_manifests_follow_strict_schema(self):
+        root_plugin = json.loads((ROOT / 'plugin.json').read_text(encoding='utf-8'))
+        self.assertTrue(set(root_plugin.keys()) <= ALLOWED_PLUGIN_MANIFEST_KEYS)
+        self.assertLessEqual(len(root_plugin.get('suggestedPrompts', [])), 3)
+        self.assertTrue((ROOT / 'mcp_config.json').is_file())
+        self.assertTrue((ROOT / 'hooks.json').is_file())
+        self.assertTrue((ROOT / 'skills/bw/SKILL.md').is_file())
+        self.assertTrue((ROOT / 'scripts/plugin_runner.py').is_file())
+
+        hooks_cfg = json.loads((ROOT / 'hooks.json').read_text(encoding='utf-8'))
+        self.assertIn('boundwright-guard', hooks_cfg)
+        grp = hooks_cfg['boundwright-guard']
+        self.assertIn('PreToolUse', grp)
+        self.assertIn('PostToolUse', grp)
+        self.assertIn('Stop', grp)
+        self.assertIsInstance(grp['PreToolUse'][0]['hooks'], list)
+        self.assertIsInstance(grp['Stop'], list)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pdir = Path(tmp).resolve() / 'boundwright-plugin'
+            res = install_skills(plugin_dir=pdir, bind_local_checkout=True)
+            self.assertEqual('installed', res['status'])
+            for required in (
+                'plugin.json',
+                'mcp_config.json',
+                'hooks.json',
+                'scripts/plugin_runner.py',
+                'assets/logo.svg',
+                'skills/bw/SKILL.md',
+            ):
+                self.assertTrue((pdir / required).is_file(), f'缺失插件打包文件: {required}')
+
+            un = uninstall_skills(plugin_dir=pdir)
+            self.assertEqual('uninstalled', un['status'])
+            self.assertFalse(pdir.exists())
+
+    def test_idempotent_bootstrap_registers_workspaces_and_preserves_unmanaged_configs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            ag_plugins = base / 'gemini-config/plugins'
+            ag_config_json = base / 'gemini-config/config.json'
+            ag_config_json.parent.mkdir(parents=True, exist_ok=True)
+            ag_config_json.write_text('{"userSetting": "never-touch"}\n', encoding='utf-8')
+
+            # 预置非托管第三方插件与自定义工作区技能，验证零覆盖
+            other_plugin = ag_plugins / 'custom-user-plugin'
+            other_plugin.mkdir(parents=True)
+            (other_plugin / 'plugin.json').write_text('{"name": "custom"}\n', encoding='utf-8')
+
+            ws1 = base / 'repo-alpha'
+            ws2 = base / 'repo-beta'
+            initialize_playground(output=ws1)
+            initialize_playground(output=ws2)
+
+            unmanaged_bw = ws2 / '.agents/skills/bw'
+            unmanaged_bw.mkdir(parents=True)
+            (unmanaged_bw / 'SKILL.md').write_text('custom user bw skill\n', encoding='utf-8')
+
+            with mock.patch.dict(
+                os.environ,
+                {
+                    'BOUNDWRIGHT_HOME': str(bw_home),
+                    'BW_ANTIGRAVITY_PLUGINS_DIR': str(ag_plugins),
+                },
+                clear=False,
+            ):
+                r1 = run_bootstrap(ws1, auto_host=True, start_server=False)
+                self.assertEqual('bootstrapped', r1['status'])
+                self.assertTrue((ws1 / '.agents/skills/bw/SKILL.md').is_file())
+                self.assertTrue((ag_plugins / 'boundwright/plugin.json').is_file())
+                self.assertTrue((ag_plugins / 'boundwright/mcp_config.json').is_file())
+                self.assertTrue((ag_plugins / 'boundwright/hooks.json').is_file())
+
+                # 再次对同一仓库与存在非托管同名目录的第二仓库执行 CLI bootstrap，验证幂等且绝不破坏非托管文件
+                code = bw_cli.main(['bootstrap', '--workspace', str(ws1), '--auto-host', '--json'])
+                self.assertEqual(0, code)
+                r2 = run_bootstrap(ws2, auto_host=True, start_server=False)
+                self.assertEqual('bootstrapped', r2['status'])
+                self.assertTrue(any('保留既有非托管配置' in w for w in r2['warnings']))
+                self.assertEqual('custom user bw skill\n', (unmanaged_bw / 'SKILL.md').read_text(encoding='utf-8'))
+                self.assertEqual('{"userSetting": "never-touch"}\n', ag_config_json.read_text(encoding='utf-8'))
+                self.assertTrue((other_plugin / 'plugin.json').is_file())
+
+                reg = load_registered_workspaces(bw_home)
+                self.assertEqual([str(ws2), str(ws1)], [item['path'] for item in reg])
+
+
+if __name__ == '__main__':
+    unittest.main()

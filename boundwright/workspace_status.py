@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 from . import __version__
+from .git_watcher import evaluate_git_and_workspace_sync, resolve_workspace_paths
 from .paths import (
     CORE_MODULES,
     ensure_module_scripts_on_path,
@@ -73,24 +74,30 @@ def _resolve_pointer_snapshot(store_dir: Path) -> tuple[dict | None, Path | None
 
 
 def locate_latest_blueprint(workspace_root: Path, explicit_dir: Path | None = None) -> dict | None:
-    """按优先级定位目标工作区最新 Statechart 蓝图快照与离线把关台路径。"""
+    """按优先级定位目标工作区（优先当前活跃 Git 分支槽位）最新 Statechart 蓝图快照与离线把关台路径。"""
     ws = workspace_root.resolve()
-    candidates = (
-        [explicit_dir.resolve()]
-        if explicit_dir is not None
-        else [
+    if explicit_dir is not None:
+        candidates = [explicit_dir.resolve()]
+        resolved_slot = None
+    else:
+        resolved_slot = resolve_workspace_paths(ws)
+        candidates = [
+            resolved_slot['blueprintDir'],
             ws / '.boundwright/blueprint',
             ws / '.boundwright/self-bootstrap/blueprint',
             ws / 'blueprint',
         ]
-    )
+    seen: set[Path] = set()
     for store_dir in candidates:
+        if store_dir in seen:
+            continue
+        seen.add(store_dir)
         ptr, snap = _resolve_pointer_snapshot(store_dir)
         if ptr is not None and snap is not None and snap.is_dir():
             inspector = snap / 'inspector.html'
             index_md = snap / 'index.md'
             ir_path = snap / 'statechart-ir.json'
-            return {
+            info = {
                 'storeDir': str(store_dir),
                 'snapshotDir': str(snap),
                 'revision': ptr.get('revision'),
@@ -99,11 +106,17 @@ def locate_latest_blueprint(workspace_root: Path, explicit_dir: Path | None = No
                 'indexMd': str(index_md) if index_md.is_file() else None,
                 'statechartIr': str(ir_path) if ir_path.is_file() else None,
             }
+            if resolved_slot is not None:
+                info['branch'] = resolved_slot['branch']
+                info['branchSlot'] = resolved_slot['slot']
+                info['branchSlotSynced'] = resolved_slot['currentSlotSynced']
+            return info
     return None
 
 
 def _discover_model_snapshot(ws: Path) -> Path | None:
-    for candidate in (ws / '.boundwright/model', ws / '.boundwright/self-bootstrap/model'):
+    resolved_slot = resolve_workspace_paths(ws)
+    for candidate in (resolved_slot['modelDir'], ws / '.boundwright/model', ws / '.boundwright/self-bootstrap/model'):
         _, snap = _resolve_pointer_snapshot(candidate)
         if snap is not None and snap.is_dir() and (snap / 'model.json').is_file():
             return snap
@@ -271,7 +284,13 @@ def inspect_workspace_status(
 ) -> dict:
     """确定性扫描工作区五模块产物与硬化状态，返回阶段诊断与唯一推荐的下一步指引。"""
     ws = Path(workspace_root).resolve()
-    hdir = hardening_dir.resolve() if hardening_dir is not None else (ws / '.boundwright/hardening')
+    resolved_slot = resolve_workspace_paths(ws)
+    default_hdir = (
+        resolved_slot['hardeningDir']
+        if (resolved_slot['hardeningDir'] / 'CURRENT.json').is_file()
+        else (ws / '.boundwright/hardening')
+    )
+    hdir = hardening_dir.resolve() if hardening_dir is not None else default_hdir
     bp_info = locate_latest_blueprint(ws, explicit_dir=blueprint_dir)
     latest_ir = (
         _read_json_if_exists(Path(bp_info['statechartIr']))

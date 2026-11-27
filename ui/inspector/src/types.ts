@@ -1,5 +1,259 @@
 export type DiagnosticStatus = 'VERIFIED' | 'PLAN' | 'DRIFT' | 'GAP' | 'FORBIDDEN';
 
+export type AlignmentStatus =
+  | 'ALIGNED'
+  | 'DRIFT'
+  | 'UNIMPLEMENTED'
+  | 'ORPHAN_IMPL'
+  | 'CLEANUP_PLANNED';
+
+export type ImplRole = 'entrypoint' | 'domain-core' | 'persistence-io' | 'shared-infra';
+
+export interface UnderstandingActor {
+  id: string;
+  ref: string;
+  name: string;
+  kind?: string;
+  moduleIds: string[];
+  description?: string;
+  statement?: string;
+}
+
+export interface UnderstandingScenarioStep {
+  id: string;
+  actorName: string;
+  statement: string;
+  stateChangeRefs?: string[];
+  stateMachineIds?: string[];
+  transitionIds?: string[];
+}
+
+export interface UnderstandingObject {
+  id: string;
+  ref: string;
+  name: string;
+  kind: string;
+}
+
+export interface UnderstandingRequirement {
+  id: string;
+  ref: string;
+  moduleId: string;
+  kind: 'goal' | 'scenario' | 'rule' | 'plan';
+  title: string;
+  statement: string;
+  steps: Array<string | UnderstandingScenarioStep>;
+  guardsAndExceptions: string[];
+  stateMachineRefs: string[];
+  transitionRefs: string[];
+  implementedByUnitIds: string[];
+  alignmentStatus: AlignmentStatus;
+  evidenceRefs: string[];
+}
+
+export interface UnderstandingImplementation {
+  id: string;
+  moduleId: string;
+  name: string;
+  role: ImplRole;
+  bucket: string;
+  paths: string[];
+  symbols: string[];
+  summary: string;
+  callsUnitIds: string[];
+  dataRefs: string[];
+  stateMachineIds: string[];
+  transitionIds: string[];
+  fulfillsRequirementIds: string[];
+  alignmentStatus: AlignmentStatus;
+  reasons: string[];
+  orphanClusterId: string | null;
+}
+
+export interface UnderstandingCallEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  kind: string;
+  label: string;
+  alignmentStatus: AlignmentStatus;
+}
+
+export interface OrphanDecisionOption {
+  decision: 'adopt' | 'refine' | 'cleanup-planned';
+  label: string;
+  description: string;
+  requiresStatement?: boolean;
+}
+
+export interface OrphanTodo {
+  clusterId: string;
+  moduleId: string;
+  moduleName: string;
+  title: string;
+  unitIds: string[];
+  paths: string[];
+  symbols: string[];
+  pinned: boolean;
+  questionId: string | null;
+  claimRefs: string[];
+  hypothesis: {
+    inferredPurpose: string;
+    evidenceSummary: string;
+    confidenceNote: string;
+  };
+  options: OrphanDecisionOption[];
+}
+
+export interface UnderstandingModuleProjection {
+  moduleId: string;
+  moduleName: string;
+  purpose: string;
+  boundary: string;
+  ready: boolean;
+  hasStateMachine: boolean;
+  stateMachineIds: string[];
+  actors: UnderstandingActor[];
+  objects: UnderstandingObject[];
+  requirements: UnderstandingRequirement[];
+  implementations: UnderstandingImplementation[];
+  callEdges: UnderstandingCallEdge[];
+  orphanTodos: OrphanTodo[];
+  summary: {
+    requirementCount: number;
+    implementationCount: number;
+    alignedCount: number;
+    driftCount: number;
+    unimplementedCount: number;
+    orphanCount: number;
+    cleanupPlannedCount: number;
+  };
+}
+
+export interface IrUnderstanding {
+  version: string;
+  defaultEntryView: boolean;
+  projectGoal: {
+    statement: string;
+    reason: string | null;
+    confirmed: boolean;
+  };
+  actors: UnderstandingActor[];
+  modules: UnderstandingModuleProjection[];
+  orphanTodos: OrphanTodo[];
+  summary: {
+    totalRequirements: number;
+    totalImplementations: number;
+    orphanUnitCount: number;
+    orphanTodoCount: number;
+    alignedRequirementCount: number;
+    unimplementedRequirementCount: number;
+  };
+}
+
+export type GitSyncMode =
+  | 'clean'
+  | 'switched-clean'
+  | 'dirty'
+  | 'diverged'
+  | 'protected-violation';
+
+export interface GitSyncState {
+  mode: GitSyncMode;
+  branch: string;
+  previousBranch?: string | null;
+  branchSwitched: boolean;
+  detached: boolean;
+  headCommit: string | null;
+  shortCommit: string | null;
+  slot: string;
+  storageMode: string;
+  currentSlotSynced: boolean;
+  baselineBranch?: string | null;
+  baselineCommit?: string | null;
+  committedDiffPaths: string[];
+  driftedPaths: string[];
+  driftedModules: string[];
+  protectedZoneViolations: string[];
+  freezeActions: boolean;
+  message: string;
+  syncCommand: string;
+  checkedAt?: string;
+}
+
+export type ActionIntentKind =
+  | 'scope-quickstart'
+  | 'clarify-understanding'
+  | 'approve-and-harden'
+  | 'implement-solutions';
+
+export interface ActionIntent {
+  contractVersion: string;
+  intentId: string;
+  kind: ActionIntentKind;
+  title: string;
+  status: 'pending' | 'running' | 'completed' | 'blocked';
+  createdAt: string;
+  updatedAt: string;
+  gitBaseline: {
+    branch: string;
+    slot: string;
+    headCommit: string | null;
+    shortCommit: string | null;
+  };
+  modelBinding: {
+    modelId: string;
+    contractVersion: string;
+    revision: number;
+    digest: string;
+  } | null;
+  targetModules: string[];
+  allowedPaths: string[];
+  protectedPaths: string[];
+  payload: Record<string, unknown>;
+  applyCommand: string;
+  lastResult?: Record<string, unknown> | null;
+}
+
+export interface LiveRunEvent {
+  seq: number;
+  eventId: string;
+  timestamp: string;
+  type: string;
+  intentId?: string | null;
+  branch?: string;
+  headCommit?: string | null;
+  moduleIds?: string[];
+  paths?: string[];
+  step?: string;
+  summary?: string;
+  details?: Record<string, unknown>;
+}
+
+export interface BlueprintDiff {
+  beforeModel: { modelId: string; revision: number };
+  afterModel: { modelId: string; revision: number };
+  summaryDelta: Record<string, number>;
+  improvedCount: number;
+  regressedCount: number;
+  orphanClarifiedCount?: number;
+  orphanTodoDelta?: number;
+  transitions: Array<{
+    stateMachineId: string;
+    transitionId: string;
+    before: string | null;
+    after: string | null;
+    direction: string;
+  }>;
+  orphanClarifications?: Array<{
+    moduleId: string;
+    unitId: string;
+    before: string;
+    after: string;
+    direction: string;
+  }>;
+}
+
 export interface BlueprintConfig {
   contractVersion: string;
   id: string;
@@ -241,6 +495,7 @@ export interface StatechartIR {
   boundaries: IrBoundary[];
   sharedObjects?: IrSharedObject[];
   ownership?: IrGlobalOwnership;
+  understanding?: IrUnderstanding;
   stateMachines: IrStateMachine[];
   governance: {
     items: GovItem[];

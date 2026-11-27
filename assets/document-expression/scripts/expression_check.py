@@ -275,6 +275,27 @@ def blueprint_diff(old_ir, new_ir):
             regressions.append(dict(kind='governance-degraded', scope='governance', ref=mid, before=ol, after=nl or nd['status'],
                                     detail='模块治理挡位降挡或因模型漂移失配待复核'))
 
+    # 无主实现（ORPHAN_IMPL）澄清闭合进展对比
+    old_orphans = {item['clusterId']: item for item in old_ir.get('understanding', {}).get('orphanTodos', ())}
+    new_orphans = {item['clusterId']: item for item in new_ir.get('understanding', {}).get('orphanTodos', ())}
+    new_impl_status = {
+        im['id']: im['alignmentStatus']
+        for m in new_ir.get('understanding', {}).get('modules', ())
+        for im in m.get('implementations', ())
+    }
+    for cid in sorted(set(old_orphans) - set(new_orphans)):
+        unit_ids = old_orphans[cid].get('unitIds', ())
+        statuses = sorted({new_impl_status.get(uid, 'RESOLVED') for uid in unit_ids})
+        after_label = '/'.join(statuses) if statuses else 'ALIGNED'
+        progress.append(dict(
+            kind='orphan-clarified',
+            scope='understanding',
+            ref=cid,
+            before='ORPHAN_IMPL',
+            after=after_label,
+            detail='无主实现已完成业务澄清并转为正式需求对齐项或计划清理项',
+        ))
+
     has_reg = bool(regressions)
     return dict(
         diffVersion='1.0',

@@ -1,0 +1,104 @@
+import type {
+  ActionIntent,
+  ActionIntentKind,
+  BlueprintDiff,
+  GitSyncState,
+  InspectorPayload,
+  LiveRunEvent,
+} from '../types';
+
+export type RuntimeMode = 'static' | 'live' | 'mcp-app';
+
+export interface RuntimeCapabilities {
+  mode: RuntimeMode;
+  canLaunchConversation: boolean;
+  canOpenWorkspaceFile: boolean;
+  hostKind: string;
+}
+
+export interface RuntimeStateBundle {
+  workspace?: string;
+  payload: InspectorPayload;
+  blueprint?: {
+    revision?: number;
+    snapshotDir?: string;
+    branch?: string;
+    slot?: string;
+  } | null;
+  gitSync: GitSyncState | null;
+  intents: ActionIntent[];
+  recentEvents: LiveRunEvent[];
+  blueprintDiff: BlueprintDiff | null;
+  capabilities: RuntimeCapabilities;
+}
+
+export interface CreateIntentInput {
+  kind: ActionIntentKind;
+  title?: string;
+  targetModules?: string[];
+  allowedPaths?: string[];
+  protectedPaths?: string[];
+  payload?: Record<string, unknown>;
+  autoApply?: boolean;
+  launchSession?: boolean;
+}
+
+export interface CreateIntentResult {
+  status: string;
+  intent: ActionIntent;
+  applied?: Record<string, unknown> | null;
+  launchedSession?: {
+    launched: boolean;
+    mode: string;
+    conversationId?: string;
+    fallbackCommand?: string;
+    message?: string;
+  } | null;
+}
+
+export type RuntimeStreamEvent =
+  | { type: 'connected'; payload: { workspace?: string; gitSync?: GitSyncState } }
+  | {
+      type: 'snapshot.updated';
+      payload: {
+        payload: InspectorPayload;
+        blueprint?: RuntimeStateBundle['blueprint'];
+        blueprintDiff?: BlueprintDiff | null;
+      };
+    }
+  | { type: 'git.changed'; payload: GitSyncState }
+  | { type: 'agent.progress'; payload: LiveRunEvent }
+  | {
+      type: 'intent.updated';
+      payload: { event?: LiveRunEvent; intent?: ActionIntent | null; intents?: ActionIntent[] };
+    };
+
+export interface BlueprintRuntime {
+  readonly mode: RuntimeMode;
+  connect(): Promise<RuntimeStateBundle>;
+  subscribe(listener: (event: RuntimeStreamEvent) => void): () => void;
+  saveDecisions(
+    decisions: Array<{
+      moduleId: string;
+      level: 'L0' | 'L1' | 'L2' | 'L3';
+      owner?: string;
+      reason?: string;
+    }>,
+  ): Promise<RuntimeStateBundle | null>;
+  submitIntent(input: CreateIntentInput): Promise<CreateIntentResult>;
+  launchSession(
+    intentId: string,
+    promptText?: string,
+  ): Promise<{
+    launched: boolean;
+    mode: string;
+    conversationId?: string;
+    fallbackCommand?: string;
+    message?: string;
+  }>;
+  syncBranch(): Promise<RuntimeStateBundle | null>;
+  exportOfflineHtml(
+    outputPath?: string,
+  ): Promise<{ status: string; outputPath?: string; message?: string }>;
+  openWorkspaceFile(relPath: string): Promise<boolean>;
+}

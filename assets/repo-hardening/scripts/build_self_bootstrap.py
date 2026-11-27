@@ -72,17 +72,19 @@ MODULE_OWNERSHIP = {
     ),
     'system-understanding': dict(
         name='系统理解与校对',
-        purpose='承接调查证据并与项目负责人迭代对齐模块划分、跨模块交接与阶段记录',
-        boundary='维护版本化理解工作记录与安全目录原子写原语，不替代标准模型检验',
+        purpose='承接调查证据并与项目负责人迭代对齐模块划分、跨模块交接、无主实现聚类推断与阶段记录',
+        boundary='维护版本化理解工作记录、无主实现聚类问答辅助与安全目录原子写原语，不替代标准模型检验',
         owned=[
             'assets/system-understanding/scripts/validate_understanding.py',
             'assets/system-understanding/scripts/understanding_store.py',
             'assets/system-understanding/scripts/understanding_records.py',
             'assets/system-understanding/scripts/understanding_investigation.py',
+            'assets/system-understanding/scripts/orphan_clustering.py',
         ],
         public=[
             'assets/system-understanding/scripts/validate_understanding.py',
             'assets/system-understanding/scripts/understanding_store.py',
+            'assets/system-understanding/scripts/orphan_clustering.py',
         ],
     ),
     'understanding-model': dict(
@@ -135,8 +137,8 @@ MODULE_OWNERSHIP = {
     ),
     'ui-inspector': dict(
         name='前端离线把关台源码',
-        purpose='维护 React + @xyflow/react + ELKjs 交互画布源码并编译导出单文件零外部请求 inspector-template.html',
-        boundary='构建期编译为单文件 HTML 模板交接给模块 4，运行期禁止发起任何外部网络请求',
+        purpose='维护 React + @xyflow/react + ELKjs 四维认知交互蓝图源码并编译导出单文件零外部请求 inspector-template.html',
+        boundary='构建期编译为单文件 HTML 模板交接给模块 4，离线态零网络请求，在线态与宿主侧栏态统一经三态适配器通信',
         owned=[
             'ui/inspector/index.html',
             'ui/inspector/package.json',
@@ -148,13 +150,20 @@ MODULE_OWNERSHIP = {
             'ui/inspector/src/types.ts',
             'ui/inspector/src/components/CollapsibleMatrix.tsx',
             'ui/inspector/src/components/ContextSidebar.tsx',
+            'ui/inspector/src/components/GitSyncBanner.tsx',
             'ui/inspector/src/components/GovernanceView.tsx',
             'ui/inspector/src/components/IssueDiscoverySection.tsx',
             'ui/inspector/src/components/StatechartCanvas.tsx',
             'ui/inspector/src/components/TodoWorkspaceView.tsx',
+            'ui/inspector/src/components/UnderstandingView.tsx',
             'ui/inspector/src/i18n/humanize.ts',
             'ui/inspector/src/layout/elkLayout.ts',
             'ui/inspector/src/model/actionPlan.ts',
+            'ui/inspector/src/runtime/index.ts',
+            'ui/inspector/src/runtime/types.ts',
+            'ui/inspector/src/runtime/StaticHtmlAdapter.ts',
+            'ui/inspector/src/runtime/LiveServiceAdapter.ts',
+            'ui/inspector/src/runtime/McpAppAdapter.ts',
         ],
         public=[
             'ui/inspector/vite.config.ts',
@@ -177,8 +186,8 @@ MODULE_OWNERSHIP = {
         ],
     ),
     'onboarding-and-distribution': dict(
-        name='零门槛 CLI 分发与极速破冰',
-        purpose='提供零第三方依赖 PEP 517 标准包构建、全局统一 bw CLI、阶段感知状态探针、非破坏性技能/插件安装器、单模块极速破冰与迷你存量靶场',
+        name='零门槛 CLI 分发与交互式协同总控',
+        purpose='提供零依赖 PEP 517 构建、统一 bw CLI、按分支隔离动态蓝图服务（bw serve）、结构化意图单、MCP App 与 Hooks 原生插件全家桶及一键自举',
         boundary='仅经底层模块显式公开导出入口编排调用与转发，自身保持 100% Python 3 标准库且不改写模块 1–5 契约校验语义',
         owned=[
             '_bw_build_backend.py',
@@ -190,12 +199,26 @@ MODULE_OWNERSHIP = {
             'boundwright/installer.py',
             'boundwright/quickstart.py',
             'boundwright/playground.py',
+            'boundwright/git_watcher.py',
+            'boundwright/intent_store.py',
+            'boundwright/server.py',
+            'boundwright/bootstrap.py',
+            'boundwright/mcp_server.py',
+            'boundwright/hook_runner.py',
+            'scripts/plugin_runner.py',
         ],
         public=[
             '_bw_build_backend.py',
             'boundwright/__init__.py',
             'boundwright/paths.py',
             'boundwright/cli.py',
+            'boundwright/bootstrap.py',
+            'boundwright/git_watcher.py',
+            'boundwright/intent_store.py',
+            'boundwright/server.py',
+            'boundwright/mcp_server.py',
+            'boundwright/hook_runner.py',
+            'scripts/plugin_runner.py',
         ],
     ),
 }
@@ -204,15 +227,24 @@ MODULE_OWNERSHIP = {
 def build_investigation_bundle(workspace: Path) -> dict:
     """生成锚定本仓库真实源码 SHA-256 与 Python+TS/Playwright 双栈画像的模块 1 调查包。"""
     all_controlled = sorted({p for cfg in MODULE_OWNERSHIP.values() for p in cfg['owned']})
-    extra_configs = ['README.md', 'pyproject.toml', 'plugin.json']
+    extra_configs = [
+        'README.md',
+        'pyproject.toml',
+        'plugin.json',
+        'mcp_config.json',
+        'hooks.json',
+        'skills/bw/SKILL.md',
+    ]
     test_files = [
         'tests/repository-investigation/test_contract.py',
         'tests/system-understanding/test_investigation.py',
+        'tests/system-understanding/test_orphan_clustering.py',
         'tests/understanding-model/test_store.py',
         'tests/understanding-model/test_model.py',
         'tests/document-expression/test_governance.py',
         'tests/document-expression/test_lifecycle.py',
         'tests/document-expression/test_package.py',
+        'tests/document-expression/test_understanding_projection.py',
         'tests/repo-hardening/test_store_and_precheck.py',
         'tests/repo-hardening/test_router_and_cli.py',
         'tests/onboarding-and-distribution/test_packaging_and_paths.py',
@@ -220,7 +252,13 @@ def build_investigation_bundle(workspace: Path) -> dict:
         'tests/onboarding-and-distribution/test_installer.py',
         'tests/onboarding-and-distribution/test_quickstart.py',
         'tests/onboarding-and-distribution/test_playground.py',
+        'tests/onboarding-and-distribution/test_branch_slots_and_watcher.py',
+        'tests/onboarding-and-distribution/test_intent_store_and_apply.py',
+        'tests/onboarding-and-distribution/test_live_server.py',
+        'tests/onboarding-and-distribution/test_bootstrap_and_plugin.py',
+        'tests/onboarding-and-distribution/test_mcp_and_hooks.py',
         'tests/e2e/test_self_bootstrap_dual_track.py',
+        'tests/e2e/test_interactive_blueprint_loop.py',
     ]
     materials = []
     read_ids = []
@@ -476,7 +514,9 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
 
     # 跨模块交接条目
     add_e('h-m0-m1', 'onboarding-and-distribution', 'connection', '单模块极速破冰切分外围黑盒范围并经模块 1 公开入口复验调查请求契约。', related=['repository-investigation'])
-    add_e('h-m0-m4', 'onboarding-and-distribution', 'connection', '统一 CLI 与状态探针经 document_expression_api 读取蓝图治理摘要与演进对比账单。', related=['document-expression'])
+    add_e('h-m0-m2', 'onboarding-and-distribution', 'connection', '意图单执行器经 orphan_clustering 公开接口将负责人无主实现澄清回写理解记录。', related=['system-understanding'])
+    add_e('h-m0-m3', 'onboarding-and-distribution', 'connection', '意图单执行器与守护服务经 understanding_model_api 公开接口读写标准理解模型。', related=['understanding-model'])
+    add_e('h-m0-m4', 'onboarding-and-distribution', 'connection', '统一 CLI、守护服务与 MCP Server 经 document_expression_api 渲染蓝图并读取演进对比账单。', related=['document-expression'])
     add_e('h-m0-m5', 'onboarding-and-distribution', 'connection', '统一 CLI 经 hardening_cli 调度工作区门禁验真、实跑回执与最小回归命令路由。', related=['repo-hardening'])
     add_e('h-m1-m2', 'repository-investigation', 'connection', '模块 1 将调查回执与技术画像只读交接给模块 2 承接理解。', related=['system-understanding'])
     add_e('h-m2-m3', 'system-understanding', 'connection', '模块 2 将已对齐工作记录与安全目录原子写原语交接给模块 3。', related=['understanding-model'])
@@ -573,7 +613,9 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     # 跨模块交接契约关系
     handoff_specs = [
         ('rel-m0-to-m1', 'onboarding-and-distribution', 'repository-investigation', 'h-m0-m1', '生成聚焦与外围切分的 quickstart 请求', '按公开入口校验并执行受控调查'),
-        ('rel-m0-to-m4', 'onboarding-and-distribution', 'document-expression', 'h-m0-m4', '经 document_expression_api 读取治理摘要与 diff', '输出单轨 3.0 状态图 IR 与演进账单'),
+        ('rel-m0-to-m2', 'onboarding-and-distribution', 'system-understanding', 'h-m0-m2', '经意图单回传无主实现澄清决策', '经 orphan_clustering 沉淀正式需求或清理计划'),
+        ('rel-m0-to-m3', 'onboarding-and-distribution', 'understanding-model', 'h-m0-m3', '经 understanding_model_api 同步澄清与模型存储', '维护不可变 3.0 标准理解模型快照'),
+        ('rel-m0-to-m4', 'onboarding-and-distribution', 'document-expression', 'h-m0-m4', '经 document_expression_api 读取治理摘要、渲染蓝图与 diff', '输出单轨 3.0 状态图 IR 与演进账单'),
         ('rel-m0-to-m5', 'onboarding-and-distribution', 'repo-hardening', 'h-m0-m5', '经 hardening_cli 统一转发验真与回归路由', '执行范围守卫、覆盖对账与实跑封存'),
         ('rel-m1-to-m2', 'repository-investigation', 'system-understanding', 'h-m1-m2', '输出调查包与技术画像', '只读承接证据并组织校对'),
         ('rel-m2-to-m3', 'system-understanding', 'understanding-model', 'h-m2-m3', '输出工作记录与安全目录原语', '生成单轨 3.0 标准理解模型'),
@@ -999,6 +1041,8 @@ def build_all(workspace: Path, *, run_tests: bool = True):
 
     t2_boundary_specs = {
         'rel-m0-to-m1': ('tests/onboarding-and-distribution/test_quickstart.py', 'ScopedQuickstartTests.test_nested_focus_partitions_siblings_into_peripheral_and_blocks_out_of_scope_edits'),
+        'rel-m0-to-m2': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
+        'rel-m0-to-m3': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
         'rel-m0-to-m4': ('tests/onboarding-and-distribution/test_cli_and_status.py', 'CliAndWorkspaceStatusTests.test_hardened_clean_vs_controlled_source_drift_and_forwarded_commands'),
         'rel-m0-to-m5': ('tests/onboarding-and-distribution/test_cli_and_status.py', 'CliAndWorkspaceStatusTests.test_hardened_clean_vs_controlled_source_drift_and_forwarded_commands'),
         'rel-m1-to-m2': ('tests/system-understanding/test_investigation.py', 'InvestigationTests.test_followup_matches_module1_contract'),

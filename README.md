@@ -78,24 +78,25 @@ flowchart LR
 
 ---
 
-## 四步极速上手（从零风险体验到日常秒级回归）
+## 一句提示词零门槛安装并拉起交互式蓝图（AI One-Prompt Bootstrap）
 
-底层引擎、打包后端与统一 CLI **100% 基于 Python 3 标准库（`dependencies = []`）**，支持完全离线环境与标准 Agent 沙箱。
+无需记忆繁琐命令行，直接在你的编码助手（Antigravity / Claude Code / Codex / Cursor 等）中向任意存量或新建仓库发送以下一句话提示词，即可完成零依赖自举挂载并打开实时交互式蓝图：
 
-### 第 1 步：1 分钟安装 `bw` 并非破坏性挂载 `/bw` 技能
+> 请在当前仓库安装并自举 Boundwright（若尚未安装先运行 `pipx install git+https://github.com/huxihan/boundwright` 或使用 `uvx --from git+https://github.com/huxihan/boundwright`），执行 `bw bootstrap --workspace . --auto-host --serve`，对当前核心业务目录完成极速破冰并打开交互式蓝图面板。
+
+也可以通过命令行四步极速上手（底层引擎、守护服务、MCP Server 与生命周期 Hooks **100% 基于 Python 3 标准库，`dependencies = []`**）：
+
+### 第 1 步：一键自举挂载原生插件全家桶与实时蓝图服务
 
 ```sh
 # 方式 A：通过 pipx 全局安装（同时提供短命令 bw 与全称命令 boundwright；亦可使用 uvx 免安装即跑）
 pipx install git+https://github.com/huxihan/boundwright
 
-# 方式 B：克隆本仓库源码后直接执行环境自检
-python3 -m boundwright doctor
-
-# 向目标业务仓库 .agents/skills/ 非破坏性挂载顶层技能 /bw（带签名防覆盖锁，绝不误伤团队既有自定义技能）
-bw install --workspace /path/to/your-repo
+# 方式 B：一键自检、自动向宿主（如 Antigravity 插件目录与 .agents/skills/）非破坏性挂载插件并启动实时蓝图守护服务
+bw bootstrap --workspace /path/to/your-repo --auto-host --serve
 ```
 
-> 支持原生插件的宿主可直接加载仓库根目录的 [plugin.json](plugin.json)（图标 [assets/logo.svg](assets/logo.svg)），或运行 `bw install --plugin-dir <dir>` 导出独立插件包。
+> 原生 Agent 插件全家桶已内置于仓库根目录（[plugin.json](plugin.json)、[mcp_config.json](mcp_config.json)、[hooks.json](hooks.json)、[skills/bw/SKILL.md](skills/bw/SKILL.md)、图标 [assets/logo.svg](assets/logo.svg)），支持 Antigravity `aux_pane` 右侧常驻蓝图面板、一键拉起新代理会话（执行 `/bw apply ACT-xxxx`）以及 `PreToolUse` 事前拦截 `L0` 黑盒越界写入；亦可运行 `bw install --plugin-dir <dir>` 导出独立插件包，或运行 `bw export-html` 随时导出单文件零外部请求的离线 `inspector.html` 快照。
 
 ### 第 2 步：3 分钟迷你存量靶场实操（`bw playground`）
 

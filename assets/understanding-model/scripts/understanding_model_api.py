@@ -40,7 +40,7 @@ from model_common import (
 )
 from model_files import commit, load_files, relative_path
 from model_store import load as load_model, save as save_model
-from model_work import claim_from_entry, start as start_model_from_work
+from model_work import claim_from_entry, receive as receive_model_from_work, start as start_model_from_work
 from semantic_review import covered, record as record_semantic_review
 from validate_model import CORE_DIMENSIONS, REVIEW_CHECKS, checked
 
@@ -74,6 +74,7 @@ __all__ = [
     'projection',
     'question_refs',
     'reanchor_successors',
+    'receive_model_from_work',
     'record_semantic_review',
     'ref',
     'related_questions',

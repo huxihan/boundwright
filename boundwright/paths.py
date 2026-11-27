@@ -92,6 +92,30 @@ def plugin_manifest_path(*, package_dir: Path | None = None) -> Path:
     return resolve_assets_root(package_dir=pkg) / 'plugin.json'
 
 
+def mcp_config_path(*, package_dir: Path | None = None) -> Path:
+    pkg = (package_dir or PACKAGE_DIR).resolve()
+    repo = repo_root_or_none(package_dir=pkg)
+    if repo is not None and (repo / 'mcp_config.json').is_file():
+        return repo / 'mcp_config.json'
+    return resolve_assets_root(package_dir=pkg) / 'mcp_config.json'
+
+
+def hooks_config_path(*, package_dir: Path | None = None) -> Path:
+    pkg = (package_dir or PACKAGE_DIR).resolve()
+    repo = repo_root_or_none(package_dir=pkg)
+    if repo is not None and (repo / 'hooks.json').is_file():
+        return repo / 'hooks.json'
+    return resolve_assets_root(package_dir=pkg) / 'hooks.json'
+
+
+def plugin_runner_script_path(*, package_dir: Path | None = None) -> Path:
+    pkg = (package_dir or PACKAGE_DIR).resolve()
+    repo = repo_root_or_none(package_dir=pkg)
+    if repo is not None and (repo / 'scripts/plugin_runner.py').is_file():
+        return repo / 'scripts/plugin_runner.py'
+    return resolve_assets_root(package_dir=pkg) / 'scripts/plugin_runner.py'
+
+
 def ensure_module_scripts_on_path(*module_names: str, package_dir: Path | None = None) -> list[Path]:
     """按顺序将指定模块的 scripts/ 目录幂等注入 sys.path，供 CLI 直接调用模块公开 Python 接口。"""
     added: list[Path] = []

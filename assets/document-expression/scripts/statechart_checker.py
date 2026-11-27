@@ -15,8 +15,11 @@ from understanding_model_api import (ModelError, current, digest, encode, projec
 
 IR_VERSION = '1.0'
 STATUSES = ('VERIFIED', 'PLAN', 'DRIFT', 'GAP')
+ALIGNMENT_STATUSES = ('ALIGNED', 'DRIFT', 'UNIMPLEMENTED', 'ORPHAN_IMPL', 'CLEANUP_PLANNED')
+IMPL_ROLES = ('entrypoint', 'domain-core', 'persistence-io', 'shared-infra')
 TRAVERSABLE = ('VERIFIED', 'PLAN', 'DRIFT')
 MAX_CONFIGURATIONS = 20000
+MAX_PINNED_ORPHANS_PER_MODULE = 3
 BUCKETS = ('owned', 'sharedInfra', 'entangledDrift')
 
 
@@ -372,6 +375,766 @@ def binding(model):
     return dict(modelId=model['modelId'], contractVersion=model['contractVersion'], revision=model['revision'], digest=digest(model))
 
 
+def _infer_impl_role(unit_id, paths, symbols, bucket, explicit_role=None):
+    if bucket == 'sharedInfra':
+        return 'shared-infra'
+    if explicit_role in IMPL_ROLES:
+        return explicit_role
+    joined = ' '.join([str(unit_id)] + [str(p) for p in paths] + [str(s) for s in symbols]).lower()
+    if any(tok in joined for tok in ('cli', 'controller', 'handler', 'route', 'endpoint', 'server', 'main', 'view', 'app.tsx', 'mcp', 'hook', 'bootstrap')):
+        return 'entrypoint'
+    if any(tok in joined for tok in ('store', 'db', 'repo', 'dao', 'persist', 'storage', 'files', 'sqlite', 'cache', 'ledger')):
+        return 'persistence-io'
+    return 'domain-core'
+
+
+def _is_cleanup_claim(claim):
+    if not claim or claim['review']['status'] != 'confirmed':
+        return False
+    plan_val = str(claim['planning']['value'] or '')
+    stmt = str(claim['statement'] or '')
+    usage_val = str(claim['usage']['value'] or '')
+    text = f'{stmt} {plan_val} {usage_val}'
+    return any(kw in text for kw in ('清理', '废弃', '下线', '历史残留', 'cleanup', 'deprecated'))
+
+
+def _orphan_options(purpose):
+    return [
+        dict(key='adopt', label='采纳为正式业务需求', description=f'确认「{purpose}」属于有效业务需求并纳入模块理解'),
+        dict(key='refine', label='一句话微调后采纳', description='补充或修正真实业务意图后转为正式场景或规则'),
+        dict(key='cleanup-planned', label='标为历史废弃待清理', description='确认为待下线的历史残留实现，保留代码定位并纳入清理计划'),
+    ]
+
+
+def build_understanding(model, ir):
+    """在不改动模块 3 单轨 3.0 契约的前提下，确定性组装「先需求、后实现、双向锚定」投影与 ORPHAN_IMPL 待办。"""
+    claims_map = {ref(c): c for c in current(model['claims'])}
+    elements = current(model['elements'])
+    elements_map = {ref(e): e for e in elements}
+    relations = current(model['relations'])
+    smells = current(model['architectureSmells'])
+    questions = model.get('questions', [])
+    ir_machines = {sm['id']: sm for sm in ir['stateMachines']}
+    all_machines = {sm['id']: sm for sm in current(model['stateMachines'])}
+    own = model['codeOwnership']
+
+    # 汇总全局参与角色
+    actors = []
+    for el_obj in sorted(elements, key=lambda x: x['id']):
+        if el_obj['kind'] in ('actor', 'runtime-participant'):
+            desc_claims = [claims_map[r]['statement'] for r in el_obj['claimRefs'] if r in claims_map]
+            actors.append(dict(
+                id=el_obj['id'],
+                ref=ref(el_obj),
+                kind=el_obj['kind'],
+                name=el_obj['name'],
+                moduleIds=list(el_obj['moduleIds']),
+                description=desc_claims[0] if desc_claims else el_obj['name'],
+            ))
+
+    # 收集代码单元（三桶 + 可选 code-unit 元素补充元数据）
+    code_unit_elements = {e['id']: e for e in elements if e['kind'] == 'code-unit'}
+    raw_units_by_id = {}
+    for bucket in BUCKETS:
+        for u in own[bucket]:
+            el_meta = code_unit_elements.get(u['id'], {})
+            details = el_meta.get('details') if isinstance(el_meta.get('details'), dict) else {}
+            mids = (
+                [u['moduleId']] if bucket == 'owned'
+                else list(u['moduleIds']) if bucket == 'entangledDrift'
+                else sorted({d['moduleId'] for d in u.get('reverseDependencies', ())})
+            )
+            paths = list(u.get('paths', ()))
+            symbols = list(u.get('symbols', ()))
+            role = _infer_impl_role(u['id'], paths, symbols, bucket, details.get('role'))
+            raw_units_by_id[u['id']] = dict(
+                id=u['id'],
+                name=u.get('name') or el_meta.get('name') or (symbols[0] if symbols else u['id']),
+                bucket=bucket,
+                role=role,
+                moduleIds=mids,
+                paths=paths,
+                symbols=symbols,
+                sourceRefs=list(u.get('sourceRefs', ())),
+                claimRefs=list(u.get('claimRefs', ())) + list(el_meta.get('claimRefs', ())),
+                reason=u.get('reason', ''),
+                reverseDependencies=list(u.get('reverseDependencies', ())),
+                calls=list(details.get('calls', ())),
+            )
+    for eid, el_meta in sorted(code_unit_elements.items()):
+        if eid in raw_units_by_id:
+            continue
+        details = el_meta.get('details') if isinstance(el_meta.get('details'), dict) else {}
+        paths = list(details.get('paths', ()))
+        symbols = list(details.get('symbols', ()))
+        raw_units_by_id[eid] = dict(
+            id=eid,
+            name=el_meta['name'],
+            bucket='owned',
+            role=_infer_impl_role(eid, paths, symbols, 'owned', details.get('role')),
+            moduleIds=list(el_meta['moduleIds']),
+            paths=paths,
+            symbols=symbols,
+            sourceRefs=[],
+            claimRefs=list(el_meta['claimRefs']),
+            reason='',
+            reverseDependencies=[],
+            calls=list(details.get('calls', ())),
+        )
+
+    module_projections = []
+    global_orphan_todos = []
+    ready_set = set(ir['readyModuleIds'])
+
+    for mod in ir['modules']:
+        mid = mod['id']
+        mod_claims = [c for c in claims_map.values() if mid in c['moduleIds']]
+        mod_elements = [e for e in elements if mid in e['moduleIds']]
+        mod_machines = [all_machines[sid] for sid in mod['stateMachineIds'] if sid in all_machines]
+        mod_ir_machines = [ir_machines[sid] for sid in mod['stateMachineIds'] if sid in ir_machines]
+        mod_smells = [s for s in smells if mid in s['moduleIds']]
+        mod_relations = [r for r in relations if mid in r['moduleIds']]
+
+        # 识别该模块内的实现单元（含模块专属、跨模块纠缠以及与本模块发生关联或共享支撑的底座单元）
+        mod_units = [
+            copy.deepcopy(u)
+            for u in raw_units_by_id.values()
+            if mid in u['moduleIds'] or (u['bucket'] == 'sharedInfra' and (not u['moduleIds'] or mid in u['moduleIds']))
+        ]
+        mod_unit_ids = {u['id'] for u in mod_units}
+        owned_mod_units = [u for u in mod_units if u['bucket'] == 'owned' and mid in u['moduleIds']]
+
+        # 1) 构建需求侧条目（goal -> scenario -> rule -> plan），排除未确认的候选推断（inferred/proposed 不冒充正式需求）
+        requirements = []
+        req_by_id = {}
+        claim_to_req_ids = {}
+
+        def _register_req(req_obj, c_refs):
+            requirements.append(req_obj)
+            req_by_id[req_obj['id']] = req_obj
+            for cref in c_refs:
+                claim_to_req_ids.setdefault(cref, []).append(req_obj['id'])
+
+        purpose_claims = [
+            claims_map[r]
+            for r in mod['coverage'].get('purpose', {}).get('refs', ())
+            if r in claims_map and claims_map[r]['kind'] != 'inferred'
+        ]
+        goal_req_id = f'goal:{mid}'
+        _register_req(
+            dict(
+                id=goal_req_id,
+                ref=mod['ref'],
+                moduleId=mid,
+                kind='goal',
+                title=f"{mod['name']} · 模块职责目标",
+                statement=purpose_claims[0]['statement'] if purpose_claims else mod['purpose'],
+                steps=[],
+                guardsAndExceptions=[f"职责边界：{mod['boundary']}"],
+                stateMachineRefs=list(mod['stateMachineIds']),
+                transitionRefs=[],
+                implementedByUnitIds=[],
+                alignmentStatus='ALIGNED',
+                evidenceRefs=evidence_refs(purpose_claims),
+                _confirmedObserved=observed(purpose_claims) and all(c['review']['status'] == 'confirmed' for c in purpose_claims) if purpose_claims else False,
+            ),
+            [ref(c) for c in purpose_claims],
+        )
+
+        # 场景需求（scenario 元素）
+        for sc in sorted((e for e in mod_elements if e['kind'] == 'scenario'), key=lambda x: x['id']):
+            sc_claims = [claims_map[r] for r in sc['claimRefs'] if r in claims_map]
+            if sc_claims and all(c['kind'] == 'inferred' and c['review']['status'] != 'confirmed' for c in sc_claims):
+                continue
+            det = sc.get('details') or {}
+            steps_out = []
+            sm_refs_set = set()
+            tr_refs_set = set()
+            for step in det.get('steps', ()):
+                actor_el = elements_map.get(step.get('actorRef', ''))
+                action_cl = claims_map.get(step.get('actionRef', ''))
+                sc_changes = list(step.get('stateChangeRefs', ()))
+                step_sms, step_trs = [], []
+                for sc_ref in sc_changes:
+                    sm_part, _, tr_part = sc_ref.partition('#')
+                    sm_id = sm_part.split('@')[0]
+                    if sm_id:
+                        sm_refs_set.add(sm_id)
+                        step_sms.append(sm_id)
+                    if tr_part:
+                        tr_refs_set.add(tr_part)
+                        step_trs.append(tr_part)
+                steps_out.append(dict(
+                    id=step['id'],
+                    actorName=actor_el['name'] if actor_el else (step.get('actorRef') or mod['name']),
+                    statement=action_cl['statement'] if action_cl else sc['name'],
+                    stateChangeRefs=sc_changes,
+                    stateMachineIds=step_sms,
+                    transitionIds=step_trs,
+                ))
+            for sm in mod_machines:
+                if set(sm['claimRefs']) & set(sc['claimRefs']):
+                    sm_refs_set.add(sm['id'])
+                    for tr in sm['transitions']:
+                        if set(tr['claimRefs']) & set(sc['claimRefs']):
+                            tr_refs_set.add(tr['id'])
+            rule_titles = [
+                elements_map[rr]['name']
+                for rr in det.get('ruleRefs', ())
+                if rr in elements_map
+            ]
+            has_obs = observed(sc_claims)
+            is_conf = bool(sc_claims) and all(c['review']['status'] == 'confirmed' for c in sc_claims)
+            _register_req(
+                dict(
+                    id=sc['id'],
+                    ref=ref(sc),
+                    moduleId=mid,
+                    kind='scenario',
+                    title=sc['name'],
+                    statement=sc_claims[0]['statement'] if sc_claims else sc['name'],
+                    steps=steps_out,
+                    guardsAndExceptions=[f'关联规则：{t}' for t in rule_titles],
+                    stateMachineRefs=sorted(sm_refs_set),
+                    transitionRefs=sorted(tr_refs_set),
+                    implementedByUnitIds=[],
+                    alignmentStatus='ALIGNED' if (has_obs and is_conf) else 'UNIMPLEMENTED',
+                    evidenceRefs=evidence_refs(sc_claims),
+                    _confirmedObserved=has_obs and is_conf,
+                ),
+                list(sc['claimRefs']),
+            )
+
+        # 业务规则需求（rule 元素）
+        for rl in sorted((e for e in mod_elements if e['kind'] == 'rule'), key=lambda x: x['id']):
+            rl_claims = [claims_map[r] for r in rl['claimRefs'] if r in claims_map]
+            if rl_claims and all(c['kind'] == 'inferred' and c['review']['status'] != 'confirmed' for c in rl_claims):
+                continue
+            det = rl.get('details') or {}
+            guards_txt = []
+            for label, field in (('触发/前置条件', 'conditionRefs'), ('规则结果', 'effectRefs'), ('适用例外', 'exceptionRefs')):
+                for cref in det.get(field, ()):
+                    if cref in claims_map:
+                        guards_txt.append(f"{label}：{claims_map[cref]['statement']}")
+                    elif cref in elements_map:
+                        guards_txt.append(f"{label}：{elements_map[cref]['name']}")
+            sm_refs_set, tr_refs_set = set(), set()
+            rl_ref = ref(rl)
+            for sm in mod_machines:
+                for tr in sm['transitions']:
+                    if rl_ref in tr['guardRefs'] or (set(tr['claimRefs']) & set(rl['claimRefs'])):
+                        sm_refs_set.add(sm['id'])
+                        tr_refs_set.add(tr['id'])
+            has_obs = observed(rl_claims)
+            is_conf = bool(rl_claims) and all(c['review']['status'] == 'confirmed' for c in rl_claims)
+            _register_req(
+                dict(
+                    id=rl['id'],
+                    ref=ref(rl),
+                    moduleId=mid,
+                    kind='rule',
+                    title=rl['name'],
+                    statement=rl_claims[0]['statement'] if rl_claims else rl['name'],
+                    steps=[],
+                    guardsAndExceptions=guards_txt,
+                    stateMachineRefs=sorted(sm_refs_set),
+                    transitionRefs=sorted(tr_refs_set),
+                    implementedByUnitIds=[],
+                    alignmentStatus='ALIGNED' if (has_obs and is_conf) else 'UNIMPLEMENTED',
+                    evidenceRefs=evidence_refs(rl_claims),
+                    _confirmedObserved=has_obs and is_conf,
+                ),
+                list(rl['claimRefs']),
+            )
+
+        # 补充尚未被元素包裹的规划/设计意图断言（如定时发布 PLAN 或已确认清理计划）
+        covered_claim_refs = set(claim_to_req_ids)
+        for cl in sorted(mod_claims, key=lambda x: x['id']):
+            ckey = ref(cl)
+            if ckey in covered_claim_refs:
+                continue
+            if cl['kind'] == 'inferred' and cl['review']['status'] != 'confirmed':
+                continue
+            if _is_cleanup_claim(cl):
+                _register_req(
+                    dict(
+                        id=f"plan:{cl['id']}",
+                        ref=ckey,
+                        moduleId=mid,
+                        kind='plan',
+                        title=f"清理计划 · {cl['id']}",
+                        statement=cl['statement'],
+                        steps=[],
+                        guardsAndExceptions=[cl['planning']['value'] or '计划下线清理历史残留实现'],
+                        stateMachineRefs=[],
+                        transitionRefs=[],
+                        implementedByUnitIds=[],
+                        alignmentStatus='CLEANUP_PLANNED',
+                        evidenceRefs=evidence_refs([cl]),
+                        _confirmedObserved=False,
+                    ),
+                    [ckey],
+                )
+            elif cl['kind'] == 'design-intent' or cl['planning']['value'] is not None:
+                sm_refs_set, tr_refs_set = set(), set()
+                for sm in mod_machines:
+                    for tr in sm['transitions']:
+                        if ckey in tr['claimRefs']:
+                            sm_refs_set.add(sm['id'])
+                            tr_refs_set.add(tr['id'])
+                _register_req(
+                    dict(
+                        id=f"plan:{cl['id']}",
+                        ref=ckey,
+                        moduleId=mid,
+                        kind='plan',
+                        title=cl['planning']['value'] or f"规划需求 · {cl['id']}",
+                        statement=cl['statement'],
+                        steps=[],
+                        guardsAndExceptions=[],
+                        stateMachineRefs=sorted(sm_refs_set),
+                        transitionRefs=sorted(tr_refs_set),
+                        implementedByUnitIds=[],
+                        alignmentStatus='ALIGNED' if (observed([cl]) and cl['review']['status'] == 'confirmed') else 'UNIMPLEMENTED',
+                        evidenceRefs=evidence_refs([cl]),
+                        _confirmedObserved=observed([cl]) and cl['review']['status'] == 'confirmed',
+                    ),
+                    [ckey],
+                )
+
+        # 2) 建立双向锚定（Requirement <-> CodeUnit）与识别未确认推断 / 清理标记
+        unit_reqs = {u['id']: set() for u in mod_units}
+        unit_sms = {u['id']: set() for u in mod_units}
+        unit_trs = {u['id']: set() for u in mod_units}
+        unit_drift_reasons = {u['id']: [] for u in mod_units}
+        unit_cleanup = {u['id']: False for u in mod_units}
+        unit_inferred_claims = {u['id']: [] for u in mod_units}
+
+        def _link_unit_to_claims(uid, c_refs, *, via_conformance=None):
+            if uid not in unit_reqs:
+                return
+            for cref in c_refs:
+                cl = claims_map.get(cref)
+                if not cl:
+                    continue
+                if cl['kind'] == 'inferred' or cl['review']['status'] != 'confirmed':
+                    unit_inferred_claims[uid].append(cl)
+                    continue
+                if _is_cleanup_claim(cl):
+                    unit_cleanup[uid] = True
+                for rid in claim_to_req_ids.get(cref, ()):
+                    unit_reqs[uid].add(rid)
+            if via_conformance and via_conformance.get('status') == 'cleanup-planned':
+                unit_cleanup[uid] = True
+            elif via_conformance and via_conformance.get('status') == 'conflicts-intent':
+                unit_drift_reasons[uid].append(f"违背需求契约：{via_conformance['reason']}")
+
+        # 2a) 状态机迁移锚定
+        ir_tr_diag = {
+            (sm['id'], tr['id']): tr['diagnosticStatus']
+            for sm in mod_ir_machines
+            for tr in sm['transitions']
+        }
+        for sm in mod_machines:
+            for tr in sm['transitions']:
+                for uid in tr['codeUnitRefs']:
+                    if uid not in unit_reqs:
+                        continue
+                    unit_sms[uid].add(sm['id'])
+                    unit_trs[uid].add(tr['id'])
+                    _link_unit_to_claims(uid, tr['claimRefs'], via_conformance=tr['conformance'])
+                    for gref in tr['guardRefs']:
+                        if gref in elements_map:
+                            rl_id = elements_map[gref]['id']
+                            if rl_id in req_by_id and req_by_id[rl_id]['_confirmedObserved']:
+                                unit_reqs[uid].add(rl_id)
+                        elif gref in claim_to_req_ids:
+                            _link_unit_to_claims(uid, [gref])
+                    # 若场景引用了本状态机或迁移，则同步建立反向锚定
+                    for req_obj in requirements:
+                        if req_obj['kind'] == 'scenario' and req_obj['_confirmedObserved']:
+                            if sm['id'] in req_obj['stateMachineRefs'] or tr['id'] in req_obj['transitionRefs']:
+                                unit_reqs[uid].add(req_obj['id'])
+                    if ir_tr_diag.get((sm['id'], tr['id'])) == 'DRIFT':
+                        unit_drift_reasons[uid].append(f"迁移 {sm['id']}#{tr['id']} 存在实现偏差")
+
+        # 2b) 显式关系（implements/governs/operates-on/calls/writes/reads）锚定
+        el_ref_to_unit_id = {
+            ref(e): e['id']
+            for e in mod_elements
+            if e['kind'] == 'code-unit' and e['id'] in unit_reqs
+        }
+        for rel_obj in mod_relations:
+            matched_uids = set()
+            for endpoint in (rel_obj['fromRef'], rel_obj['toRef']):
+                if endpoint in el_ref_to_unit_id:
+                    matched_uids.add(el_ref_to_unit_id[endpoint])
+                bare = endpoint.split('@')[0]
+                if bare in unit_reqs:
+                    matched_uids.add(bare)
+            for uid in matched_uids:
+                _link_unit_to_claims(uid, rel_obj['claimRefs'], via_conformance=rel_obj['conformance'])
+                for endpoint in (rel_obj['fromRef'], rel_obj['toRef']):
+                    if endpoint in elements_map and elements_map[endpoint]['id'] in req_by_id:
+                        target_req = req_by_id[elements_map[endpoint]['id']]
+                        if target_req['_confirmedObserved']:
+                            unit_reqs[uid].add(target_req['id'])
+
+        # 2c) 代码单元自身 claimRefs、病灶路径/符号与断言实现文本定位匹配
+        for u in mod_units:
+            uid = u['id']
+            _link_unit_to_claims(uid, u['claimRefs'])
+            u_paths = set(u['paths'])
+            u_syms = {s for s in u['symbols'] if s}
+            for sm_obj in mod_smells:
+                loc_paths = {loc['path'] for loc in sm_obj['locations']}
+                loc_syms = {loc['symbol'] for loc in sm_obj['locations'] if loc.get('symbol')}
+                if (u_paths & loc_paths) or (u_syms and (u_syms & loc_syms)):
+                    _link_unit_to_claims(uid, sm_obj['claimRefs'])
+                    if sm_obj['kind'] == 'cross-aggregate-mutation':
+                        unit_drift_reasons[uid].append(f"跨模块越权直写：{sm_obj['description']}")
+            for cl in mod_claims:
+                impl_txt = str(cl['implementation']['value'] or '')
+                stmt_txt = str(cl['statement'] or '')
+                combined_txt = f'{impl_txt} {stmt_txt}'
+                if any(p and p in combined_txt for p in u_paths) or any(len(s) >= 3 and s in combined_txt for s in u_syms):
+                    _link_unit_to_claims(uid, [ref(cl)])
+                elif cl['id'].endswith(uid) or uid.endswith(cl['id'].replace('c-', '')):
+                    _link_unit_to_claims(uid, [ref(cl)])
+
+        # 2d) 单单元纯规则/无状态机模块：若模块唯一的 owned 单元无任何未确认推断，且模块已有已确认并具同源实现证据的业务规则/场景，则自动承接模块确认需求
+        if len(owned_mod_units) == 1:
+            sole = owned_mod_units[0]
+            suid = sole['id']
+            if not unit_reqs[suid] and not unit_inferred_claims[suid] and not unit_cleanup[suid]:
+                confirmed_obs_reqs = [
+                    r['id'] for r in requirements
+                    if r['kind'] in ('scenario', 'rule') and r['_confirmedObserved']
+                    and (not sole['sourceRefs'] or (set(sole['sourceRefs']) & set(r['evidenceRefs'])))
+                ]
+                if confirmed_obs_reqs:
+                    unit_reqs[suid].update(confirmed_obs_reqs)
+                    unit_reqs[suid].add(goal_req_id)
+
+        # 凡已锚定任意业务场景或规则的模块专属单元，沿模块内部 calls 调用链向下游被调单元传播需求锚点，并同步归属本模块 goal
+        intra_calls = {}
+        for u in mod_units:
+            intra_calls.setdefault(u['id'], set()).update(t for t in u['calls'] if t in mod_unit_ids)
+        for rel_obj in mod_relations:
+            if rel_obj['kind'] in ('calls', 'writes', 'reads', 'uses'):
+                f_b = rel_obj['fromRef'].split('@')[0]
+                t_b = rel_obj['toRef'].split('@')[0]
+                if f_b in mod_unit_ids and t_b in mod_unit_ids and f_b != t_b:
+                    intra_calls.setdefault(f_b, set()).add(t_b)
+                    for u in mod_units:
+                        if u['id'] == f_b and t_b not in u['calls']:
+                            u['calls'].append(t_b)
+
+        changed_prop = True
+        while changed_prop:
+            changed_prop = False
+            for caller_id, callees in intra_calls.items():
+                if not unit_reqs.get(caller_id):
+                    continue
+                for callee_id in callees:
+                    callee_u = raw_units_by_id.get(callee_id)
+                    if not callee_u or callee_u['bucket'] != 'owned' or unit_cleanup.get(callee_id):
+                        continue
+                    # 仅当下游没有独立的未确认推断，或下游未确认推断完全隶属上游同一澄清簇时向下传播已确认需求锚点
+                    caller_inf = {ref(c) for c in unit_inferred_claims.get(caller_id, ())}
+                    callee_inf = {ref(c) for c in unit_inferred_claims.get(callee_id, ())}
+                    if not callee_inf or callee_inf <= caller_inf:
+                        before_len = len(unit_reqs[callee_id])
+                        unit_reqs[callee_id].update(unit_reqs[caller_id])
+                        if len(unit_reqs[callee_id]) > before_len:
+                            changed_prop = True
+
+        for u in owned_mod_units:
+            if unit_reqs[u['id']]:
+                unit_reqs[u['id']].add(goal_req_id)
+
+        # 纠缠单元与共享底座反向依赖标记 DRIFT
+        for u in mod_units:
+            uid = u['id']
+            if u['bucket'] == 'entangledDrift':
+                unit_drift_reasons[uid].append(f"跨模块职责纠缠：{u['reason']}")
+            elif u['bucket'] == 'sharedInfra' and any(d['moduleId'] == mid for d in u['reverseDependencies']):
+                unit_drift_reasons[uid].append('共享底座反向依赖业务模块')
+
+        # 3) 计算每个实现单元的 AlignmentStatus 并反向回填需求 implementedByUnitIds
+        implementations = []
+        orphan_units = []
+        role_rank = {r: idx for idx, r in enumerate(IMPL_ROLES)}
+        for u in sorted(mod_units, key=lambda item: (role_rank.get(item['role'], 9), item['id'])):
+            uid = u['id']
+            req_ids = sorted(unit_reqs[uid])
+            for rid in req_ids:
+                if rid in req_by_id and uid not in req_by_id[rid]['implementedByUnitIds']:
+                    req_by_id[rid]['implementedByUnitIds'].append(uid)
+
+            if u['bucket'] == 'sharedInfra':
+                align_status = 'DRIFT' if unit_drift_reasons[uid] else 'ALIGNED'
+            elif unit_cleanup[uid]:
+                align_status = 'CLEANUP_PLANNED'
+            elif unit_drift_reasons[uid] and (req_ids or u['bucket'] == 'entangledDrift'):
+                align_status = 'DRIFT'
+            elif req_ids and not unit_inferred_claims[uid]:
+                align_status = 'ALIGNED'
+            elif req_ids and any(r != goal_req_id for r in req_ids):
+                align_status = 'ALIGNED'
+            else:
+                align_status = 'ORPHAN_IMPL'
+
+            reasons = list(dict.fromkeys(unit_drift_reasons[uid]))
+            if align_status == 'ORPHAN_IMPL':
+                reasons.append('该业务实现单元尚未挂靠任何经负责人确认的业务场景或规则')
+            elif align_status == 'CLEANUP_PLANNED':
+                reasons.append('负责人已确认为待下线的历史残留实现并纳入清理计划')
+            elif align_status == 'ALIGNED':
+                reasons.append('已锚定确认的业务需求或提供合规共享基础设施支撑')
+
+            summary_txt = (
+                unit_inferred_claims[uid][0]['statement']
+                if unit_inferred_claims[uid]
+                else u['reason'] or f"{u['role']} 代码单元（{', '.join(u['paths']) or uid}）"
+            )
+            impl_entry = dict(
+                id=uid,
+                moduleId=mid,
+                name=u['name'],
+                role=u['role'],
+                bucket=u['bucket'],
+                paths=list(u['paths']),
+                symbols=list(u['symbols']),
+                summary=summary_txt,
+                callsUnitIds=[target for target in u['calls'] if target in mod_unit_ids],
+                dataRefs=[],
+                stateMachineIds=sorted(unit_sms[uid]),
+                transitionIds=sorted(unit_trs[uid]),
+                fulfillsRequirementIds=req_ids,
+                alignmentStatus=align_status,
+                reasons=reasons,
+                orphanClusterId=None,
+            )
+            implementations.append(impl_entry)
+            if align_status == 'ORPHAN_IMPL':
+                orphan_units.append((impl_entry, unit_inferred_claims[uid]))
+
+        # 更新需求侧最终 AlignmentStatus
+        impl_status_by_id = {im['id']: im['alignmentStatus'] for im in implementations}
+        for req_obj in requirements:
+            req_obj.pop('_confirmedObserved', None)
+            req_obj['implementedByUnitIds'] = sorted(req_obj['implementedByUnitIds'])
+            if req_obj['alignmentStatus'] == 'CLEANUP_PLANNED':
+                continue
+            if any(impl_status_by_id.get(uid) == 'DRIFT' for uid in req_obj['implementedByUnitIds']):
+                req_obj['alignmentStatus'] = 'DRIFT'
+            elif req_obj['implementedByUnitIds']:
+                req_obj['alignmentStatus'] = 'ALIGNED'
+            elif req_obj['kind'] == 'goal' and any(r['alignmentStatus'] == 'ALIGNED' for r in requirements if r['kind'] != 'goal'):
+                req_obj['alignmentStatus'] = 'ALIGNED'
+            elif req_obj['alignmentStatus'] != 'ALIGNED':
+                req_obj['alignmentStatus'] = 'UNIMPLEMENTED'
+
+        # 4) 组装调用与数据流图连线（callEdges）
+        call_edges = []
+        seen_edges = set()
+
+        def _add_edge(fid, tid, ekind, label, status):
+            if not fid or not tid or fid == tid or (fid, tid, ekind) in seen_edges:
+                return
+            seen_edges.add((fid, tid, ekind))
+            call_edges.append(dict(
+                id=f'edge:{mid}:{fid}->{tid}:{ekind}',
+                fromId=fid,
+                toId=tid,
+                kind=ekind,
+                label=label,
+                alignmentStatus=status,
+            ))
+
+        for im in implementations:
+            for callee_id in im['callsUnitIds']:
+                edge_st = 'ORPHAN_IMPL' if 'ORPHAN_IMPL' in (im['alignmentStatus'], impl_status_by_id.get(callee_id)) else (
+                    'DRIFT' if 'DRIFT' in (im['alignmentStatus'], impl_status_by_id.get(callee_id)) else 'ALIGNED'
+                )
+                _add_edge(im['id'], callee_id, 'calls', '调用', edge_st)
+                if callee_id not in im['callsUnitIds']:
+                    im['callsUnitIds'].append(callee_id)
+
+        for rel_obj in mod_relations:
+            if rel_obj['kind'] in ('calls', 'writes', 'reads', 'handoff', 'uses', 'operates-on'):
+                f_bare = rel_obj['fromRef'].split('@')[0]
+                t_bare = rel_obj['toRef'].split('@')[0]
+                f_id = f_bare if f_bare in impl_status_by_id else rel_obj['fromRef']
+                t_id = t_bare if t_bare in impl_status_by_id else rel_obj['toRef']
+                endpoint_statuses = {impl_status_by_id.get(f_id), impl_status_by_id.get(t_id)}
+                if 'ORPHAN_IMPL' in endpoint_statuses:
+                    st = 'ORPHAN_IMPL'
+                elif rel_obj['conformance']['status'] != 'conforms' or 'DRIFT' in endpoint_statuses:
+                    st = 'DRIFT'
+                else:
+                    st = 'ALIGNED'
+                _add_edge(f_id, t_id, rel_obj['kind'], rel_obj['kind'], st)
+
+        # 按角色分层串联同模块内部入口 -> 领域核心 -> 持久化/共享底座的默认承接链路（仅针对已对齐或漂移单元，不捏造无主实现边）
+        non_orphan_by_role = {
+            r: [im['id'] for im in implementations if im['role'] == r and im['alignmentStatus'] != 'ORPHAN_IMPL']
+            for r in IMPL_ROLES
+        }
+        for up_role, down_role, rel_label in (
+            ('entrypoint', 'domain-core', '调度核心逻辑'),
+            ('domain-core', 'persistence-io', '读写持久层'),
+            ('domain-core', 'shared-infra', '依赖公共底座'),
+            ('persistence-io', 'shared-infra', '复用底座原语'),
+        ):
+            for up_id in non_orphan_by_role[up_role]:
+                for down_id in non_orphan_by_role[down_role]:
+                    _add_edge(up_id, down_id, 'calls', rel_label, 'ALIGNED')
+
+        # 5) 将本模块 ORPHAN_IMPL 按调用边与候选推断归并为澄清待办（置顶最多 3 簇，其余折叠二级抽屉）
+        orphan_ids = {im['id'] for im, _ in orphan_units}
+        orphan_adj = {uid: set() for uid in orphan_ids}
+        for im, _ in orphan_units:
+            for callee in im['callsUnitIds']:
+                if callee in orphan_ids:
+                    orphan_adj[im['id']].add(callee)
+                    orphan_adj[callee].add(im['id'])
+        # 共享同一条候选推断 claim 的单元合并入同一待办簇
+        claim_groups = {}
+        for im, inf_claims in orphan_units:
+            for cl in inf_claims:
+                claim_groups.setdefault(ref(cl), []).append(im['id'])
+        for members in claim_groups.values():
+            for other in members[1:]:
+                orphan_adj[members[0]].add(other)
+                orphan_adj[other].add(members[0])
+
+        visited_orphans = set()
+        orphan_map = {im['id']: (im, inf_claims) for im, inf_claims in orphan_units}
+        mod_orphan_todos = []
+        for im, _ in orphan_units:
+            seed_id = im['id']
+            if seed_id in visited_orphans:
+                continue
+            comp_ids = []
+            q_bfs = deque([seed_id])
+            visited_orphans.add(seed_id)
+            while q_bfs:
+                cur = q_bfs.popleft()
+                comp_ids.append(cur)
+                for nxt in sorted(orphan_adj[cur]):
+                    if nxt not in visited_orphans:
+                        visited_orphans.add(nxt)
+                        q_bfs.append(nxt)
+            comp_impls = [orphan_map[cid][0] for cid in comp_ids]
+            comp_claims = [cl for cid in comp_ids for cl in orphan_map[cid][1]]
+            unique_claims = list({ref(cl): cl for cl in comp_claims}.values())
+            paths = sorted({p for item in comp_impls for p in item['paths']})
+            symbols = list(dict.fromkeys(s for item in comp_impls for s in item['symbols']))
+
+            if unique_claims:
+                lead_cl = unique_claims[0]
+                raw_stmt = lead_cl['statement'].replace('候选推断（待确认）：', '').strip()
+                inferred_purpose = raw_stmt
+                ev_summary = lead_cl['implementation']['value'] or f"关联代码单元：{', '.join(comp_ids)}（{', '.join(paths)}）"
+                cluster_id = lead_cl['id'][2:] if lead_cl['id'].startswith('c-') else f"orphan-{mid}-{comp_ids[0]}"
+            else:
+                sym_desc = ' -> '.join(symbols[:3]) or ', '.join(comp_ids)
+                inferred_purpose = f"模块「{mod['name']}」中围绕 {sym_desc} 的存量实现尚未挂靠已知需求"
+                ev_summary = f"涉及代码单元 {', '.join(comp_ids)}，路径：{', '.join(paths) or '未登记路径'}"
+                cluster_id = f"orphan-{mid}-{comp_ids[0]}"
+
+            matched_q = next(
+                (
+                    q['id']
+                    for q in questions
+                    if mid in q['moduleIds']
+                    and q['status'] in ('open', 'deferred')
+                    and (
+                        (q.get('origin') and cluster_id in str(q['origin'].get('questionId', '')))
+                        or any(cref in q.get('refs', ()) for cref in [ref(c) for c in unique_claims])
+                    )
+                ),
+                None,
+            )
+            pinned = len(mod_orphan_todos) < MAX_PINNED_ORPHANS_PER_MODULE
+            for item in comp_impls:
+                item['orphanClusterId'] = cluster_id
+            todo = dict(
+                clusterId=cluster_id,
+                moduleId=mid,
+                moduleName=mod['name'],
+                title=inferred_purpose,
+                unitIds=comp_ids,
+                paths=paths,
+                symbols=symbols,
+                pinned=pinned,
+                questionId=matched_q,
+                claimRefs=[ref(c) for c in unique_claims],
+                hypothesis=dict(
+                    inferredPurpose=inferred_purpose,
+                    evidenceSummary=ev_summary,
+                    confidenceNote='系统机械检出该实现单元缺少已确认需求锚点；以上为基础推断选项，请确认真实业务意图或标记清理。',
+                ),
+                options=_orphan_options(inferred_purpose),
+            )
+            mod_orphan_todos.append(todo)
+            global_orphan_todos.append(todo)
+
+        mod_actors = [a for a in actors if mid in a['moduleIds']]
+        mod_objects = [
+            dict(id=e['id'], ref=ref(e), name=e['name'], kind=e['kind'])
+            for e in sorted(mod_elements, key=lambda x: x['id'])
+            if e['kind'] in ('object', 'concept')
+        ]
+        module_projections.append(dict(
+            moduleId=mid,
+            moduleName=mod['name'],
+            purpose=mod['purpose'],
+            boundary=mod['boundary'],
+            ready=mid in ready_set,
+            hasStateMachine=bool(mod_ir_machines),
+            stateMachineIds=[sm['id'] for sm in mod_ir_machines],
+            actors=mod_actors,
+            objects=mod_objects,
+            requirements=requirements,
+            implementations=implementations,
+            callEdges=call_edges,
+            orphanTodos=mod_orphan_todos,
+            summary=dict(
+                requirementCount=len(requirements),
+                implementationCount=len(implementations),
+                alignedCount=sum(r['alignmentStatus'] == 'ALIGNED' for r in requirements),
+                driftCount=sum(im['alignmentStatus'] == 'DRIFT' for im in implementations),
+                unimplementedCount=sum(r['alignmentStatus'] == 'UNIMPLEMENTED' for r in requirements),
+                orphanCount=sum(im['alignmentStatus'] == 'ORPHAN_IMPL' for im in implementations),
+                cleanupPlannedCount=sum(im['alignmentStatus'] == 'CLEANUP_PLANNED' for im in implementations),
+            ),
+        ))
+
+    return dict(
+        version='1.0',
+        defaultEntryView=True,
+        projectGoal=dict(
+            statement=model['project']['goal']['value'] or '',
+            reason=model['project']['goal']['reason'],
+            confirmed=bool(model['project']['goal']['value']),
+        ),
+        actors=actors,
+        modules=module_projections,
+        orphanTodos=global_orphan_todos,
+        summary=dict(
+            totalRequirements=sum(m['summary']['requirementCount'] for m in module_projections),
+            totalImplementations=sum(m['summary']['implementationCount'] for m in module_projections),
+            orphanUnitCount=sum(m['summary']['orphanCount'] for m in module_projections),
+            orphanTodoCount=len(global_orphan_todos),
+            alignedRequirementCount=sum(m['summary']['alignedCount'] for m in module_projections),
+            unimplementedRequirementCount=sum(m['summary']['unimplementedCount'] for m in module_projections),
+        ),
+    )
+
+
 def build_ir(model, *, module_ids=None, decisions=()):
     """从模型确定性生成 statechart-ir：四态诊断、完备性矩阵、Mini-TLC 结果、L0 边界与治理处方/挡位。"""
     require_contract(model)
@@ -412,6 +1175,7 @@ def build_ir(model, *, module_ids=None, decisions=()):
                       deadlocks=sum(sm['summary']['deadlocks'] for sm in mine),
                       unreachable=sum(sm['summary']['unreachable'] for sm in mine),
                       smells=sum(1 for s in smells if m['id'] in s['moduleIds']))))
+    ir['understanding'] = build_understanding(model, ir)
     from governance_planner import plan
     ir['governance'] = plan(ir, proj, decisions)
     return ir

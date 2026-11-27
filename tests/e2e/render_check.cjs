@@ -153,6 +153,31 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
         let geometry = null;
 
         if (javaScriptEnabled) {
+          // 1) 默认首屏验证：「项目理解」（先看业务需求与规则，再联动查看代码实现归属）
+          await page.waitForSelector('#understanding-view', { timeout: 8000 });
+          await page.waitForTimeout(180);
+          const reqCardCount = await page.locator('.aek-req-card').count();
+          const implCardCount = await page.locator('.aek-impl-card').count();
+          if (reqCardCount < 1 || implCardCount < 1) {
+            throw new Error(
+              `${c.name}@${width}: 默认项目理解首屏未渲染需求/实现双向卡片 (req=${reqCardCount}, impl=${implCardCount})`,
+            );
+          }
+          const understandingOverflow = await page.evaluate(
+            () => document.documentElement.scrollWidth > window.innerWidth,
+          );
+          if (understandingOverflow) {
+            throw new Error(`${c.name}@${width}: 默认项目理解首屏发生横向溢出`);
+          }
+          if (width === 1000) {
+            await page.screenshot({
+              path: path.join(args.output, `${c.name}-inspector-1000-understanding.png`),
+              fullPage: true,
+            });
+          }
+
+          // 2) 切换至「业务与流转」状态机工作区执行完整几何零重叠与交互核验
+          await page.locator('#workspace-tabs [data-workspace="flow"]').click();
           await page.waitForSelector('.react-flow__node', { timeout: 8000 });
           await page.waitForTimeout(380);
 

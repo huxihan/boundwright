@@ -8,6 +8,7 @@ from expression_check import blueprint_diff, validate, verify
 from expression_package import generate
 from expression_readiness import evaluate as evaluate_readiness, request_for, verify_readiness
 from expression_store import load as load_blueprint, save as save_blueprint
+from expression_visuals import inspector_html, svg_boundary, svg_statechart
 from governance_planner import (
     allowed_new_file_globs,
     build_test_targets,
@@ -17,13 +18,16 @@ from governance_planner import (
     module_binding,
     ratchet_metadata,
 )
-from statechart_checker import build_ir
+from statechart_checker import ALIGNMENT_STATUSES, IMPL_ROLES, build_ir, build_understanding
 
 __all__ = [
+    'ALIGNMENT_STATUSES',
+    'IMPL_ROLES',
     'allowed_new_file_globs',
     'blueprint_diff',
     'build_ir',
     'build_test_targets',
+    'build_understanding',
     'compute_change_packet',
     'contract_targets',
     'decision_for',
@@ -31,11 +35,14 @@ __all__ = [
     'export_change_packet',
     'forbidden_imports',
     'generate',
+    'inspector_html',
     'load_blueprint',
     'module_binding',
     'ratchet_metadata',
     'request_for',
     'save_blueprint',
+    'svg_boundary',
+    'svg_statechart',
     'validate',
     'verify',
     'verify_readiness',

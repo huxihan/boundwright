@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@xyflow/react": "^12.4.2",
     "elkjs": "^0.9.3",
     "react": "^18.3.1",

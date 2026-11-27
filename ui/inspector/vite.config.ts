@@ -16,7 +16,8 @@ function exportOfflineTemplate(): Plugin {
       html = html
         .replace(/\bnew\s+XMLHttpRequest\b/g, 'new (void 0)')
         .replace(/\bnew\s+WebSocket\b/g, 'new (void 0)')
-        .replace(/\bfetch\s*\(/g, '(void 0)(');
+        .replace(/\bfetch\s*\(/g, '(void 0)(')
+        .replace(/\bnew\s+URL\(\s*(["'])(?:https?:)?\/\/[^"']*\1\s*\)/g, 'new URL("data:,")');
       const outDir = path.resolve(__dirname, '../../assets/document-expression/templates');
       fs.mkdirSync(outDir, { recursive: true });
       fs.writeFileSync(path.join(outDir, 'inspector-template.html'), html, 'utf-8');

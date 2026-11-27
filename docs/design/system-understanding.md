@@ -14,7 +14,7 @@ AI 先综合调查结果、仓库内文档和用户提供的资料，提交简�
 
 模块说明以独立读懂该模块的业务为目标，覆盖其用途、核心对象、场景、规则和结果。模块间的关联单独说明触发条件、各方职责与用户可见结果。验收时分别阅读模块说明和关联说明，检查理解所需的上下文是否齐全。代码映射保留为回查依据。[理解规程](../../assets/system-understanding/references/understanding.md)
 
-工具分工：validate_understanding.py 只读给定 JSON；understanding_investigation.py 显式接收调查包、导出补查问题及关联响应；understanding_records.py 操作记录副本；understanding_store.py 保存、加载及重建摘要。它们不自动扫描原仓库、不执行目标服务、不调用模型服务。
+工具分工：validate_understanding.py 只读给定 JSON；understanding_investigation.py 显式接收调查包、导出补查问题及关联响应；understanding_records.py 操作记录副本；orphan_clustering.py 将未挂靠已知需求的存量实现单元（`ORPHAN_IMPL`）按调用链归并为每模块不超过 3 条的候选业务意图基础推断，并支持将负责人三选一问答结论（采纳需求 / 微调采纳 / 计划清理）或暂缓状态沉淀回工作记录；understanding_store.py 保存、加载及重建摘要。它们不自动扫描原仓库、不执行目标服务、不调用模型服务。
 
 ## 工作记录与开放机制
 

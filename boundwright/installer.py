@@ -23,11 +23,14 @@ import sys
 from . import __version__
 from .paths import (
     CORE_MODULES,
+    hooks_config_path,
     is_dev_checkout,
     logo_svg_path,
+    mcp_config_path,
     module_dir,
     module_skill_path,
     plugin_manifest_path,
+    plugin_runner_script_path,
     repo_root_or_none,
     top_skill_path,
 )
@@ -241,8 +244,17 @@ def install_skills(
 
         plugin_root_files = {
             'plugin.json': plugin_manifest_path().read_bytes(),
+            'mcp_config.json': mcp_config_path().read_bytes(),
+            'hooks.json': hooks_config_path().read_bytes(),
+            'scripts/plugin_runner.py': plugin_runner_script_path().read_bytes(),
             'assets/logo.svg': logo_svg_path().read_bytes(),
         }
+        if bind_local_checkout:
+            binding_meta = {
+                'pythonExecutable': sys.executable,
+                'repoRoot': str(repo_root_or_none()) if is_dev_checkout() else None,
+            }
+            plugin_root_files['.bw-runtime-binding.json'] = _encode_json(binding_meta)
         for rel in plugin_root_files:
             existing_f = pdir / rel
             if existing_f.exists() and _read_manifest(pdir) is None:

@@ -1,6 +1,6 @@
 # 第四模块：Statechart 蓝图与人类最小把关台（单轨 3.0）
 
-第四模块基于模块 3 的单轨 3.0 模型，确定性生成 `statechart-ir.json`，并以三层渐进缩放蓝图承载人类审阅与把关：`L0 Feature & Boundary Map`（模块职责与跨模块禁写边界）、`L1` 置顶风险切片与复合 Statechart、`L2` State x Event 完备性矩阵、迁移契约卡与治理建议。原计划的模块 5 静态站点构建已取消：Git 文本轨（`.md` + Mermaid `.mmd` + 静态 `.svg`）与单文件离线 `inspector.html` 共同覆盖本地审阅与 PR 协作。
+第四模块基于模块 3 的单轨 3.0 模型，确定性生成 `statechart-ir.json`，并以“默认首屏项目理解（先业务需求、后代码实现、双向锚定）+ 三层渐进缩放状态契约蓝图”承载人类审阅与把关：首屏 `understanding` 视图（目标、角色、场景/规则卡片 ↔ 代码入口、领域核、持久层与共享底座调用归属图，机械检出未挂靠需求的 `ORPHAN_IMPL` 并附基础推断转化为用户澄清待办）、`L0 Feature & Boundary Map`（模块职责与跨模块禁写边界）、`L1` 置顶风险切片与复合 Statechart、`L2` State x Event 完备性矩阵、迁移契约卡与治理建议。Git 文本轨（`.md` + Mermaid `.mmd` + 静态 `.svg`）与同源渲染的交互蓝图（单文件离线 `inspector.html` / 本地 `bw serve` 动态服务 / MCP App 面板）共同覆盖本地审阅、实时协同与 PR 协作。
 
 - [工作入口](../../assets/document-expression/SKILL.md)与[表达契约 3.0](../../assets/document-expression/contracts/document-expression-v3.md)
 - [单轨蓝图配置示例](../../assets/document-expression/contracts/examples/blueprint-config.json)
@@ -11,7 +11,7 @@
 | 能力 | 脚本 | 说明 |
 | --- | --- | --- |
 | 范围就绪 | `expression_readiness.py` | 按显式模块范围核对核心维度、确认、来源、交接与语义核对；状态机缺口不阻塞而是画成 GAP |
-| Mini-TLC | `statechart_checker.py` | 四态诊断、复合状态逃生迁移继承、State x Event 矩阵、有界 BFS（不可达、死锁、最短不变量反例），生成 `statechart-ir.json` |
+| Mini-TLC 与项目理解投影 | `statechart_checker.py` | 四态诊断、复合状态逃生迁移继承、State x Event 矩阵、有界 BFS（不可达、死锁、最短不变量反例），并在保持 `3.0` 契约兼容下组装 `ir["understanding"]`（需求侧 `goal/scenario/rule` ↔ 实现侧 `entrypoint/domain-core/persistence-io/shared-infra` 双向映射、`AlignmentStatus` 及 `ORPHAN_IMPL` 澄清待办） |
 | 治理处方 | `governance_planner.py` | 四类病灶与 DRIFT/纠缠/反向依赖 → 设计模式铺装路、存量豁免棘轮、L0–L3 梯度、负责人决策绑定与模块 5 交接 |
 | 受控施工 | `change_scope.py` | 需求变更波及闭包与 `change-control-packet`（owned 白名单、Sprout 入口、保护禁区、前后验证准星、前置阻塞） |
 | 双轨渲染 | `expression_visuals.py`、`expression_package.py` | Mermaid stateDiagram-v2 / flowchart、便携 SVG、单文件离线 `inspector.html`、三层 Markdown |

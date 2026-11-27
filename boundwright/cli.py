@@ -14,10 +14,23 @@ import sys
 import webbrowser
 
 from . import __version__
+from .bootstrap import BootstrapError, run_bootstrap
+from .hook_runner import main as hook_main
 from .installer import InstallerError, install_skills, uninstall_skills
+from .intent_store import BaselineMismatchError, IntentError, apply_intent
+from .mcp_server import main as mcp_main
 from .paths import ensure_module_scripts_on_path
 from .playground import PlaygroundError, initialize_playground
 from .quickstart import QuickstartError, initialize_quickstart
+from .server import (
+    BlueprintLiveServer,
+    ServerError,
+    ensure_daemon_server,
+    export_offline_html,
+    probe_running_server,
+    stop_running_server,
+    sync_current_branch_slot,
+)
 from .workspace_status import (
     format_doctor_text,
     format_status_text,
@@ -168,6 +181,139 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 1 if diff['hasRegression'] else 0
 
 
+def _cmd_apply(args: argparse.Namespace) -> int:
+    try:
+        result = apply_intent(
+            Path(args.workspace),
+            args.intent_id,
+            rebind_baseline=args.rebind_baseline,
+            complete=args.complete,
+        )
+    except BaselineMismatchError as exc:
+        payload = {
+            'status': 'blocked-baseline',
+            'intentId': args.intent_id,
+            'error': str(exc),
+            'baselineCheck': exc.details,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr if not args.json else sys.stdout)
+        return 1
+    except IntentError as exc:
+        print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        intent = result['intent']
+        print(f"意图单 {intent['intentId']} ({intent['kind']}): 状态={result['status']}")
+        print(f"  标题: {intent['title']}")
+        if isinstance(result.get('result'), dict) and result['result'].get('executionPacketPath'):
+            print(f"  受控施工包: {result['result']['executionPacketPath']}")
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    ws = Path(args.workspace).resolve()
+    try:
+        if args.stop:
+            res = stop_running_server(ws)
+            if args.json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(f"蓝图服务状态: {res['status']} ({ws})")
+            return 0
+
+        if args.sync_branch:
+            sync_res = sync_current_branch_slot(ws)
+            if not args.daemon and not args.foreground:
+                if args.json:
+                    print(json.dumps(sync_res, ensure_ascii=False, indent=2))
+                else:
+                    print(f"已同步当前分支槽位: {sync_res['baseline']['branch']} ({sync_res['baseline']['slot']})")
+                return 0
+
+        if args.foreground:
+            existing = probe_running_server(ws)
+            if existing is not None:
+                pub = {k: v for k, v in existing.items() if k != 'csrfToken'}
+                out = {'status': 'running', 'reused': True, **pub}
+                if args.json:
+                    print(json.dumps(out, ensure_ascii=False, indent=2))
+                else:
+                    print(f"复用已存活的交互式蓝图服务: {out['url']} (PID={out['pid']})")
+                return 0
+            srv = BlueprintLiveServer(ws, port=args.port)
+            if args.browser:
+                webbrowser.open(srv.url)
+            if not args.json:
+                print(f'Boundwright 交互式蓝图服务已启动: {srv.url} (按 Ctrl+C 停止)', flush=True)
+            srv.serve_forever()
+            return 0
+
+        res = ensure_daemon_server(ws, port=args.port)
+        if args.browser:
+            webbrowser.open(res['url'])
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            tag = '复用已有实例' if res['reused'] else '新启动守护进程'
+            print(f"交互式蓝图服务就绪 ({tag}): {res['url']} (PID={res['pid']})")
+        return 0
+    except (ServerError, OSError) as exc:
+        print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+def _cmd_export_html(args: argparse.Namespace) -> int:
+    try:
+        res = export_offline_html(Path(args.workspace), output_path=args.output)
+    except (ServerError, OSError) as exc:
+        print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(f"已导出单文件零外部请求离线蓝图: {res['outputPath']} ({res['bytes']} bytes)")
+    return 0
+
+
+def _cmd_bootstrap(args: argparse.Namespace) -> int:
+    try:
+        res = run_bootstrap(
+            Path(args.workspace),
+            auto_host=not args.no_auto_host,
+            start_server=args.serve,
+            port=args.port,
+        )
+    except BootstrapError as exc:
+        print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(f"已完成一键自举绑定: {res['workspace']['path']} (分支: {res['workspace']['branch']})")
+        for m in res['hostMounts']:
+            print(f"  + [{m['target']}] {m['status']} {m.get('root', '')}".rstrip())
+        if res.get('server'):
+            print(f"  + 交互式蓝图实时服务: {res['server']['url']}")
+    return 0
+
+
+def _cmd_mcp_serve(args: argparse.Namespace) -> int:
+    argv = ['--workspace', args.workspace] if args.workspace else []
+    return int(mcp_main(argv))
+
+
+def _cmd_hook(args: argparse.Namespace) -> int:
+    argv: list[str] = []
+    if args.event:
+        argv.append(args.event)
+    if args.workspace:
+        argv.extend(['--workspace', args.workspace])
+    return int(hook_main(argv))
+
+
 def _forward_hardening(subcommand: str, raw_args: list[str]) -> int:
     ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
     import hardening_cli  # noqa: WPS433
@@ -279,6 +425,49 @@ def build_parser() -> argparse.ArgumentParser:
     p_diff.add_argument('--old-ir', required=True, help='基线 statechart-ir.json 路径')
     p_diff.add_argument('--new-ir', required=True, help='最新 statechart-ir.json 路径')
     p_diff.set_defaults(handler=_cmd_diff)
+
+    p_apply = sub.add_parser('apply', help='校验 Git 分支与源码基准后受控执行蓝图操作意图单（ACT-xxxx）')
+    p_apply.add_argument('intent_id', help='意图单标识（如 ACT-0001）')
+    p_apply.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_apply.add_argument('--rebind-baseline', action='store_true', help='经用户确认后将意图单重绑至当前分支与源码基准再执行')
+    p_apply.add_argument('--complete', action='store_true', help='编码与最小回归完成后封存意图单并生成转绿演进战报')
+    p_apply.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    p_apply.set_defaults(handler=_cmd_apply)
+
+    p_serve = sub.add_parser('serve', help='启动或幂等复用本机零依赖动态交互式蓝图守护服务（HTTP + SSE）')
+    p_serve.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_serve.add_argument('--port', type=int, default=0, help='指定本机监听端口（默认 0 自动分配空闲端口）')
+    p_serve.add_argument('--daemon', action='store_true', help='以独立后台守护进程启动并立即返回（默认行为）')
+    p_serve.add_argument('--foreground', action='store_true', help='在前台阻塞运行服务')
+    p_serve.add_argument('--stop', action='store_true', help='停止当前工作区存活的后台蓝图服务')
+    p_serve.add_argument('--sync-branch', action='store_true', help='将蓝图快照同步绑定至当前 Git 分支槽位')
+    p_serve.add_argument('--browser', action='store_true', help='启动后自动调用系统默认浏览器打开')
+    p_serve.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    p_serve.set_defaults(handler=_cmd_serve)
+
+    p_exp = sub.add_parser('export-html', help='将最新蓝图快照编译导出为零外部网络请求的单文件离线 HTML')
+    p_exp.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_exp.add_argument('--output', help='离线 HTML 输出路径（默认 .boundwright/exports/inspector-offline.html）')
+    p_exp.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    p_exp.set_defaults(handler=_cmd_export_html)
+
+    p_boot = sub.add_parser('bootstrap', help='一键自检环境、自动探测宿主挂载原生插件/技能并注册当前业务仓库')
+    p_boot.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_boot.add_argument('--auto-host', action='store_true', help='自动探测并非破坏性安装宿主插件与工作区技能（默认开启）')
+    p_boot.add_argument('--no-auto-host', action='store_true', help='仅注册工作区，跳过宿主目录挂载')
+    p_boot.add_argument('--serve', action='store_true', help='同时在后台幂等启动或复用 bw serve 实时蓝图服务')
+    p_boot.add_argument('--port', type=int, default=0, help='指定后台蓝图服务端口（默认自动分配）')
+    p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    p_boot.set_defaults(handler=_cmd_bootstrap)
+
+    p_mcp = sub.add_parser('mcp-serve', help='启动纯标准库 stdio JSON-RPC MCP Server（含 aux_pane 蓝图面板资源）')
+    p_mcp.add_argument('--workspace', help='默认绑定的工作区根目录')
+    p_mcp.set_defaults(handler=_cmd_mcp_serve)
+
+    p_hook = sub.add_parser('hook', help='执行原生 Agent 生命周期钩子（PreToolUse 黑盒写保护 / PostToolUse 进度记录 / Stop）')
+    p_hook.add_argument('event', nargs='?', choices=('PreToolUse', 'PostToolUse', 'Stop'), help='钩子事件名称')
+    p_hook.add_argument('--workspace', help='显式覆盖工作区根目录')
+    p_hook.set_defaults(handler=_cmd_hook)
 
     for h_cmd, h_help in (
         ('plan', '对齐模块 1 技术画像与模块 4 状态图生成 .boundwright/hardening/ 初始快照'),

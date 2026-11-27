@@ -29,6 +29,9 @@
 | 诊断与上手 | `bw playground` | 在新建临时目录或指定空目录释放内置纯标准库迷你存量靶场并完成沙箱本地 Git 初始提交 |
 | 诊断与上手 | `bw quickstart` | 校验 `--focus <subpath>` 聚焦子目录，自动将其余兄弟业务目录切入 `scope.peripheral`，落盘紧凑预算调查配置 `.boundwright/quickstart/request.json` |
 | 诊断与上手 | `bw open` | 定位（或加 `--browser` 打开）最新快照的离线把关台 `inspector.html` 与 `index.md` |
+| 诊断与上手 | `bw bootstrap` | 一键执行环境健康自检、幂等登记 `~/.boundwright/workspaces.json`、自动探测宿主非破坏性安装原生插件/技能，并可附带 `--serve` 启动或复用动态蓝图守护服务 |
+| 协同与守护 | `bw serve` / `bw apply` / `bw export-html` | 启动本机 `127.0.0.1` 零依赖 HTTP+SSE 动态蓝图服务（`.boundwright/runtime/server.json` 存活幂等复用 + CSRF/Origin 防护）、校验分支基准受控执行 `ACT-xxxx` 意图单、导出零外部请求单文件离线 HTML |
+| 原生宿主集成 | `bw mcp-serve` / `bw hook` | 提供纯标准库 stdio JSON-RPC MCP 工具集与 `ui://boundwright/blueprint.html` Antigravity `aux_pane` 侧栏应用，以及 `PreToolUse`（`L0` 黑盒事前拦截）/`PostToolUse`/`Stop` 实时进度钩子 |
 | 安装与卸载 | `bw install` / `uninstall` | 面向工作区 `.agents/skills/`、全局 `~/.agents/skills/` 与原生插件目录执行带 `.bw-skill-manifest.json` 签名校验的非破坏性挂载与清理 |
 | 硬化与演进 | `plan` / `route` / `record-run` / `verify` / `tighten` / `audit-packet` / `diff` | 直接委托调用模块 5 公开入口 [hardening_cli.py](../../assets/repo-hardening/scripts/hardening_cli.py) 与模块 4 公开入口 [document_expression_api.py](../../assets/document-expression/scripts/document_expression_api.py) |
 | 脱敏反馈 | `bw feedback` | 委托调用 [consent_store.py](../../assets/issue-feedback/scripts/consent_store.py) 与 [issue_reporter.py](../../assets/issue-feedback/scripts/issue_reporter.py)（`status` / `terms` / `grant` / `revoke` / `report`） |
@@ -38,7 +41,7 @@
 ### 2.3 非破坏性 `.agents/skills` 挂载与原生插件包
 
 - **可移植单入口默认策略**：`bw install --workspace <repo>` 默认仅在 `.agents/skills/bw/` 安装单一顶层入口（底层 6 模块规程自动转换为内嵌 `modules/<mod>/playbook.md` 且不含机器绝对路径，安全支持提交进团队 Git 仓库共享）；加 `--all-skills` 可展开全部独立模块技能目录，加 `--bind-local-checkout` 或 `--global` 则额外写入本机 Python 解释器回退命令。
-- **原生插件清单**：仓库根提供标准 [plugin.json](../../plugin.json) 与高对比度方形图标 [assets/logo.svg](../../assets/logo.svg)，并支持 `bw install --plugin-dir <dir>` 导出完整独立插件包。
+- **原生插件全家桶（Skill + MCP App + Hooks）**：仓库根与 `bw install --plugin-dir <dir>` 产物同步提供符合宿主严格 Schema 的 [plugin.json](../../plugin.json)、[mcp_config.json](../../mcp_config.json)、[hooks.json](../../hooks.json)、[skills/bw/SKILL.md](../../skills/bw/SKILL.md)、[scripts/plugin_runner.py](../../scripts/plugin_runner.py) 与方形图标 [assets/logo.svg](../../assets/logo.svg)。同时，本地 `.boundwright/branches/<slot>/` 按当前 Git 分支隔离模型、蓝图与硬化指针（[boundwright/git_watcher.py](../../boundwright/git_watcher.py)），配合结构化意图单存储（[boundwright/intent_store.py](../../boundwright/intent_store.py)）与守护服务（[boundwright/server.py](../../boundwright/server.py)），在切换分支时自动热切快照或触发分叉保护冻结，防止跨分支串线污染。
 - **托管签名防覆盖锁**：[boundwright/installer.py](../../boundwright/installer.py) 为每个托管目录写入 `.bw-skill-manifest.json`（记录 `managedBy: "boundwright"`、版本号与文件 SHA-256 映射）。若目标已存在无托管签名的同名自定义目录或用户已手改托管文件，安装器立即报错阻断；`bw uninstall` 仅移除验签通过的托管目录，完整保留第三方技能且在清空后自动回收空父目录。
 
 ### 2.4 顶层阶段感知总控技能与单模块极速破冰

@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
-import type { DiagnosticStatus, InspectorPayload, SpotlightIssue } from './types';
+import type {
+  ActionIntent,
+  BlueprintDiff,
+  DiagnosticStatus,
+  GitSyncState,
+  InspectorPayload,
+  LiveRunEvent,
+  OrphanTodo,
+  SpotlightIssue,
+} from './types';
 import {
   cleanModuleName,
   GOVERNANCE_HUMAN_MAP,
@@ -23,15 +32,22 @@ import {
   type DiscoverableIssue,
   type GovernanceTier,
 } from './model/actionPlan';
+import {
+  StaticHtmlAdapter,
+  type BlueprintRuntime,
+  type RuntimeCapabilities,
+} from './runtime';
 import { StatechartCanvas } from './components/StatechartCanvas';
 import { ContextSidebar, type SelectionTarget } from './components/ContextSidebar';
 import { CollapsibleMatrix } from './components/CollapsibleMatrix';
 import { IssueDiscoverySection } from './components/IssueDiscoverySection';
 import { GovernanceView } from './components/GovernanceView';
 import { TodoWorkspaceView } from './components/TodoWorkspaceView';
+import { GitSyncBanner } from './components/GitSyncBanner';
+import { UnderstandingView } from './components/UnderstandingView';
 
 type FilterMode = 'all' | 'risk' | 'compare';
-type WorkspaceTab = 'flow' | 'governance' | 'todos';
+type WorkspaceTab = 'understanding' | 'flow' | 'governance' | 'todos';
 
 function visibleStatusSet(filter: FilterMode): Set<DiagnosticStatus> {
   if (filter === 'risk') return new Set(['DRIFT', 'GAP']);
@@ -46,8 +62,34 @@ function defaultDirectionForViewport(): LayoutDirection {
   return 'RIGHT';
 }
 
-export function App({ payload }: { payload: InspectorPayload }) {
-  const { ir, config } = payload;
+const DEFAULT_CAPABILITIES: RuntimeCapabilities = {
+  mode: 'static',
+  canLaunchConversation: false,
+  canOpenWorkspaceFile: false,
+  hostKind: 'offline-html',
+};
+
+export function App({
+  payload: initialPayload,
+  runtime: initialRuntime,
+}: {
+  payload: InspectorPayload;
+  runtime?: BlueprintRuntime;
+}) {
+  const [activeRuntime, setActiveRuntime] = useState<BlueprintRuntime>(
+    () => initialRuntime || new StaticHtmlAdapter(initialPayload),
+  );
+  const [livePayload, setLivePayload] = useState<InspectorPayload>(initialPayload);
+  const [gitSync, setGitSync] = useState<GitSyncState | null>(null);
+  const [intents, setIntents] = useState<ActionIntent[]>([]);
+  const [recentEvents, setRecentEvents] = useState<LiveRunEvent[]>([]);
+  const [blueprintDiff, setBlueprintDiff] = useState<BlueprintDiff | null>(null);
+  const [capabilities, setCapabilities] = useState<RuntimeCapabilities>(DEFAULT_CAPABILITIES);
+  const [syncingBranch, setSyncingBranch] = useState<boolean>(false);
+  const [submittingClusterId, setSubmittingClusterId] = useState<string | null>(null);
+  const [submittingQuickstart, setSubmittingQuickstart] = useState<boolean>(false);
+
+  const { ir, config } = livePayload;
   const storageKey = `aek-inspector-v4:${ir.model.modelId}@${ir.model.revision}`;
 
   const readyModules = useMemo(() => ir.modules.filter((m) => m.ready), [ir.modules]);
@@ -55,10 +97,13 @@ export function App({ payload }: { payload: InspectorPayload }) {
 
   const initialScope = useMemo(() => {
     const firstWithSm = ir.stateMachines[0]?.moduleIds[0];
-    return firstWithSm ? `mod:${firstWithSm}` : 'l0';
-  }, [ir.stateMachines]);
+    if (firstWithSm) return `mod:${firstWithSm}`;
+    const firstReady = ir.modules.find((m) => m.ready);
+    return firstReady ? `mod:${firstReady.id}` : 'l0';
+  }, [ir.stateMachines, ir.modules]);
 
-  const [workspace, setWorkspace] = useState<WorkspaceTab>('flow');
+  // 默认首屏打开「项目理解」（先看业务需求与职责，再联动下钻代码实现与状态机）
+  const [workspace, setWorkspace] = useState<WorkspaceTab>('understanding');
   const [activeScope, setActiveScope] = useState<string>(initialScope);
   const [activeMachineId, setActiveMachineId] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<FilterMode>(config.defaultFilter || 'all');
@@ -71,6 +116,83 @@ export function App({ payload }: { payload: InspectorPayload }) {
   const [tierOverrides, setTierOverrides] = useState<Record<string, GovernanceTier>>({});
   const [manualSolutionState, setManualSolutionState] = useState<Record<string, boolean>>({});
   const [completedTaskIds, setCompletedTaskIds] = useState<Set<string>>(() => new Set());
+
+  // 连接三态运行时并订阅 SSE / MCP App 实时推送
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe = () => {};
+
+    async function bootRuntime() {
+      let rt = activeRuntime;
+      try {
+        const connectPromise = rt.connect();
+        const bundle =
+          rt.mode === 'mcp-app'
+            ? await Promise.race([
+                connectPromise,
+                new Promise<never>((_, reject) =>
+                  window.setTimeout(() => reject(new Error('mcp-handshake-timeout')), 2500),
+                ),
+              ])
+            : await connectPromise;
+        if (cancelled) return;
+        if (bundle.payload?.ir) setLivePayload(bundle.payload);
+        setGitSync(bundle.gitSync);
+        setIntents(bundle.intents || []);
+        setRecentEvents(bundle.recentEvents || []);
+        if (bundle.blueprintDiff) setBlueprintDiff(bundle.blueprintDiff);
+        setCapabilities(bundle.capabilities);
+      } catch {
+        if (cancelled) return;
+        const fallbackRt = new StaticHtmlAdapter(initialPayload);
+        rt = fallbackRt;
+        setActiveRuntime(fallbackRt);
+        const fbBundle = await fallbackRt.connect();
+        if (cancelled) return;
+        setCapabilities(fbBundle.capabilities);
+      }
+
+      unsubscribe = rt.subscribe((ev) => {
+        if (cancelled) return;
+        if (ev.type === 'snapshot.updated') {
+          if (ev.payload.payload?.ir) {
+            setLivePayload(ev.payload.payload);
+          }
+          if (ev.payload.blueprintDiff !== undefined) {
+            setBlueprintDiff(ev.payload.blueprintDiff || null);
+          }
+        } else if (ev.type === 'git.changed') {
+          setGitSync(ev.payload);
+        } else if (ev.type === 'agent.progress') {
+          setRecentEvents((prev) => {
+            if (prev.some((x) => x.eventId === ev.payload.eventId)) return prev;
+            return [...prev.slice(-49), ev.payload];
+          });
+        } else if (ev.type === 'intent.updated') {
+          if (Array.isArray(ev.payload.intents)) {
+            setIntents(ev.payload.intents);
+          } else if (ev.payload.intent) {
+            const nextIntent = ev.payload.intent;
+            setIntents((prev) => {
+              const idx = prev.findIndex((i) => i.intentId === nextIntent.intentId);
+              if (idx >= 0) {
+                const copy = [...prev];
+                copy[idx] = nextIntent;
+                return copy;
+              }
+              return [...prev, nextIntent];
+            });
+          }
+        }
+      });
+    }
+
+    bootRuntime();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [activeRuntime, initialPayload]);
 
   useEffect(() => {
     try {
@@ -201,6 +323,8 @@ export function App({ payload }: { payload: InspectorPayload }) {
     () => allSolutions.filter((s) => selectedSolutionIds.has(s.id)).length,
     [allSolutions, selectedSolutionIds],
   );
+
+  const orphanTodoCount = ir.understanding?.summary.orphanTodoCount || 0;
 
   // Graph Layout (runs when in flow workspace)
   const [rawNodes, setRawNodes] = useState<Array<Node<StateNodeData | ModuleNodeData>>>([]);
@@ -373,6 +497,182 @@ export function App({ payload }: { payload: InspectorPayload }) {
     });
   };
 
+  const handleChangeModuleTier = (moduleId: string, tier: GovernanceTier) => {
+    setTierOverrides((prev) => ({ ...prev, [moduleId]: tier }));
+    if (activeRuntime.mode !== 'static') {
+      activeRuntime
+        .saveDecisions([
+          {
+            moduleId,
+            level: tier,
+            owner: 'Owner',
+            reason: `在交互式蓝图切换治理挡位为 ${tier}`,
+          },
+        ])
+        .then((nextBundle) => {
+          if (nextBundle?.payload?.ir) {
+            setLivePayload(nextBundle.payload);
+            if (nextBundle.gitSync) setGitSync(nextBundle.gitSync);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleSyncBranch = async () => {
+    setSyncingBranch(true);
+    try {
+      const nextBundle = await activeRuntime.syncBranch();
+      if (nextBundle) {
+        if (nextBundle.payload?.ir) setLivePayload(nextBundle.payload);
+        setGitSync(nextBundle.gitSync);
+      }
+    } finally {
+      setSyncingBranch(false);
+    }
+  };
+
+  const handleClarifyOrphan = async (
+    todo: OrphanTodo,
+    decision: 'adopt' | 'refine' | 'cleanup-planned',
+    statement?: string,
+  ) => {
+    setSubmittingClusterId(todo.clusterId);
+    try {
+      const res = await activeRuntime.submitIntent({
+        kind: 'clarify-understanding',
+        title: `澄清无主实现 · ${todo.moduleName}`,
+        targetModules: [todo.moduleId],
+        allowedPaths: todo.paths,
+        autoApply: activeRuntime.mode !== 'static',
+        payload: {
+          clarifications: [
+            {
+              clusterId: todo.clusterId,
+              moduleId: todo.moduleId,
+              decision,
+              statement: statement || todo.hypothesis.inferredPurpose,
+              unitIds: todo.unitIds,
+              paths: todo.paths,
+              questionId: todo.questionId,
+            },
+          ],
+        },
+      });
+      setIntents((prev) => [...prev, res.intent]);
+      if (activeRuntime.mode !== 'static') {
+        const refreshed = await activeRuntime.connect();
+        if (refreshed.payload?.ir) setLivePayload(refreshed.payload);
+        if (refreshed.blueprintDiff) setBlueprintDiff(refreshed.blueprintDiff);
+      }
+    } finally {
+      setSubmittingClusterId(null);
+    }
+  };
+
+  const handleSubmitQuickstartScope = async (
+    focusModuleId: string,
+    peripheralIds: string[],
+  ) => {
+    setSubmittingQuickstart(true);
+    try {
+      const res = await activeRuntime.submitIntent({
+        kind: 'scope-quickstart',
+        title: `极速破冰范围 · 聚焦 ${focusModuleId}`,
+        targetModules: [focusModuleId],
+        autoApply: activeRuntime.mode !== 'static',
+        launchSession: activeRuntime.mode !== 'static',
+        payload: {
+          focus: focusModuleId,
+          peripheral: peripheralIds,
+        },
+      });
+      setIntents((prev) => [...prev, res.intent]);
+      setWorkspace('todos');
+    } finally {
+      setSubmittingQuickstart(false);
+    }
+  };
+
+  const handleDispatchSolutionsIntent = async ({
+    launchSession,
+  }: {
+    launchSession: boolean;
+  }) => {
+    const candidateSolutions = activeModule ? moduleSolutions : allSolutions;
+    const chosen = candidateSolutions.filter((s) => selectedSolutionIds.has(s.id));
+    const targetMods = Array.from(new Set(chosen.map((s) => s.moduleId)));
+    const allowedPaths = Array.from(new Set(chosen.flatMap((s) => s.targetPaths)));
+    const protectedPaths = Array.from(
+      new Set(
+        ir.modules
+          .filter((m) => !m.ready || (tierOverrides[m.id] || '') === 'L0')
+          .flatMap((m) => m.ownership.owned.flatMap((u) => u.paths)),
+      ),
+    );
+    const decisions = targetMods.map((mid) => {
+      const gm = ir.governance.modules.find((g) => g.moduleId === mid);
+      const lvl = tierOverrides[mid] || gm?.decision.level || gm?.recommendedLevel || 'L1';
+      return {
+        moduleId: mid,
+        level: lvl,
+        owner: 'Owner',
+        reason: `蓝图协同执行台确认挡位 ${lvl}`,
+      };
+    });
+
+    const res = await activeRuntime.submitIntent({
+      kind: 'implement-solutions',
+      title: `${activeModule ? cleanModuleName(activeModule) : '全仓就绪模块'} · 推进 ${
+        chosen.length
+      } 项改造与门禁`,
+      targetModules: targetMods,
+      allowedPaths,
+      protectedPaths,
+      launchSession,
+      payload: {
+        decisions,
+        solutions: chosen.map((s) => ({
+          id: s.id,
+          group: s.group,
+          moduleId: s.moduleId,
+          title: s.title,
+          taskText: s.taskText,
+          targetPaths: s.targetPaths,
+        })),
+      },
+    });
+    setIntents((prev) => [...prev, res.intent]);
+    const launchMsg = res.launchedSession?.message;
+    return {
+      intent: res.intent,
+      message: launchMsg,
+    };
+  };
+
+  const handleLaunchIntentSession = async (intentId: string): Promise<string> => {
+    const res = await activeRuntime.launchSession(intentId);
+    if (res.launched) {
+      return res.message || `✓ 已拉起新代理会话执行 ${intentId}`;
+    }
+    return (
+      res.message ||
+      `已准备就绪：请在代理对话窗输入 /bw apply ${intentId} 启动执行`
+    );
+  };
+
+  const handleExportOfflineHtml = async (): Promise<string> => {
+    const res = await activeRuntime.exportOfflineHtml();
+    return res.message || '已完成离线 HTML 导出';
+  };
+
+  const runtimeBadgeLabel =
+    capabilities.mode === 'mcp-app'
+      ? 'IDE 原生面板'
+      : capabilities.mode === 'live'
+        ? '实时守护服务'
+        : '离线静态快照';
+
   return (
     <div className="aek-app-shell">
       <header className="aek-topbar">
@@ -396,8 +696,19 @@ export function App({ payload }: { payload: InspectorPayload }) {
           </div>
         </div>
 
-        {/* Clean Top-Level 3-Workspace Switcher */}
+        {/* 四维认知工作区切换（默认首屏：项目理解） */}
         <nav className="aek-workspace-nav" id="workspace-tabs" aria-label="功能视图切换">
+          <button
+            type="button"
+            data-workspace="understanding"
+            className={`aek-ws-tab ${workspace === 'understanding' ? 'is-active' : ''}`}
+            onClick={() => setWorkspace('understanding')}
+          >
+            <span>项目理解</span>
+            {orphanTodoCount > 0 && (
+              <span className="aek-ws-count is-warn">{orphanTodoCount}</span>
+            )}
+          </button>
           <button
             type="button"
             data-workspace="flow"
@@ -420,12 +731,15 @@ export function App({ payload }: { payload: InspectorPayload }) {
             className={`aek-ws-tab ${workspace === 'todos' ? 'is-active' : ''}`}
             onClick={() => setWorkspace('todos')}
           >
-            <span>推进待办</span>
+            <span>协同执行台</span>
             <span className="aek-ws-count">{totalActiveTodoCount}</span>
           </button>
         </nav>
 
         <div className="aek-topbar-controls">
+          <span className={`aek-runtime-pill mode-${capabilities.mode}`} id="runtime-mode-badge">
+            {runtimeBadgeLabel}
+          </span>
           <label className="aek-eng-toggle" title="展开代码文件路径、内部标识与核对参数">
             <input
               type="checkbox"
@@ -437,8 +751,15 @@ export function App({ payload }: { payload: InspectorPayload }) {
         </div>
       </header>
 
-      {/* Module Selector Strip (shown in Flow & Governance workspaces) */}
-      {workspace !== 'todos' && (
+      <GitSyncBanner
+        gitSync={gitSync}
+        runtimeMode={capabilities.mode}
+        syncing={syncingBranch}
+        onSyncBranch={handleSyncBranch}
+      />
+
+      {/* 模块切换条（项目理解、业务与流转、改造与约束共用） */}
+      {workspace !== 'todos' && ir.model.modelId !== 'uninitialized-bootstrap' && (
         <nav className="aek-module-bar" aria-label="模块范围切换">
           <div className="aek-scope-pills" id="scope-tabs">
             <button
@@ -556,6 +877,28 @@ export function App({ payload }: { payload: InspectorPayload }) {
       )}
 
       <main className="aek-main-container">
+        {workspace === 'understanding' && (
+          <UnderstandingView
+            ir={ir}
+            activeModule={activeModule}
+            engineerMode={engineerMode}
+            capabilities={capabilities}
+            submittingClusterId={submittingClusterId}
+            submittingQuickstart={submittingQuickstart}
+            onSelectModuleScope={(sc) => setActiveScope(sc)}
+            onJumpToFlowMachine={(modId, smId) => {
+              setActiveScope(`mod:${modId}`);
+              if (smId) setActiveMachineId(smId);
+              setWorkspace('flow');
+            }}
+            onOpenWorkspaceFile={(relPath) => {
+              activeRuntime.openWorkspaceFile(relPath).catch(() => {});
+            }}
+            onClarifyOrphan={handleClarifyOrphan}
+            onSubmitQuickstartScope={handleSubmitQuickstartScope}
+          />
+        )}
+
         {workspace === 'flow' && (
           <div className="aek-view-stack" id="flow-view">
             {/* Full-Row Module Description Header */}
@@ -734,6 +1077,13 @@ export function App({ payload }: { payload: InspectorPayload }) {
                         </strong>
                         <p>{activeModule?.purpose}</p>
                         <p className="aek-muted-note">边界约定：{activeModule?.boundary}</p>
+                        <button
+                          type="button"
+                          className="aek-primary-link-btn"
+                          onClick={() => setWorkspace('understanding')}
+                        >
+                          查看本模块业务需求与代码实现对照 →
+                        </button>
                       </div>
                     </div>
                   </>
@@ -767,9 +1117,7 @@ export function App({ payload }: { payload: InspectorPayload }) {
             tierOverrides={tierOverrides}
             activeTodoCount={scopedActiveTodoCount}
             engineerMode={engineerMode}
-            onChangeModuleTier={(moduleId, tier) =>
-              setTierOverrides((prev) => ({ ...prev, [moduleId]: tier }))
-            }
+            onChangeModuleTier={handleChangeModuleTier}
             onResetModuleTier={(moduleId) =>
               setTierOverrides((prev) => {
                 const next = { ...prev };
@@ -792,10 +1140,19 @@ export function App({ payload }: { payload: InspectorPayload }) {
             moduleSolutions={moduleSolutions}
             selectedSolutionIds={selectedSolutionIds}
             completedTaskIds={completedTaskIds}
+            tierOverrides={tierOverrides}
+            gitSync={gitSync}
+            intents={intents}
+            recentEvents={recentEvents}
+            blueprintDiff={blueprintDiff}
+            capabilities={capabilities}
             engineerMode={engineerMode}
             onToggleSolutionIncluded={handleToggleSolutionIncluded}
             onToggleTaskDone={handleToggleTaskDone}
             onSelectModuleScope={(sc) => setActiveScope(sc)}
+            onDispatchSolutionsIntent={handleDispatchSolutionsIntent}
+            onLaunchIntentSession={handleLaunchIntentSession}
+            onExportOfflineHtml={handleExportOfflineHtml}
           />
         )}
       </main>

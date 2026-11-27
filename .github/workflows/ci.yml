@@ -34,3 +34,5 @@ jobs:
           /tmp/bw-ci-venv/bin/bw doctor --workspace . --json
           /tmp/bw-ci-venv/bin/bw status --workspace . --json
           /tmp/bw-ci-venv/bin/bw playground --output /tmp/bw-ci-playground --json
+          BOUNDWRIGHT_HOME=/tmp/bw-ci-home /tmp/bw-ci-venv/bin/bw bootstrap --workspace /tmp/bw-ci-playground --no-auto-host --json
+          /tmp/bw-ci-venv/bin/bw export-html --workspace /tmp/bw-ci-playground --json

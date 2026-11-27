@@ -159,12 +159,15 @@ def run_contract_checks():
                 zf.extractall(site_dir)
 
         smoke_code = (
-            'import json, sys\n'
+            'import json, os, sys\n'
+            f'os.environ["BOUNDWRIGHT_HOME"] = {str(tmp_root / "bw-home")!r}\n'
             f'sys.path = [{str(site_dir)!r}] + [p for p in sys.path if {str(ROOT)!r} not in p]\n'
             'from boundwright.cli import main\n'
             f'assert main(["doctor", "--workspace", {str(ext_ws)!r}, "--json"]) == 0\n'
             f'assert main(["status", "--workspace", {str(ext_ws)!r}, "--json"]) == 0\n'
             f'assert main(["playground", "--output", {str(pg_out)!r}, "--json"]) == 0\n'
+            f'assert main(["bootstrap", "--workspace", {str(pg_out)!r}, "--no-auto-host", "--json"]) == 0\n'
+            f'assert main(["export-html", "--workspace", {str(pg_out)!r}, "--json"]) == 0\n'
         )
         proc = subprocess.run([sys.executable, '-I', '-c', smoke_code], cwd=ext_ws, capture_output=True, text=True)
         if proc.returncode != 0:
@@ -173,7 +176,12 @@ def run_contract_checks():
 
 
 def run_link_checks():
-    md_files = [ROOT / 'README.md'] + sorted((ROOT / 'docs/design').rglob('*.md')) + sorted((ROOT / 'assets').rglob('*.md'))
+    md_files = (
+        [ROOT / 'README.md']
+        + sorted((ROOT / 'docs/design').rglob('*.md'))
+        + sorted((ROOT / 'assets').rglob('*.md'))
+        + sorted((ROOT / 'skills').rglob('*.md'))
+    )
     missing = []
     targets = set()
     for md in md_files:

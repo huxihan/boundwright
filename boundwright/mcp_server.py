@@ -1,0 +1,492 @@
+"""纯 Python 3 标准库 MCP Server（stdio JSON-RPC 2.0）与 Antigravity `aux_pane` MCP App 资源服务。
+
+零第三方依赖实现：
+- 提供 `ui://boundwright/blueprint.html`（MIME: `text/html;profile=mcp-app`）交互式蓝图面板资源；
+- 暴露 `open_blueprint` 入口工具（声明 `com.google.antigravity/ui` `aux_pane` 与 `global` 入口，全部参数可选以兼容 `{}` 启动）；
+- 暴露模型与面板协同工具：`bw_get_state`、`bw_save_decisions`、`bw_create_intent`、`bw_apply_intent`、`bw_sync_branch`、`bw_export_html`。
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+from pathlib import Path
+import sys
+from typing import BinaryIO
+
+from . import __version__
+from .bootstrap import resolve_default_workspace
+from .git_watcher import evaluate_git_and_workspace_sync
+from .intent_store import (
+    BaselineMismatchError,
+    IntentError,
+    _apply_decisions_to_blueprint,
+    apply_intent,
+    create_intent,
+    list_intents,
+    read_live_events,
+)
+from .server import (
+    export_offline_html,
+    load_current_blueprint_payload,
+    render_clean_inspector_bytes,
+    sync_current_branch_slot,
+)
+from .workspace_status import locate_latest_blueprint
+
+BLUEPRINT_RESOURCE_URI = 'ui://boundwright/blueprint.html'
+MCP_APP_MIME_TYPE = 'text/html;profile=mcp-app'
+DEFAULT_PROTOCOL_VERSION = '2025-03-26'
+
+
+def _resolve_ws(explicit: str | None, default_ws: Path) -> Path:
+    if explicit and str(explicit).strip():
+        cand = Path(str(explicit).strip()).expanduser().resolve()
+        if cand.is_dir():
+            return cand
+    return default_ws
+
+
+def build_mcp_state_bundle(workspace_root: Path) -> dict:
+    ws = workspace_root.resolve()
+    payload, bp_info = load_current_blueprint_payload(ws)
+    git_sync = evaluate_git_and_workspace_sync(ws)
+    return {
+        'workspace': str(ws),
+        'payload': payload,
+        'blueprint': bp_info,
+        'gitSync': git_sync,
+        'intents': list_intents(ws),
+        'recentEvents': read_live_events(ws, limit=50),
+        'blueprintDiff': None,
+        'capabilities': {
+            'mode': 'mcp-app',
+            'canLaunchConversation': True,
+            'canOpenWorkspaceFile': True,
+            'hostKind': 'antigravity-mcp-app',
+        },
+    }
+
+
+def render_mcp_app_html(workspace_root: Path) -> str:
+    payload, _ = load_current_blueprint_payload(workspace_root.resolve())
+    html_str = render_clean_inspector_bytes(payload).decode('utf-8')
+    return html_str.replace('<html lang="zh-CN">', '<html lang="zh-CN" data-bw-runtime="mcp-app">', 1)
+
+
+def get_mcp_tools_manifest() -> list[dict]:
+    return [
+        {
+            'name': 'open_blueprint',
+            'title': 'Boundwright Blueprint',
+            'description': '打开 Boundwright 交互式蓝图面板（先看业务需求与职责角色，再联动审阅代码实现调用链、Statechart 检验与改造意图单）。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {
+                        'type': 'string',
+                        'description': '可选目标工作区根目录路径，省略时自动绑定当前激活工作区。',
+                    },
+                },
+            },
+            '_meta': {
+                'ui': {
+                    'resourceUri': BLUEPRINT_RESOURCE_URI,
+                    'visibility': ['model', 'app'],
+                },
+                'ui/resourceUri': BLUEPRINT_RESOURCE_URI,
+                'com.google.antigravity/ui': {
+                    'entrypoints': [
+                        {'type': 'aux_pane', 'title': 'Boundwright Blueprint'},
+                        {'type': 'global', 'title': 'Boundwright Blueprint'},
+                    ],
+                },
+            },
+        },
+        {
+            'name': 'bw_get_state',
+            'title': '读取当前工作区蓝图与分支同步状态',
+            'description': '返回目标工作区最新 Statechart IR（含需求↔实现理解投影）、Git 分支分槽状态、意图单列表与实时施工事件。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                },
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_save_decisions',
+            'title': '保存模块 L0–L3 治理挡位决策',
+            'description': '持久化负责人在蓝图面板中拍板的模块治理力度挡位并立即重算蓝图快照。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'decisions': {
+                        'type': 'array',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'moduleId': {'type': 'string'},
+                                'level': {'type': 'string', 'enum': ['L0', 'L1', 'L2', 'L3']},
+                                'owner': {'type': 'string'},
+                                'reason': {'type': 'string'},
+                            },
+                            'required': ['moduleId', 'level'],
+                        },
+                    },
+                },
+                'required': ['decisions'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['app']},
+            },
+        },
+        {
+            'name': 'bw_create_intent',
+            'title': '创建绑定 Git 基准的结构化操作意图单',
+            'description': '创建 scope-quickstart / clarify-understanding / approve-and-harden / implement-solutions 意图单（ACT-xxxx）。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'kind': {
+                        'type': 'string',
+                        'enum': [
+                            'scope-quickstart',
+                            'clarify-understanding',
+                            'approve-and-harden',
+                            'implement-solutions',
+                        ],
+                    },
+                    'title': {'type': 'string'},
+                    'targetModules': {'type': 'array', 'items': {'type': 'string'}},
+                    'allowedPaths': {'type': 'array', 'items': {'type': 'string'}},
+                    'protectedPaths': {'type': 'array', 'items': {'type': 'string'}},
+                    'payload': {'type': 'object'},
+                    'autoApply': {'type': 'boolean'},
+                },
+                'required': ['kind'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_apply_intent',
+            'title': '校验分支基准并执行结构化意图单',
+            'description': '校验当前工作区 Git 分支与提交基准后执行指定 ACT-xxxx 意图单。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'intentId': {'type': 'string'},
+                    'rebindBaseline': {'type': 'boolean'},
+                    'complete': {'type': 'boolean'},
+                },
+                'required': ['intentId'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_sync_branch',
+            'title': '同步当前 Git 分支蓝图槽位',
+            'description': '将参考蓝图与模型快照同步绑定至当前 Git 分支槽位并解除分叉保护锁定。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                },
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_export_html',
+            'title': '导出零外部请求单文件离线蓝图 HTML',
+            'description': '将最新蓝图导出为通过静态零网络请求审计的单文件离线 HTML。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'outputPath': {'type': 'string'},
+                },
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+    ]
+
+
+def _tool_ok(data: dict, summary_text: str | None = None) -> dict:
+    txt = summary_text or json.dumps(data, ensure_ascii=False)
+    return {
+        'content': [{'type': 'text', 'text': txt}],
+        'structuredContent': data,
+        'isError': False,
+    }
+
+
+def _tool_err(message: str, details: dict | None = None) -> dict:
+    payload = {'error': message, **(details or {})}
+    return {
+        'content': [{'type': 'text', 'text': json.dumps(payload, ensure_ascii=False)}],
+        'structuredContent': payload,
+        'isError': True,
+    }
+
+
+class BoundwrightMcpDispatcher:
+    """无 IO 耦合的确定性 JSON-RPC 请求分发器，便于单测直接注入与 stdio 循环共用。"""
+
+    def __init__(self, workspace_root: Path | str | None = None) -> None:
+        self.default_workspace = resolve_default_workspace(workspace_root)
+
+    def handle_request(self, msg: dict) -> dict | None:
+        method = msg.get('method')
+        req_id = msg.get('id')
+        params = msg.get('params') or {}
+
+        # JSON-RPC Notification（无 id）无需响应
+        if req_id is None:
+            return None
+
+        try:
+            if method == 'initialize':
+                client_proto = str(params.get('protocolVersion') or DEFAULT_PROTOCOL_VERSION)
+                result = {
+                    'protocolVersion': client_proto,
+                    'capabilities': {
+                        'tools': {'listChanged': False},
+                        'resources': {'subscribe': False, 'listChanged': False},
+                    },
+                    'serverInfo': {
+                        'name': 'boundwright',
+                        'version': __version__,
+                    },
+                }
+                return {'jsonrpc': '2.0', 'id': req_id, 'result': result}
+
+            if method == 'ping':
+                return {'jsonrpc': '2.0', 'id': req_id, 'result': {}}
+
+            if method == 'resources/list':
+                return {
+                    'jsonrpc': '2.0',
+                    'id': req_id,
+                    'result': {
+                        'resources': [
+                            {
+                                'uri': BLUEPRINT_RESOURCE_URI,
+                                'name': 'Boundwright Interactive Blueprint',
+                                'description': 'Boundwright（筑界）需求↔实现双向投影、Statechart 检验与协同执行面板',
+                                'mimeType': MCP_APP_MIME_TYPE,
+                            }
+                        ]
+                    },
+                }
+
+            if method == 'resources/read':
+                uri = str(params.get('uri') or '')
+                if uri != BLUEPRINT_RESOURCE_URI:
+                    return {
+                        'jsonrpc': '2.0',
+                        'id': req_id,
+                        'error': {'code': -32602, 'message': f'未知 MCP 资源 URI: {uri}'},
+                    }
+                html_text = render_mcp_app_html(self.default_workspace)
+                return {
+                    'jsonrpc': '2.0',
+                    'id': req_id,
+                    'result': {
+                        'contents': [
+                            {
+                                'uri': BLUEPRINT_RESOURCE_URI,
+                                'mimeType': MCP_APP_MIME_TYPE,
+                                'text': html_text,
+                            }
+                        ]
+                    },
+                }
+
+            if method == 'tools/list':
+                return {
+                    'jsonrpc': '2.0',
+                    'id': req_id,
+                    'result': {'tools': get_mcp_tools_manifest()},
+                }
+
+            if method == 'tools/call':
+                tool_name = str(params.get('name') or '')
+                tool_args = params.get('arguments') or {}
+                if not isinstance(tool_args, dict):
+                    tool_args = {}
+                call_res = self._dispatch_tool(tool_name, tool_args)
+                return {'jsonrpc': '2.0', 'id': req_id, 'result': call_res}
+
+            return {
+                'jsonrpc': '2.0',
+                'id': req_id,
+                'error': {'code': -32601, 'message': f'不支持的 JSON-RPC 方法: {method}'},
+            }
+        except Exception as exc:  # pragma: no cover - 兜底防崩溃
+            return {
+                'jsonrpc': '2.0',
+                'id': req_id,
+                'error': {'code': -32603, 'message': str(exc)},
+            }
+
+    def _dispatch_tool(self, name: str, args: dict) -> dict:
+        ws = _resolve_ws(args.get('workspace'), self.default_workspace)
+
+        if name in ('open_blueprint', 'bw_get_state'):
+            bundle = build_mcp_state_bundle(ws)
+            bp = locate_latest_blueprint(ws)
+            summary = (
+                f"已加载工作区 {ws.name} 交互式蓝图（分支 {bundle['gitSync']['branch']}，"
+                f"快照版本 {bp['revision'] if bp else '未初始化引导态'}）。"
+            )
+            return _tool_ok(bundle, summary_text=summary if name == 'open_blueprint' else None)
+
+        if name == 'bw_save_decisions':
+            decisions = args.get('decisions')
+            if not isinstance(decisions, list) or not decisions:
+                return _tool_err('decisions 必须为非空数组')
+            applied = _apply_decisions_to_blueprint(ws, decisions)
+            return _tool_ok({'status': 'ok', 'result': applied, 'state': build_mcp_state_bundle(ws)})
+
+        if name == 'bw_create_intent':
+            kind = str(args.get('kind') or '')
+            git_sync = evaluate_git_and_workspace_sync(ws)
+            if git_sync['freezeActions'] and kind in ('approve-and-harden', 'implement-solutions'):
+                return _tool_err(
+                    f"当前分支处于异动保护冻结状态（{git_sync['mode']}）：{git_sync['message']}",
+                    {'gitSync': git_sync},
+                )
+            try:
+                intent = create_intent(
+                    ws,
+                    kind=kind,
+                    title=str(args.get('title') or ''),
+                    target_modules=args.get('targetModules'),
+                    payload=args.get('payload'),
+                    allowed_paths=args.get('allowedPaths'),
+                    protected_paths=args.get('protectedPaths'),
+                )
+                applied = None
+                if args.get('autoApply'):
+                    applied = apply_intent(ws, intent['intentId'])
+                    intent = applied['intent']
+                return _tool_ok({'status': 'created', 'intent': intent, 'applied': applied})
+            except IntentError as exc:
+                return _tool_err(str(exc))
+
+        if name == 'bw_apply_intent':
+            intent_id = str(args.get('intentId') or '')
+            try:
+                res = apply_intent(
+                    ws,
+                    intent_id,
+                    rebind_baseline=bool(args.get('rebindBaseline')),
+                    complete=bool(args.get('complete')),
+                )
+                return _tool_ok(res)
+            except BaselineMismatchError as exc:
+                return _tool_err(str(exc), {'baselineCheck': exc.details})
+            except IntentError as exc:
+                return _tool_err(str(exc))
+
+        if name == 'bw_sync_branch':
+            synced = sync_current_branch_slot(ws)
+            return _tool_ok({**synced, 'state': build_mcp_state_bundle(ws)})
+
+        if name == 'bw_export_html':
+            exported = export_offline_html(ws, output_path=args.get('outputPath'))
+            return _tool_ok(exported)
+
+        return _tool_err(f'未知工具名称: {name}')
+
+
+def _read_next_rpc(stream: BinaryIO) -> tuple[dict | None, str]:
+    """同时兼容标准 MCP 行分隔 JSON 与 Content-Length 帧格式。"""
+    while True:
+        line = stream.readline()
+        if not line:
+            return None, 'ndjson'
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.lower().startswith(b'content-length:'):
+            length = int(stripped.split(b':', 1)[1].strip())
+            while True:
+                hdr = stream.readline()
+                if not hdr or hdr in (b'\r\n', b'\n'):
+                    break
+            body = stream.read(length)
+            if not body:
+                return None, 'lsp'
+            return json.loads(body.decode('utf-8')), 'lsp'
+        return json.loads(stripped.decode('utf-8')), 'ndjson'
+
+
+def _write_rpc(stream: BinaryIO, payload: dict, framing: str) -> None:
+    raw = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    if framing == 'lsp':
+        header = f'Content-Length: {len(raw)}\r\n\r\n'.encode('ascii')
+        stream.write(header + raw)
+    else:
+        stream.write(raw + b'\n')
+    stream.flush()
+
+
+def serve_mcp_stdio(
+    workspace_root: Path | str | None = None,
+    *,
+    stdin: BinaryIO | None = None,
+    stdout: BinaryIO | None = None,
+) -> int:
+    in_stream = stdin if stdin is not None else sys.stdin.buffer
+    out_stream = stdout if stdout is not None else sys.stdout.buffer
+    dispatcher = BoundwrightMcpDispatcher(workspace_root)
+
+    while True:
+        try:
+            msg, framing = _read_next_rpc(in_stream)
+        except (ValueError, OSError):
+            continue
+        if msg is None:
+            break
+        if isinstance(msg, list):
+            responses = [r for item in msg if isinstance(item, dict) for r in [dispatcher.handle_request(item)] if r is not None]
+            if responses:
+                _write_rpc(out_stream, responses, framing)  # type: ignore[arg-type]
+            continue
+        if isinstance(msg, dict):
+            resp = dispatcher.handle_request(msg)
+            if resp is not None:
+                _write_rpc(out_stream, resp, framing)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    ws = os.environ.get('BW_WORKSPACE')
+    idx = 0
+    while idx < len(args):
+        if args[idx] == '--workspace' and idx + 1 < len(args):
+            ws = args[idx + 1]
+            idx += 2
+        else:
+            idx += 1
+    return serve_mcp_stdio(ws)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

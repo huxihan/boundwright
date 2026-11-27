@@ -2,13 +2,13 @@
   "name": "boundwright",
   "displayName": "Boundwright（筑界）",
   "version": "0.3.0",
-  "description": "先筑诚实边界，再放手 AI 施工：零依赖生成分层 Statechart 蓝图、Mini-TLC 有界模型秒验与宿主原生最小回归护栏。",
+  "description": "先筑诚实边界，再放手 AI 施工：零依赖交互式蓝图（需求↔实现双向投影 + Mini-TLC 状态秒验）与宿主原生最小回归护栏。",
   "logo": "assets/logo.svg",
   "author": "Boundwright Contributors",
   "repository": "https://github.com/huxihan/boundwright",
   "suggestedPrompts": [
-    "使用 /bw 对当前仓库的指定核心子目录执行 10 分钟单模块极速破冰，生成离线 inspector.html 与最小回归护栏",
-    "运行 /bw 检查当前工作区硬化状态，评估本次新功能改动的波及模块并执行 bw route 最小回归",
-    "在临时目录初始化 bw playground 迷你存量靶场，演示 DRIFT/GAP 检出与外围黑盒越界修改拦截"
+    "使用 /bw 对当前仓库的核心子目录执行 10 分钟单模块极速破冰，拉起交互式蓝图并建立最小回归护栏",
+    "打开 Boundwright 交互式蓝图面板审阅业务需求与代码实现对照，澄清无主实现并下发改造意图单",
+    "运行 /bw 检查当前分支蓝图状态，评估本次需求改动波及模块并执行 bw route 最小回归"
   ]
 }

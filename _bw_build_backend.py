@@ -187,9 +187,10 @@ def _build_wheel_archive(wheel_directory: Path, *, editable: bool) -> str:
             entries.append((f'boundwright/{rel_posix}', src.read_bytes()))
         for src, rel_posix in _iter_tree_files(root / 'assets'):
             entries.append((f'boundwright/_bundled_assets/{rel_posix}', src.read_bytes()))
-        plugin_json = root / 'plugin.json'
-        if plugin_json.is_file():
-            entries.append(('boundwright/_bundled_assets/plugin.json', plugin_json.read_bytes()))
+        for top_asset in ('plugin.json', 'mcp_config.json', 'hooks.json', 'scripts/plugin_runner.py'):
+            src_f = root / top_asset
+            if src_f.is_file():
+                entries.append((f'boundwright/_bundled_assets/{top_asset}', src_f.read_bytes()))
 
     entries.append((f'{dist_info}/METADATA', _metadata_bytes(meta)))
     entries.append((f'{dist_info}/WHEEL', _wheel_bytes()))
@@ -233,7 +234,17 @@ def build_sdist(sdist_directory, config_settings=None) -> str:
     sdist_name = f'{base_name}.tar.gz'
     sdist_path = out_dir / sdist_name
 
-    top_files = ['pyproject.toml', '_bw_build_backend.py', 'LICENSE', 'README.md', 'plugin.json']
+    top_files = [
+        'pyproject.toml',
+        '_bw_build_backend.py',
+        'LICENSE',
+        'README.md',
+        'plugin.json',
+        'mcp_config.json',
+        'hooks.json',
+        'scripts/plugin_runner.py',
+        'skills/bw/SKILL.md',
+    ]
     with tarfile.open(sdist_path, 'w:gz') as tf:
         pkg_info_bytes = _metadata_bytes(meta)
         ti = tarfile.TarInfo(f'{base_name}/PKG-INFO')
