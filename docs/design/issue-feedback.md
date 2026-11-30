@@ -50,3 +50,7 @@ flowchart LR
 
 - 维护者通过 `ingest_regression.py --from-file <issue.md> --id <num>` 提取 `aek-repro-v1` 代码块，仅使用严格 `json.loads` 并强制校验 `^(M|S|E|G|I)[1-9]\d*$` 匿名标识符正则与闭合字段白名单（彻底免疫代码注入与路径遍历投毒）。
 - 校验通过后生成 `tests/crowdsourced-regressions/cases/issue-<num>-<12hex>.json`，由表驱动运行器 `tests/crowdsourced-regressions/test_crowdsourced_cases.py` 自动构造合成状态机重放 Mini-TLC 状态检验与静态 SVG 布局几何核验，永久纳入 `tests/run_all.py` 与 CI。
+
+## 本仓自举纳管与状态机账本绑定
+
+本模块作为第 8 个正式受控模块（治理挡位 `L2`）纳入 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 自举闭环：公开导出入口收敛于 `consent_store.py`、`issue_reporter.py`、`validate_feedback.py` 与 `ingest_regression.py`（通过 `rel-m0-to-fb` 与顶层 `bw feedback` 子命令建立跨模块交接契约）；五阶段脱敏与反向熔断流转建模为单轨 `3.0` 状态机 `sanitized-feedback-pipeline`，经 Mini-TLC 零反例核验后将全部受检迁移与 `FORBIDDEN` 禁令双向绑定至 `tests/issue-feedback/` 与 `tests/crowdsourced-regressions/` 实跑回执，修改任意反馈脚本均可由 `bw route` 精确路由最小回归。

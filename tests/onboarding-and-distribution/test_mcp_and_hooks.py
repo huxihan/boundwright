@@ -229,6 +229,146 @@ class McpAndLifecycleHooksTests(unittest.TestCase):
             self.assertIn('agent.progress', ev_types)
             self.assertIn('agent.idle', ev_types)
 
+    def test_pre_tool_use_dual_layer_default_deny_and_running_intent_whitelist(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+
+            # 1) 未纳管普通代码仓库：零干扰放行且不创建 .boundwright 目录
+            plain_ws = base / 'plain-unmanaged-repo'
+            plain_ws.mkdir(parents=True)
+            _, plain_resp = run_hook_cli(
+                event_name='PreToolUse',
+                raw_stdin=json.dumps(
+                    {
+                        'workspacePaths': [str(plain_ws)],
+                        'hookEventName': 'PreToolUse',
+                        'toolCall': {
+                            'name': 'write_file',
+                            'args': {'Path': str(plain_ws / 'src/anything.py')},
+                        },
+                    }
+                ),
+            )
+            self.assertEqual('allow', plain_resp['decision'])
+            self.assertFalse((plain_ws / '.boundwright').exists())
+
+            # 2) 无 L0 黑盒模块的全激活硬化工作区：Default-Deny 拦截越界新建/修改未纳管代码，放行受控源码与合规文档配置
+            ws = base / 'zero-l0-hardened'
+            initialize_playground(output=ws)
+            snap_dir = ws / '.boundwright/hardening/snapshots/snapshot-00000001'
+            snap_dir.mkdir(parents=True)
+            (ws / '.boundwright/hardening/CURRENT.json').write_text(
+                json.dumps({'directory': 'snapshots/snapshot-00000001', 'revision': 1}),
+                encoding='utf-8',
+            )
+            manifest = {
+                'contractVersion': '1.0',
+                'manifestId': 'hardening-demo',
+                'modules': [
+                    {
+                        'moduleId': 'orders',
+                        'mode': 'active-hardening',
+                        'governanceLevel': 'L2',
+                        'ownedPaths': ['orders/__init__.py', 'orders/service.py'],
+                        'pureKernelPaths': [],
+                        'entangledPaths': [],
+                        'allowedNewFileGlobs': ['orders/**/*sprout*', 'orders/**/*kernel*', 'tests/orders/**'],
+                        'testSuites': {'tier1Unit': ['python3 -m unittest discover -s tests/orders']},
+                    },
+                    {
+                        'moduleId': 'coupons',
+                        'mode': 'active-hardening',
+                        'governanceLevel': 'L2',
+                        'ownedPaths': ['coupons/__init__.py', 'coupons/wallet.py'],
+                        'pureKernelPaths': [],
+                        'entangledPaths': [],
+                        'allowedNewFileGlobs': ['coupons/**/*sprout*'],
+                        'testSuites': {'tier1Unit': []},
+                    },
+                ],
+                'protectedZones': [],
+                'coverageLedger': {'tier1UnitMatrix': [], 'tier2BoundaryContracts': [], 'tier3TargetedSmoke': []},
+                'freshnessGates': [],
+            }
+            (snap_dir / 'hardening-manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+
+            def _pre_hook(rel_target: str, tool_name: str = 'write_file') -> dict:
+                _, resp = run_hook_cli(
+                    event_name='PreToolUse',
+                    raw_stdin=json.dumps(
+                        {
+                            'workspacePaths': [str(ws)],
+                            'hookEventName': 'PreToolUse',
+                            'toolCall': {
+                                'name': tool_name,
+                                'args': {'Path': str(ws / rel_target)},
+                            },
+                        }
+                    ),
+                )
+                return resp
+
+            # 受控模块源码、允许新建的 Sprout 单元以及标准文档/OpenSpec/测试目录全部正常放行
+            for ok_rel in (
+                'orders/service.py',
+                'coupons/wallet.py',
+                'orders/cancel_sprout.py',
+                'README.md',
+                'pyproject.toml',
+                'docs/design/notes.md',
+                'openspec/changes/demo/tasks.md',
+                '.agents/skills/custom/SKILL.md',
+                'tests/orders/test_service.py',
+                '.boundwright/runs/temp.json',
+            ):
+                resp = _pre_hook(ok_rel)
+                self.assertEqual('allow', resp['decision'], f'合规路径被误拦截: {ok_rel} -> {resp}')
+
+            # 只读工具即使指向未纳管路径也不应被写保护拦截
+            self.assertEqual('allow', _pre_hook('payments/rogue.py', tool_name='read_file')['decision'])
+
+            # 未纳管模块目录或不符合 allowedNewFileGlobs 的私自新建脚本被 Default-Deny 事前拒绝
+            deny_unmanaged = _pre_hook('payments/rogue_gateway.py')
+            self.assertEqual('deny', deny_unmanaged['decision'])
+            self.assertIn('Default-Deny', deny_unmanaged['reason'])
+            self.assertIn('payments/rogue_gateway.py', deny_unmanaged['reason'])
+
+            deny_unregistered_in_mod = _pre_hook('orders/random_untracked_helper.py')
+            self.assertEqual('deny', deny_unregistered_in_mod['decision'])
+
+            # 3) 当前分支存在 running 态施工类 ActionIntent 时：跨模块顺手改另一已硬化模块源码被事前拦截
+            intent = create_intent(
+                ws,
+                kind='implement-solutions',
+                title='仅限 orders 模块修复越权取消',
+                target_modules=['orders'],
+                allowed_paths=['orders/service.py'],
+            )
+            intent_file = ws / '.boundwright/intents' / f"{intent['intentId']}.json"
+            intent_doc = json.loads(intent_file.read_text(encoding='utf-8'))
+            intent_doc['status'] = 'running'
+            intent_file.write_text(json.dumps(intent_doc, ensure_ascii=False, indent=2), encoding='utf-8')
+
+            self.assertEqual('allow', _pre_hook('orders/service.py', tool_name='edit_file')['decision'])
+            self.assertEqual('allow', _pre_hook('orders/order_kernel.py', tool_name='write_file')['decision'])
+            self.assertEqual('allow', _pre_hook('docs/design/orders.md', tool_name='write_file')['decision'])
+
+            deny_cross_mod = _pre_hook('coupons/wallet.py', tool_name='edit_file')
+            self.assertEqual('deny', deny_cross_mod['decision'])
+            self.assertIn(intent['intentId'], deny_cross_mod['reason'])
+            self.assertIn('coupons/wallet.py', deny_cross_mod['reason'])
+            self.assertIn('--complete', deny_cross_mod['reason'])
+
+            # 意图单完成后恢复两模块正常受控编辑
+            intent_doc['status'] = 'completed'
+            intent_file.write_text(json.dumps(intent_doc, ensure_ascii=False, indent=2), encoding='utf-8')
+            self.assertEqual('allow', _pre_hook('coupons/wallet.py', tool_name='edit_file')['decision'])
+
+            blocked_events = [e for e in read_live_events(ws) if e['type'] == 'hook.blocked']
+            layers = {e.get('layer') for e in blocked_events}
+            self.assertIn('manifest-default-deny', layers)
+            self.assertIn('active-intent-whitelist', layers)
+
 
 if __name__ == '__main__':
     unittest.main()

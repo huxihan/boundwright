@@ -17,6 +17,7 @@ from boundwright import cli as bw_cli  # noqa: E402
 from boundwright.bootstrap import load_registered_workspaces, run_bootstrap  # noqa: E402
 from boundwright.installer import install_skills, uninstall_skills  # noqa: E402
 from boundwright.playground import initialize_playground  # noqa: E402
+from boundwright.workspace_status import run_doctor  # noqa: E402
 
 ALLOWED_PLUGIN_MANIFEST_KEYS = {
     'name',
@@ -119,6 +120,58 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
 
                 reg = load_registered_workspaces(bw_home)
                 self.assertEqual([str(ws2), str(ws1)], [item['path'] for item in reg])
+
+    def test_workspace_skill_coexists_with_openspec_and_degrades_gracefully_in_restricted_sandbox(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            ws = base / 'repo-self-dogfood'
+            initialize_playground(output=ws)
+
+            # 预置多个第三方/工作流技能（模拟 .agents/skills/openspec-*）
+            openspec_apply = ws / '.agents/skills/openspec-apply-change/SKILL.md'
+            openspec_propose = ws / '.agents/skills/openspec-propose/SKILL.md'
+            openspec_apply.parent.mkdir(parents=True, exist_ok=True)
+            openspec_propose.parent.mkdir(parents=True, exist_ok=True)
+            openspec_apply.write_text('# openspec-apply-change\n', encoding='utf-8')
+            openspec_propose.write_text('# openspec-propose\n', encoding='utf-8')
+
+            # 模拟沙箱禁止写入宿主全局主目录（BOUNDWRIGHT_HOME 与 BW_ANTIGRAVITY_PLUGINS_DIR 均无写权限）
+            readonly_root = base / 'sandbox-readonly-home'
+            readonly_root.mkdir(parents=True)
+            os.chmod(readonly_root, 0o555)
+            try:
+                with mock.patch.dict(
+                    os.environ,
+                    {
+                        'BOUNDWRIGHT_HOME': str(readonly_root / 'bw-home'),
+                        'BW_ANTIGRAVITY_PLUGINS_DIR': str(readonly_root / 'gemini/plugins'),
+                    },
+                    clear=False,
+                ):
+                    res = run_bootstrap(ws, auto_host=True, start_server=False)
+                    self.assertEqual('bootstrapped', res['status'])
+                    self.assertTrue(res['healthy'])
+
+                    # 宿主全局路径受限仅产生降级告警，不中断工作区级技能幂等挂载
+                    ws_mounts = [m for m in res['hostMounts'] if m['target'] == 'workspace-skills']
+                    ag_mounts = [m for m in res['hostMounts'] if m['target'] == 'antigravity-plugin']
+                    self.assertEqual('installed', ws_mounts[0]['status'])
+                    self.assertEqual('skipped', ag_mounts[0]['status'])
+                    self.assertTrue(any('受沙箱权限限制' in w for w in res['warnings']))
+
+                    # 第三方 openspec-* 技能毫发无损，且托管 /bw 技能安装就绪并支持二次幂等刷新
+                    self.assertEqual('# openspec-apply-change\n', openspec_apply.read_text(encoding='utf-8'))
+                    self.assertEqual('# openspec-propose\n', openspec_propose.read_text(encoding='utf-8'))
+                    self.assertTrue((ws / '.agents/skills/bw/SKILL.md').is_file())
+                    self.assertTrue((ws / '.agents/skills/bw/.bw-skill-manifest.json').is_file())
+
+                    res_again = run_bootstrap(ws, auto_host=True, start_server=False)
+                    self.assertEqual('bootstrapped', res_again['status'])
+                    doc = run_doctor(ws)
+                    self.assertTrue(doc['healthy'])
+                    self.assertEqual('installed', doc['checks']['skillsMount']['workspaceSkill']['status'])
+            finally:
+                os.chmod(readonly_root, 0o755)
 
 
 if __name__ == '__main__':

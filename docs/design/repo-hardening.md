@@ -52,3 +52,8 @@ python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet --workspace 
 ```
 
 路由器按变更波及半径实现分级提速：模块内部纯实现修改（Radius 1）只跑本模块毫秒/秒级单测与静态检查；唯当触及 `publicEntryPaths`、跨模块交接、共享对象或跨模块派生模板时（Radius 2），才自动升级加跑关联 Tier 2 契约测试与 Tier 3 定向冒烟测试。缺少匹配当前 `workspaceDigest` 的绿灯实跑回执时，`verify --require-runtime` 与 `audit-packet` 均拒绝放行验收。
+
+### 5. 本仓八模块七状态机自举硬化与源码树无预设盲扫对账（`build_self_bootstrap.py`）
+
+- **全仓受控模块与靶场模板闭合**：[build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 覆盖本仓库全部 8 个受控模块（`onboarding-and-distribution`、模块 1–5、`ui-inspector` 与 `issue-feedback`，并显式纳管内置 `assets/bw/playground/` 靶场模板源码），建模并秒验 **7 台单轨 `3.0` 状态机**（`atomic-snapshot-commit`、`evidence-reanchor-lifecycle`、`governance-approval-sync`、`skill-mount-and-onboarding`、`action-intent-lifecycle`、`git-branch-slot-sync`、`sanitized-feedback-pipeline`），完整绑定 Tier 1–3 原生测试账本与实跑回执。
+- **确定性源码树与测试目录双向盲扫（`verify_repo_blind_scan_coverage`）**：自举构建期自动遍历仓库生产代码根（根级构建后端、`boundwright/`、`scripts/`、`assets/`、`ui/inspector/src/` 及配置文件）与 `tests/*` 一级子目录，分别与 `MODULE_OWNERSHIP` 声明集合及 [run_all.py](../../tests/run_all.py) `SUITES` 做精确差集对账——任何新增未认领脚本或未挂载测试套件目录立即报错阻断，同时持续集成链路保持 100% Python 标准库零外部依赖。

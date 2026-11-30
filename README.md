@@ -96,7 +96,7 @@ pipx install git+https://github.com/huxihan/boundwright
 bw bootstrap --workspace /path/to/your-repo --auto-host --serve
 ```
 
-> 原生 Agent 插件全家桶已内置于仓库根目录（[plugin.json](plugin.json)、[mcp_config.json](mcp_config.json)、[hooks.json](hooks.json)、[skills/bw/SKILL.md](skills/bw/SKILL.md)、图标 [assets/logo.svg](assets/logo.svg)），支持 Antigravity `aux_pane` 右侧常驻蓝图面板、一键拉起新代理会话（执行 `/bw apply ACT-xxxx`）以及 `PreToolUse` 事前拦截 `L0` 黑盒越界写入；亦可运行 `bw install --plugin-dir <dir>` 导出独立插件包，或运行 `bw export-html` 随时导出单文件零外部请求的离线 `inspector.html` 快照。
+> 原生 Agent 插件全家桶已内置于仓库根目录（[plugin.json](plugin.json)、[mcp_config.json](mcp_config.json)、[hooks.json](hooks.json)、[skills/bw/SKILL.md](skills/bw/SKILL.md)、图标 [assets/logo.svg](assets/logo.svg)），支持 Antigravity `aux_pane` 右侧常驻蓝图面板、一键拉起新代理会话（执行 `/bw apply ACT-xxxx`）以及 `PreToolUse` 双层事前门禁（无条件拦截 `L0` 黑盒禁区 + 激活施工意图单范围与 `hardening-manifest` Default-Deny 白名单写保护）；亦可运行 `bw install --plugin-dir <dir>` 导出独立插件包，或运行 `bw export-html` 随时导出单文件零外部请求的离线 `inspector.html` 快照。
 
 ### 第 2 步：3 分钟迷你存量靶场实操（`bw playground`）
 
@@ -142,10 +142,14 @@ bw record-run && bw verify --require-runtime   # 采集匹配当前工作区摘�
 
 | 场景分类 | 命令 | 核心作用 |
 | --- | --- | --- |
+| **一键自举** | `bw bootstrap [--workspace .] [--serve]` | 一键环境健康自检、幂等登记工作区并向宿主插件目录与 `.agents/skills/bw` 非破坏性签名挂载 |
 | **诊断与破冰** | `bw doctor [--workspace .]` | 检查 Python 环境、内置规程、离线把关台模板、沙箱兼容 Git 与技能挂载状态 |
 | **诊断与破冰** | `bw status [--workspace .] [--json]` | 精确判定 9 个工作区生命周期阶段、受控源码漂移、`L0` 黑盒计数与唯一推荐下一步 |
 | **诊断与破冰** | `bw playground --output <dir>` | 在新建空目录初始化零依赖迷你存量靶场（严格拒绝非空目录，零污染风险） |
 | **诊断与破冰** | `bw quickstart --focus <subpath>` | 生成紧凑预算聚焦调查请求，自动切分未展开兄弟目录为 `peripheral` 外围保护区 |
+| **协同与守护** | `bw serve [--daemon\|--stop\|--sync-branch]` | 启动或幂等复用本机 `127.0.0.1` 零依赖 HTTP+SSE 动态交互式蓝图服务，支持分支槽热切与基准同步 |
+| **意图与导出** | `bw apply <ACT-id>` / `bw export-html` | 校验分支与源码摘要基准受控执行操作意图单（`--rebind-baseline` / `--complete`）；导出零外链单文件离线 HTML |
+| **宿主集成** | `bw mcp-serve` / `bw hook PreToolUse\|PostToolUse\|Stop` | 启动纯标准库 stdio JSON-RPC MCP Server（含 `aux_pane` 面板）；执行双层 Default-Deny 事前门禁与实时进度钩子 |
 | **审阅与对比** | `bw open [--browser]` / `bw diff` | 定位或打开最新快照离线 `inspector.html`，或生成跨快照蓝图进退账单（`blueprint_diff`） |
 | **挂载与卸载** | `bw install` / `bw uninstall` | 支持工作区 `.agents/skills/`、`--global` 与 `--plugin-dir` 签名托管安装及零残留干净卸载 |
 | **硬化与门禁** | `bw plan` / `route` / `record-run` / `verify` | 生成宿主原生硬化清单、计算最小回归路由、封存实跑回执、执行范围/静态边界/覆盖账本验真 |
@@ -156,18 +160,20 @@ bw record-run && bw verify --require-runtime   # 采集匹配当前工作区摘�
 
 ## 系统架构与设计文档全景
 
-全链路采用**原子快照提交协议**（`CURRENT.json` + SHA-256 摘要校验），前后端模型契约统一收敛于单轨 `3.0` 标准（拒绝隐式降级或伪 Markdown 双向拼装），并且**本仓库自身已通过全链路自举硬化（Self-Bootstrap）与 CI 门禁校验**。
+全链路采用**原子快照提交协议**（`CURRENT.json` + SHA-256 摘要校验），前后端模型契约统一收敛于单轨 `3.0` 标准（拒绝隐式降级或伪 Markdown 双向拼装）。**本仓库自身已围绕全部 8 个受控模块（含 `ui-inspector`、`issue-feedback` 及内置 `playground` 靶场模板）与 7 台核心状态机完成端到端自举硬化（Self-Bootstrap）、源码树无预设防漏管盲扫对账与纯 Python 标准库零外部依赖 CI 验真**：
 
+- **7 台自举核心状态机**：`atomic-snapshot-commit`（原子快照提交）、`evidence-reanchor-lifecycle`（证据重锚定与修订）、`governance-approval-sync`（治理拍板与实跑封存）、`skill-mount-and-onboarding`（非破坏性技能签名挂载）、`action-intent-lifecycle`（操作意图单基准校验与转绿封存）、`git-branch-slot-sync`（Git 分支分槽热切与分叉冻结同步）、`sanitized-feedback-pipeline`（脱敏诊断反馈条款授权与二次反向熔断）。
 - **总体设计**：[总体架构、北极星定位与模块单轨交接](docs/design/architecture.md) · [可复用模式与技术选型备忘](docs/design/reuse-notes.md)
 
 | 层级与模块 | 核心职责 | 入口与契约索引 |
 | --- | --- | --- |
-| **0. 分发与极速破冰**<br/>`onboarding-and-distribution` | 树内零依赖 PEP 517 打包、双模资源寻址、统一 `bw` CLI、签名托管安装器、`quickstart` 局部隔离与 `playground` 靶场 | [设计文档](docs/design/onboarding-and-distribution.md) · [顶层规程](assets/bw/SKILL.md) · [pyproject.toml](pyproject.toml) · [构建后端](_bw_build_backend.py) |
+| **0. 分发、协同与极速破冰**<br/>`onboarding-and-distribution` | 树内零依赖 PEP 517 打包、统一 `bw` CLI、HTTP+SSE 动态蓝图守护服务、按分支分槽、操作意图单、MCP App + 双层 Default-Deny Hooks、`quickstart` 与 `playground` 靶场 | [设计文档](docs/design/onboarding-and-distribution.md) · [顶层规程](assets/bw/SKILL.md) · [pyproject.toml](pyproject.toml) · [构建后端](_bw_build_backend.py) |
 | **1. 受控仓库调查**<br/>`repository-investigation` | 受控路径与跨进程预算累计只读取证、SHA-256 读取回执、四维宿主技术画像提取与定向补查 | [设计文档](docs/design/repository-investigation.md) · [调查规程](assets/repository-investigation/SKILL.md) · [契约 v1](assets/repository-investigation/contracts/investigation-v1.md) · [最小示例](assets/repository-investigation/contracts/examples/minimal.json) |
-| **2. 系统理解与校对**<br/>`system-understanding` | 承接调查证据，与负责人迭代校对系统用途、业务模块边界、跨模块交接与项目阶段，支持无聊天记录独立接续 | [设计文档](docs/design/system-understanding.md) · [校对规程](assets/system-understanding/SKILL.md) · [工作记录契约](assets/system-understanding/contracts/understanding-work-v1.md) · [局部冻结示例](assets/system-understanding/contracts/examples/partial-freeze.json) |
+| **2. 系统理解与校对**<br/>`system-understanding` | 承接调查证据，与负责人迭代校对系统用途、业务模块边界、无主实现聚类推断、跨模块交接与项目阶段，支持无聊天记录独立接续 | [设计文档](docs/design/system-understanding.md) · [校对规程](assets/system-understanding/SKILL.md) · [工作记录契约](assets/system-understanding/contracts/understanding-work-v1.md) · [局部冻结示例](assets/system-understanding/contracts/examples/partial-freeze.json) |
 | **3. 标准化理解模型**<br/>`understanding-model` | 维护一等公民分层状态机（复合嵌套、正交分区、`forbidden` 跃迁与不变量）、代码归属三桶、四类架构病灶及纯重构免打扰证据重锚定（`reanchor_evidence`） | [设计文档](docs/design/understanding-model.md) · [建模规程](assets/understanding-model/SKILL.md) · [模型契约 3.0](assets/understanding-model/contracts/understanding-model-v3.md) · [任务契约](assets/understanding-model/contracts/module-tasks-v1.md) · [快照示例](assets/understanding-model/contracts/examples/snapshot-protocol.json) · [社区示例](assets/understanding-model/contracts/examples/community.json) |
-| **4. Statechart 蓝图与把关台**<br/>`document-expression` | 生成 `statechart-ir.json`、执行 Mini-TLC 有界检验、开具设计模式处方、导出需求受控施工包（`change-control-packet`）并渲染双轨蓝图与离线 `inspector.html` | [设计文档](docs/design/document-expression.md) · [表达规程](assets/document-expression/SKILL.md) · [蓝图契约 3.0](assets/document-expression/contracts/document-expression-v3.md) · [配置示例](assets/document-expression/contracts/examples/blueprint-config.json) |
-| **5. 仓库硬化与最小回归**<br/>`repo-hardening` | 对齐宿主原生测试栈，执行 Default-Deny 改动范围守卫、跨语言静态导入禁令、三层测试双向对账、双粒度存量棘轮与变更波及最小回归路由 | [设计文档](docs/design/repo-hardening.md) · [硬化规程](assets/repo-hardening/SKILL.md) · [硬化契约 v1](assets/repo-hardening/contracts/hardening-v1.md) · [清单示例](assets/repo-hardening/contracts/examples/minimal-manifest.json) · [自举脚本](assets/repo-hardening/scripts/build_self_bootstrap.py) |
+| **4. Statechart 蓝图与前端把关台**<br/>`document-expression` · `ui-inspector` | 生成 `statechart-ir.json`、执行 Mini-TLC 有界检验、开具设计模式处方、导出受控施工包，并结合预编译单文件模板渲染离线/在线/MCP 三态把关台 `inspector.html` | [设计文档](docs/design/document-expression.md) · [表达规程](assets/document-expression/SKILL.md) · [蓝图契约 3.0](assets/document-expression/contracts/document-expression-v3.md) · [配置示例](assets/document-expression/contracts/examples/blueprint-config.json) · [前端配置](ui/inspector/vite.config.ts) |
+| **5. 仓库硬化与最小回归**<br/>`repo-hardening` | 对齐宿主原生测试栈，执行 Default-Deny 改动范围守卫、跨语言静态导入禁令、三层测试双向对账、源码树无预设盲扫对账、双粒度棘轮与变更波及最小回归路由 | [设计文档](docs/design/repo-hardening.md) · [硬化规程](assets/repo-hardening/SKILL.md) · [硬化契约 v1](assets/repo-hardening/contracts/hardening-v1.md) · [清单示例](assets/repo-hardening/contracts/examples/minimal-manifest.json) · [自举脚本](assets/repo-hardening/scripts/build_self_bootstrap.py) |
+| **6. 开源脱敏诊断反馈**<br/>`issue-feedback` | 默认关闭条款授权、工具内部故障分流、阶段 A 白名单重映射 + 阶段 B 二次反向词元硬熔断、`gh` 指纹查重提单/离线 `outbox` 与众包回归入库 | [设计文档](docs/design/issue-feedback.md) · [反馈规程](assets/issue-feedback/SKILL.md) · [反馈契约 v1](assets/issue-feedback/contracts/feedback-v1.md) · [同意条款](assets/issue-feedback/contracts/terms-v1.md) · [匿名拓扑示例](assets/issue-feedback/contracts/examples/minimal-repro.json) |
 
 ---
 
@@ -211,6 +217,8 @@ python3 assets/document-expression/scripts/expression_check.py validate /private
 python3 assets/repo-hardening/scripts/build_self_bootstrap.py
 python3 -m boundwright verify --workspace . --require-runtime
 python3 -m boundwright route --workspace . --changed assets/repo-hardening/scripts/coverage_ledger.py
+python3 -m boundwright route --workspace . --changed assets/issue-feedback/scripts/feedback_scrubber.py
+python3 -m boundwright route --workspace . --changed assets/bw/playground/orders/service.py
 python3 -m boundwright route --workspace . --changed assets/understanding-model/scripts/understanding_model_api.py
 ```
 

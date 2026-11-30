@@ -457,16 +457,26 @@ def sync_current_branch_slot(workspace_root: Path | str) -> dict:
             dst_bp.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(src_store, dst_bp)
 
-        # 若上游同级存在 model / hardening / work.json，同步复制至新分支槽隔离维护
+        # 若上游同级或工作区 .boundwright 根目录存在 model / hardening / work.json，同步刷新至当前分支槽隔离维护
         src_parent = src_store.parent
         for sib in ('model', 'hardening', 'understanding', 'investigation'):
-            s_dir = src_parent / sib
             d_dir = target_slot_dir / sib
-            if s_dir.is_dir() and s_dir.resolve() != d_dir.resolve() and not d_dir.exists():
+            s_dir = None
+            for cand_parent in (src_parent, ws / '.boundwright'):
+                cand = cand_parent / sib
+                if cand.is_dir() and cand.resolve() != d_dir.resolve():
+                    s_dir = cand
+                    break
+            if s_dir is not None:
+                if d_dir.exists():
+                    shutil.rmtree(d_dir)
+                d_dir.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(s_dir, d_dir)
-        if (src_parent / 'work.json').is_file() and not (target_slot_dir / 'work.json').exists():
-            target_slot_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src_parent / 'work.json', target_slot_dir / 'work.json')
+        for cand_parent in (src_parent, ws / '.boundwright'):
+            if (cand_parent / 'work.json').is_file():
+                target_slot_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(cand_parent / 'work.json', target_slot_dir / 'work.json')
+                break
 
         if bp_info.get('statechartIr') and Path(bp_info['statechartIr']).is_file():
             ir = json.loads(Path(bp_info['statechartIr']).read_text(encoding='utf-8'))

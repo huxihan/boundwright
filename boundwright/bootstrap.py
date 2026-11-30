@@ -16,10 +16,15 @@ import os
 from pathlib import Path
 import uuid
 
-from .git_watcher import probe_git_state
+from .git_watcher import branch_slot_dir, probe_git_state
 from .installer import InstallerError, install_skills
-from .server import ServerError, capture_host_session_credentials, ensure_daemon_server
-from .workspace_status import run_doctor
+from .server import (
+    ServerError,
+    capture_host_session_credentials,
+    ensure_daemon_server,
+    sync_current_branch_slot,
+)
+from .workspace_status import locate_latest_blueprint, run_doctor
 
 
 class BootstrapError(RuntimeError):
@@ -136,20 +141,38 @@ def run_bootstrap(
     if not ws.is_dir():
         raise BootstrapError(f'目标工作区目录不存在: {ws}')
 
-    ws_entry = register_workspace(ws, explicit_home=explicit_home)
-    capture_host_session_credentials(ws)
-
     host_mounts: list[dict] = []
     warnings: list[str] = []
 
+    try:
+        ws_entry = register_workspace(ws, explicit_home=explicit_home)
+    except OSError as exc:
+        git_state = probe_git_state(ws)
+        ws_entry = {
+            'path': str(ws),
+            'name': ws.name,
+            'branch': git_state['branch'],
+            'isGitRepo': git_state['isGitRepo'],
+            'lastActiveAt': _utc_now(),
+        }
+        warnings.append(f'全局工作区注册目录受沙箱权限限制已跳过落盘: {exc}')
+
+    try:
+        capture_host_session_credentials(ws)
+    except OSError as exc:
+        warnings.append(f'宿主会话凭证缓存跳过: {exc}')
+
     if auto_host:
-        # 1) 工作区级 .agents/skills/bw 挂载（兼容所有通用 Agent 宿主）
+        # 1) 工作区级 .agents/skills/bw 挂载（兼容所有通用 Agent 宿主，与第三方技能安全共存）
         try:
             ws_install = install_skills(workspace=ws, bind_local_checkout=True)
             host_mounts.append({'target': 'workspace-skills', 'root': ws_install['targetRoot'], 'status': 'installed'})
         except InstallerError as exc:
             warnings.append(f'工作区技能挂载跳过（保留既有非托管配置）: {exc}')
             host_mounts.append({'target': 'workspace-skills', 'status': 'skipped-conflict', 'reason': str(exc)})
+        except OSError as exc:
+            warnings.append(f'工作区技能目录受权限限制跳过: {exc}')
+            host_mounts.append({'target': 'workspace-skills', 'status': 'skipped-sandbox', 'reason': str(exc)})
 
         # 2) Antigravity 原生插件包挂载（~/.gemini/config/plugins/boundwright，包含 MCP App + Hooks + Skill）
         ag_plugins = resolve_antigravity_plugins_dir(explicit_ag_plugins_dir)
@@ -161,6 +184,14 @@ def run_bootstrap(
             except (InstallerError, OSError) as exc:
                 warnings.append(f'Antigravity 插件目录挂载跳过: {exc}')
                 host_mounts.append({'target': 'antigravity-plugin', 'root': str(ag_target), 'status': 'skipped', 'reason': str(exc)})
+
+    branch_sync_info = None
+    if locate_latest_blueprint(ws) is not None and not (branch_slot_dir(ws) / 'BASELINE.json').is_file():
+        try:
+            sync_res = sync_current_branch_slot(ws)
+            branch_sync_info = sync_res.get('baseline')
+        except OSError as exc:
+            warnings.append(f'分支槽基准同步跳过: {exc}')
 
     doctor = run_doctor(ws)
     server_info = None
@@ -176,6 +207,7 @@ def run_bootstrap(
         'workspace': ws_entry,
         'registryPath': str(workspaces_registry_path(explicit_home)),
         'hostMounts': host_mounts,
+        'branchBaseline': branch_sync_info,
         'server': server_info,
         'warnings': warnings,
     }

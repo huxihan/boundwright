@@ -40,6 +40,7 @@
 | 3 标准化系统理解模型 | 模块 2 工作记录（只读承接）、补充依据 | 单轨 `contractVersion="3.0"` 标准模型：模块/概念/代码三桶归属、一等公民分层状态机、场景、规则与不变量、关系、四类架构病灶、依据与缺口；纯 JSON 知识视图与语义投影 | 按已确定的 N 个模块维护 N 个任务；拒绝旧版契约；不生成伪 Markdown 副本 |
 | 4 Statechart 蓝图与人类最小把关台 | 单轨语义投影、就绪判断、负责人治理决策 | `statechart-ir.json`（四态诊断、完备性矩阵、Mini-TLC 反例、治理处方与挡位）；`index.md` / `blueprint.md` / `.mmd` / `.svg` 文本轨；单文件离线 `inspector.html`；`change-control-packet`；跨快照 `blueprint_diff` | 缺事实返回 2/3，不自行补造；不实现目标仓落盘 |
 | 5 仓库硬化总控与最小回归路由 `repo-hardening` | 模块 1 `technicalProfile` + 模块 4 获批 `statechart-ir` / `change-control-packet` | 绑定宿主技术栈的 `hardening-manifest`、三层原生测试双向覆盖账本、Default-Deny 范围与跨语言边界门禁、双粒度存量棘轮、最小回归命令路由与实跑盲审证据包（`hardening-v1`） | 不捆绑异构测试运行时；拒绝 `draft`/`needs-review` 模块；无实跑绿灯回执不放行验收 |
+| 6 开源脱敏诊断反馈 `issue-feedback` | 工具内部异常事件、用户显式同意条款授权或匿名复现 Issue | 默认关闭条款存储、内部故障分流、阶段 A 白名单重映射 + 阶段 B 二次反向词元硬熔断、`gh` 指纹查重提单/离线 `outbox` 与众包回归入库（`feedback-v1`） | 业务仓 `GAP`/`DRIFT` 绝不外发；残留 1 处私有词元立即硬熔断；仅经公开入口接受 `bw feedback` 调用 |
 
 主路径：0（状态探针与按需路由）→ 1 → 2 ↔ 3 → 4 → 5。2/3 与用户校对构成循环，新的调查缺口可以回到 1 补查。模块 4 只消费模块 3 当前单轨投影；模块 5 只消费模块 4 已绑定模型摘要且获批的硬化中间表示。单文件离线 `inspector.html` 与 Git 原生 `.mmd/.md` 覆盖本地审阅与 PR 协作场景，运行期不依赖 Node 构建链。
 
@@ -55,4 +56,4 @@
 
 1. **已完成五模块闭环基线与零门槛 CLI 分发**：模块 1 持久调查与跨进程补查；模块 2 三项业务交付保存与无聊天接续；模块 3/4 单轨 `3.0` 状态机模型、Mini-TLC、治理处方、受控施工包与双轨蓝图（见[模块 3](understanding-model.md)、[模块 4](document-expression.md)）；模块 5 硬化总控、覆盖对账与最小回归路由（见[模块 5](repo-hardening.md)）；以及统一 `bw` CLI、插件/技能安装器与极速破冰靶场（见[分发与上手设计](onboarding-and-distribution.md)）。
 2. **已完成跨语言多栈硬化规划与路由验证**：覆盖 Python 标准库单仓与 TypeScript/NestJS/pnpm/Jest 多包仓库的宿主测试栈自动对齐、`L2` 微创纯核硬化与 `L0` 外围黑盒保护区并存、模型级棘轮基线及分级最小回归路由（见[多栈演练单测](../../tests/repo-hardening/test_ts_nestjs_drill.py)）。
-3. **已完成本仓库自身按需自举硬化（Self-Bootstrap）**：通过 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 按需确定性生成本仓七大受控模块（模块 1–5 + `ui-inspector` + `onboarding-and-distribution`）与核心状态协议的单轨 `3.0` 双轨蓝图及 `.boundwright/hardening/` 门禁（运行期产物默认列入 `.gitignore`，不污染源码树），全面接入 [run_all.py](../../tests/run_all.py) 与 CI。
+3. **已完成本仓库自身全量按需自举硬化（Self-Bootstrap）**：通过 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 按需确定性生成本仓八大受控模块（模块 1–5 + `ui-inspector` + `onboarding-and-distribution` + `issue-feedback` 及内置 `playground` 模板）与七台核心状态协议（`atomic-snapshot-commit`、`evidence-reanchor-lifecycle`、`governance-approval-sync`、`skill-mount-and-onboarding`、`action-intent-lifecycle`、`git-branch-slot-sync`、`sanitized-feedback-pipeline`）的单轨 `3.0` 双轨蓝图、无预设源码树防漏管盲扫对账及 `.boundwright/hardening/` 门禁（运行期产物默认列入 `.gitignore`，不污染源码树），全面接入 [run_all.py](../../tests/run_all.py) 与纯 Python 标准库零外部依赖 CI。

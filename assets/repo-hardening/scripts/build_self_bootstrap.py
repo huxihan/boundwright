@@ -3,11 +3,12 @@
 
 仅经各模块显式公开导出入口（understanding_model_api / document_expression_api）组装：
 1. 生成 .boundwright/self-bootstrap/investigation-bundle.json（真实源码 SHA-256 锚定 + Python/TS/Playwright 双栈画像）；
-2. 生成 .boundwright/self-bootstrap/model/（覆盖模块 1–5 + ui-inspector + onboarding-and-distribution 共 7 模块与 4 条核心状态协议）；
+2. 生成 .boundwright/self-bootstrap/model/（覆盖模块 1–5 + ui-inspector + onboarding-and-distribution + issue-feedback 共 8 模块与 7 条核心状态协议）；
 3. 生成 .boundwright/self-bootstrap/blueprint/（L0–L2 文本轨 + 单文件离线 inspector.html）；
 4. 生成 .boundwright/hardening/（绑定三层原生测试、公开入口边界、inspector-template.html 新鲜度门禁并实跑封存绿灯回执）。
 """
 import argparse
+import ast
 import hashlib
 import json
 import shutil
@@ -17,9 +18,15 @@ from pathlib import Path
 
 THIS_DIR = Path(__file__).resolve().parent
 ROOT = THIS_DIR.parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(THIS_DIR))
 sys.path.insert(0, str(ROOT / 'assets/understanding-model/scripts'))
 sys.path.insert(0, str(ROOT / 'assets/document-expression/scripts'))
+
+from boundwright.git_watcher import branch_slot_dir  # noqa: E402
+from boundwright.installer import InstallerError, install_skills  # noqa: E402
+from boundwright.server import sync_current_branch_slot  # noqa: E402
 
 from understanding_model_api import (  # noqa: E402
     REVIEW_CHECKS,
@@ -51,6 +58,7 @@ from document_expression_api import (  # noqa: E402
     verify as verify_blueprint,
 )
 from hardening_store import adopt_existing_test, build_plan, save_hardening  # noqa: E402
+from hardening_gates import measure_file_metrics_for_manifest  # noqa: E402
 from coverage_ledger import bind_test_case  # noqa: E402
 
 STAMP = '2026-11-25T08:00:00+08:00'
@@ -206,12 +214,20 @@ MODULE_OWNERSHIP = {
             'boundwright/mcp_server.py',
             'boundwright/hook_runner.py',
             'scripts/plugin_runner.py',
+            'assets/bw/playground/coupons/__init__.py',
+            'assets/bw/playground/coupons/wallet.py',
+            'assets/bw/playground/demo_cli.py',
+            'assets/bw/playground/orders/__init__.py',
+            'assets/bw/playground/orders/service.py',
+            'assets/bw/playground/shared/__init__.py',
+            'assets/bw/playground/shared/db.py',
         ],
         public=[
             '_bw_build_backend.py',
             'boundwright/__init__.py',
             'boundwright/paths.py',
             'boundwright/cli.py',
+            'boundwright/installer.py',
             'boundwright/bootstrap.py',
             'boundwright/git_watcher.py',
             'boundwright/intent_store.py',
@@ -221,7 +237,144 @@ MODULE_OWNERSHIP = {
             'scripts/plugin_runner.py',
         ],
     ),
+    'issue-feedback': dict(
+        name='开源脱敏诊断反馈',
+        purpose='管理默认关闭（Opt-in）条款授权、工具内部故障分流、双阶段白名单匿名化反向硬熔断、GitHub Issue 查重上报与众包回归入库',
+        boundary='仅采集并匿名化工具自身内部异常且经二次反向扫描零私有词元放行，仅经公开入口接受统一 CLI 与众包入库调用',
+        owned=[
+            'assets/issue-feedback/scripts/consent_store.py',
+            'assets/issue-feedback/scripts/fault_classifier.py',
+            'assets/issue-feedback/scripts/feedback_scrubber.py',
+            'assets/issue-feedback/scripts/ingest_regression.py',
+            'assets/issue-feedback/scripts/issue_reporter.py',
+            'assets/issue-feedback/scripts/validate_feedback.py',
+        ],
+        public=[
+            'assets/issue-feedback/scripts/consent_store.py',
+            'assets/issue-feedback/scripts/ingest_regression.py',
+            'assets/issue-feedback/scripts/issue_reporter.py',
+            'assets/issue-feedback/scripts/validate_feedback.py',
+        ],
+    ),
 }
+
+UI_CONFIG_FILES = (
+    'ui/inspector/index.html',
+    'ui/inspector/package.json',
+    'ui/inspector/tsconfig.json',
+    'ui/inspector/vite.config.ts',
+)
+UI_SOURCE_SUFFIXES = ('.ts', '.tsx', '.js', '.jsx', '.css')
+BLIND_SCAN_EXCLUDED_PARTS = frozenset({
+    '.git', '__pycache__', '.boundwright', '.aek', 'node_modules', 'dist', '.pnpm-store',
+})
+
+
+def _parse_registered_test_suites(run_all_path: Path) -> list[tuple[str, str]]:
+    if not run_all_path.is_file():
+        raise RuntimeError(f'缺少统一回归入口文件: {run_all_path}')
+    tree = ast.parse(run_all_path.read_text(encoding='utf-8'), filename=str(run_all_path))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'SUITES' for t in node.targets):
+            raw = ast.literal_eval(node.value)
+            return [(str(name), str(rel_dir)) for name, rel_dir in raw]
+    raise RuntimeError(f'{run_all_path} 中未找到静态声明的 SUITES 常量')
+
+
+def verify_repo_blind_scan_coverage(workspace: Path = ROOT, *, ownership: dict | None = None) -> dict:
+    """对仓库真实源码树与 tests/* 一级测试套件目录执行无预设双向盲扫对账，阻断任何未纳管源码或漏挂测试目录。"""
+    ws = Path(workspace).resolve()
+    own_map = MODULE_OWNERSHIP if ownership is None else ownership
+
+    disk_code_files: set[str] = set()
+    for p in ws.glob('*.py'):
+        if p.is_file() and not p.name.startswith('.'):
+            disk_code_files.add(p.relative_to(ws).as_posix())
+    for sub_root in ('boundwright', 'scripts', 'assets'):
+        sub_dir = ws / sub_root
+        if not sub_dir.is_dir():
+            continue
+        for p in sub_dir.rglob('*.py'):
+            if not p.is_file() or p.name.startswith('.'):
+                continue
+            rel_parts = p.relative_to(ws).parts
+            if any(part in BLIND_SCAN_EXCLUDED_PARTS or part.startswith('.') for part in rel_parts):
+                continue
+            disk_code_files.add(p.relative_to(ws).as_posix())
+
+    ui_src_dir = ws / 'ui/inspector/src'
+    if ui_src_dir.is_dir():
+        for p in ui_src_dir.rglob('*'):
+            if not p.is_file() or p.name.startswith('.'):
+                continue
+            rel_parts = p.relative_to(ws).parts
+            if any(part in BLIND_SCAN_EXCLUDED_PARTS or part.startswith('.') for part in rel_parts):
+                continue
+            if p.suffix.lower() in UI_SOURCE_SUFFIXES:
+                disk_code_files.add(p.relative_to(ws).as_posix())
+    for rel_cfg in UI_CONFIG_FILES:
+        if (ws / rel_cfg).is_file():
+            disk_code_files.add(rel_cfg)
+
+    declared_owned: set[str] = set()
+    duplicate_owned: list[str] = []
+    invalid_public: list[str] = []
+    for mid, cfg in own_map.items():
+        mod_owned = set(cfg.get('owned', ()))
+        overlap = declared_owned & mod_owned
+        if overlap:
+            duplicate_owned.extend(sorted(overlap))
+        declared_owned.update(mod_owned)
+        for pub in cfg.get('public', ()):
+            if pub not in mod_owned:
+                invalid_public.append(f'{mid}:{pub}')
+
+    unclaimed_code = sorted(disk_code_files - declared_owned)
+    missing_owned = sorted(p for p in declared_owned if p not in disk_code_files or not (ws / p).is_file())
+
+    tests_root = ws / 'tests'
+    disk_test_dirs: set[str] = set()
+    if tests_root.is_dir():
+        for child in tests_root.iterdir():
+            if not child.is_dir() or child.name.startswith('.') or child.name in BLIND_SCAN_EXCLUDED_PARTS:
+                continue
+            has_tests = any(
+                tf.is_file() and not any(part in BLIND_SCAN_EXCLUDED_PARTS for part in tf.relative_to(ws).parts)
+                for tf in child.rglob('test_*.py')
+            )
+            if has_tests:
+                disk_test_dirs.add(f'tests/{child.name}')
+
+    suites = _parse_registered_test_suites(ws / 'tests/run_all.py')
+    registered_test_dirs = {rel_dir for _, rel_dir in suites}
+    unregistered_test_dirs = sorted(disk_test_dirs - registered_test_dirs)
+    missing_test_dirs = sorted(d for d in registered_test_dirs if not (ws / d).is_dir())
+
+    problems = []
+    if unclaimed_code:
+        problems.append('存在未纳入自举 MODULE_OWNERSHIP 的漏管源码文件: ' + ', '.join(unclaimed_code))
+    if missing_owned:
+        problems.append('MODULE_OWNERSHIP 声明的受控文件在磁盘缺失或不在受控目录内: ' + ', '.join(missing_owned))
+    if duplicate_owned:
+        problems.append('存在跨模块重复声明的 owned 文件: ' + ', '.join(sorted(set(duplicate_owned))))
+    if invalid_public:
+        problems.append('public 入口未包含在对应模块 owned 集合中: ' + ', '.join(invalid_public))
+    if unregistered_test_dirs:
+        problems.append('存在未接入 tests/run_all.py SUITES 的测试套件目录: ' + ', '.join(unregistered_test_dirs))
+    if missing_test_dirs:
+        problems.append('tests/run_all.py SUITES 引用了不存在的测试目录: ' + ', '.join(missing_test_dirs))
+
+    if problems:
+        raise RuntimeError('仓库源码树无预设盲扫对账失败: ' + '；'.join(problems))
+
+    return dict(
+        passed=True,
+        controlledCodeCount=len(declared_owned),
+        diskCodeCount=len(disk_code_files),
+        testSuiteDirs=sorted(registered_test_dirs),
+        unclaimedCodeFiles=[],
+        unregisteredTestDirs=[],
+    )
 
 
 def build_investigation_bundle(workspace: Path) -> dict:
@@ -235,37 +388,19 @@ def build_investigation_bundle(workspace: Path) -> dict:
         'hooks.json',
         'skills/bw/SKILL.md',
     ]
-    test_files = [
-        'tests/repository-investigation/test_contract.py',
-        'tests/system-understanding/test_investigation.py',
-        'tests/system-understanding/test_orphan_clustering.py',
-        'tests/understanding-model/test_store.py',
-        'tests/understanding-model/test_model.py',
-        'tests/document-expression/test_governance.py',
-        'tests/document-expression/test_lifecycle.py',
-        'tests/document-expression/test_package.py',
-        'tests/document-expression/test_understanding_projection.py',
-        'tests/repo-hardening/test_store_and_precheck.py',
-        'tests/repo-hardening/test_router_and_cli.py',
-        'tests/onboarding-and-distribution/test_packaging_and_paths.py',
-        'tests/onboarding-and-distribution/test_cli_and_status.py',
-        'tests/onboarding-and-distribution/test_installer.py',
-        'tests/onboarding-and-distribution/test_quickstart.py',
-        'tests/onboarding-and-distribution/test_playground.py',
-        'tests/onboarding-and-distribution/test_branch_slots_and_watcher.py',
-        'tests/onboarding-and-distribution/test_intent_store_and_apply.py',
-        'tests/onboarding-and-distribution/test_live_server.py',
-        'tests/onboarding-and-distribution/test_bootstrap_and_plugin.py',
-        'tests/onboarding-and-distribution/test_mcp_and_hooks.py',
-        'tests/e2e/test_self_bootstrap_dual_track.py',
-        'tests/e2e/test_interactive_blueprint_loop.py',
-    ]
+    test_files = sorted(
+        p.relative_to(workspace).as_posix()
+        for p in (workspace / 'tests').rglob('test_*.py')
+        if p.is_file() and not any(part in BLIND_SCAN_EXCLUDED_PARTS for part in p.relative_to(workspace).parts)
+    )
     materials = []
     read_ids = []
     id_reg = ['investigation-self-1']
+    total_read_bytes = 0
     for idx, rel in enumerate(all_controlled + extra_configs + test_files, start=1):
         full = workspace / rel
         raw = full.read_bytes()
+        total_read_bytes += len(raw)
         lines = max(1, len(raw.splitlines()))
         sha = hashlib.sha256(raw).hexdigest()
         mid = f'mat-{idx}'
@@ -368,7 +503,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
                 ignore='git',
                 sensitiveRules=['默认敏感项排除'],
                 links='reject',
-                budgets=dict(candidates=2000, perFileBytes=131072, totalBytes=2097152, visibleBytes=16384, toolCalls=120, activeSeconds=900),
+                budgets=dict(candidates=2000, perFileBytes=262144, totalBytes=4194304, visibleBytes=4194304, toolCalls=200, activeSeconds=900),
                 capabilities=['Python 3 stdlib'],
                 extraActions=[],
             ),
@@ -388,9 +523,9 @@ def build_investigation_bundle(workspace: Path) -> dict:
         gaps=[],
         discrepancies=[],
         coverage=dict(
-            budgets=dict(candidates=2000, perFileBytes=131072, totalBytes=2097152, visibleBytes=16384, toolCalls=120, activeSeconds=900),
-            processedBytes=dict(value=1024, reason='', refs=[]),
-            visibleBytes=dict(value=1024, reason='', refs=[]),
+            budgets=dict(candidates=2000, perFileBytes=262144, totalBytes=4194304, visibleBytes=4194304, toolCalls=200, activeSeconds=900),
+            processedBytes=dict(value=total_read_bytes, reason='', refs=[]),
+            visibleBytes=dict(value=total_read_bytes, reason='', refs=[]),
             candidateCount=dict(value=len(materials), reason='', refs=[]),
             toolCalls=dict(value=1, reason='', refs=[]),
             activeSeconds=dict(value=1, reason='', refs=[]),
@@ -414,8 +549,8 @@ def build_investigation_bundle(workspace: Path) -> dict:
 
 
 def build_self_model(out_dir: Path, inv_bundle: dict):
-    """构建覆盖本仓 7 个模块与 4 条核心状态协议的单轨 3.0 标准理解模型。"""
-    scope = 'boundwright 仓库自身（模块 0–5 与 ui/inspector 双栈工具链）'
+    """构建覆盖本仓 8 个模块与 7 条核心状态协议的单轨 3.0 标准理解模型。"""
+    scope = 'boundwright 仓库自身（模块 0–5、issue-feedback 与 ui/inspector 双栈工具链）'
     owner = dict(
         id='owner-aek', kind='owner', actor='Boundwright 维护负责人', date=STAMP, scope=scope,
         statement='确认各模块单向链路、显式公开导出入口、前端离线模板新鲜度约束及核心状态协议。',
@@ -518,6 +653,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     add_e('h-m0-m3', 'onboarding-and-distribution', 'connection', '意图单执行器与守护服务经 understanding_model_api 公开接口读写标准理解模型。', related=['understanding-model'])
     add_e('h-m0-m4', 'onboarding-and-distribution', 'connection', '统一 CLI、守护服务与 MCP Server 经 document_expression_api 渲染蓝图并读取演进对比账单。', related=['document-expression'])
     add_e('h-m0-m5', 'onboarding-and-distribution', 'connection', '统一 CLI 经 hardening_cli 调度工作区门禁验真、实跑回执与最小回归命令路由。', related=['repo-hardening'])
+    add_e('h-m0-fb', 'onboarding-and-distribution', 'connection', '统一 CLI 经 consent_store 与 issue_reporter 公开接口委托脱敏诊断反馈条款管理与故障上报。', related=['issue-feedback'])
     add_e('h-m1-m2', 'repository-investigation', 'connection', '模块 1 将调查回执与技术画像只读交接给模块 2 承接理解。', related=['system-understanding'])
     add_e('h-m2-m3', 'system-understanding', 'connection', '模块 2 将已对齐工作记录与安全目录原子写原语交接给模块 3。', related=['understanding-model'])
     add_e('h-m3-m4', 'understanding-model', 'connection', '模块 3 经 understanding_model_api 向模块 4 提供单轨 3.0 语义投影与存储接口。', related=['document-expression'])
@@ -541,6 +677,18 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     add_e('mount-guard-rule', 'onboarding-and-distribution', 'rule', '安装器写前必须预检目标目录：遭遇非本工具托管同名目录或用户手改冲突时立即拒绝写入，严禁静默覆盖。')
     add_e('mount-manifest-rule', 'onboarding-and-distribution', 'rule', '托管技能与插件目录必须写入 .bw-skill-manifest.json 签名与哈希，卸载时仅清理验签通过的托管条目并保留第三方技能。')
     add_e('mount-internal', 'onboarding-and-distribution', 'rule', '安装预检与托管卸载事件仅在对应生命周期阶段触发。')
+
+    add_e('intent-baseline-rule', 'onboarding-and-distribution', 'rule', '操作意图单执行前必须核验当前 Git 分支与受控源码摘要匹配创建基准；基准偏移时阻断盲执行并仅允许经显式 --rebind-baseline 重绑后恢复。')
+    add_e('intent-complete-rule', 'onboarding-and-distribution', 'rule', '施工类意图单仅在最小回归与新快照验真通过并产出跨快照演进对比（blueprint_diff）后方可封存为 completed。')
+    add_e('intent-internal', 'onboarding-and-distribution', 'rule', '意图单创建、基准重绑与转绿封存事件仅在对应生命周期状态生效。')
+
+    add_e('branch-slot-rule', 'onboarding-and-distribution', 'rule', '本地分支槽位按 <slug>-<short_sha> 隔离模型与硬化指针：切至已有同步快照的分支热切换，切至无快照新分支或 HEAD 偏离时进入分叉冻结态并拦截改造意图下发。')
+    add_e('branch-sync-rule', 'onboarding-and-distribution', 'rule', '受控源码漂移或分支分叉冻结态须经显式 --sync-branch 同步当前分支槽位基准后恢复干净活跃态。')
+    add_e('branch-internal', 'onboarding-and-distribution', 'rule', '分支切换、源码异动、增量同步与监听器停止事件按槽位状态触发。')
+
+    add_e('fb-consent-fault-rule', 'issue-feedback', 'rule', '脱敏诊断反馈默认严格关闭：业务仓治理结论或未显式同意当前主版本条款时静默终止，仅当判定为本工具内部故障且具备有效条款授权时才进入脱敏流水线。')
+    add_e('fb-scrub-breaker-rule', 'issue-feedback', 'rule', '外发载荷必须依次通过阶段 A 纯白名单匿名重映射与阶段 B 二次反向词元扫描；命中任意 1 处私有词元立即硬熔断销毁，零残留时才允许指纹查重提单、离线落盘或固化众包回归。')
+    add_e('fb-internal', 'issue-feedback', 'rule', '故障分流、二次反向扫描与查重上报事件按五阶段流水线顺序触发。')
 
     errs = work_validator()(work)
     if errs:
@@ -606,7 +754,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     for stateless_mid in ('repository-investigation', 'system-understanding', 'ui-inspector'):
         mod_objs[stateless_mid]['coverage']['stateMachines'] = dict(
             status='not-applicable',
-            reason='该模块自身为确定性单轮变换或构建流水线，跨阶段持久协议集中建模于下游三条核心协议状态机',
+            reason='该模块自身为确定性单轮变换或构建流水线，跨阶段持久协议集中建模于本仓七条核心状态机',
             refs=[c(f'{stateless_mid}-rule')],
         )
 
@@ -617,6 +765,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         ('rel-m0-to-m3', 'onboarding-and-distribution', 'understanding-model', 'h-m0-m3', '经 understanding_model_api 同步澄清与模型存储', '维护不可变 3.0 标准理解模型快照'),
         ('rel-m0-to-m4', 'onboarding-and-distribution', 'document-expression', 'h-m0-m4', '经 document_expression_api 读取治理摘要、渲染蓝图与 diff', '输出单轨 3.0 状态图 IR 与演进账单'),
         ('rel-m0-to-m5', 'onboarding-and-distribution', 'repo-hardening', 'h-m0-m5', '经 hardening_cli 统一转发验真与回归路由', '执行范围守卫、覆盖对账与实跑封存'),
+        ('rel-m0-to-fb', 'onboarding-and-distribution', 'issue-feedback', 'h-m0-fb', '转发 bw feedback 授权管理与故障上报子命令', '执行条款核查、双阶段白名单脱敏与查重提单'),
         ('rel-m1-to-m2', 'repository-investigation', 'system-understanding', 'h-m1-m2', '输出调查包与技术画像', '只读承接证据并组织校对'),
         ('rel-m2-to-m3', 'system-understanding', 'understanding-model', 'h-m2-m3', '输出工作记录与安全目录原语', '生成单轨 3.0 标准理解模型'),
         ('rel-m3-to-m4', 'understanding-model', 'document-expression', 'h-m3-m4', '经 understanding_model_api 暴露投影与存储', '构建 statechart-ir 与双轨蓝图'),
@@ -635,7 +784,14 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         rels_by_mod[m_from].append(ref(r_obj))
         rels_by_mod[m_to].append(ref(r_obj))
     for mid, rrefs in rels_by_mod.items():
-        mod_objs[mid]['coverage']['connections'] = dict(status='described', reason='', refs=sorted(set(rrefs)))
+        if rrefs:
+            mod_objs[mid]['coverage']['connections'] = dict(status='described', reason='', refs=sorted(set(rrefs)))
+        else:
+            mod_objs[mid]['coverage']['connections'] = dict(
+                status='not-applicable',
+                reason='跨模块交接契约待绑定',
+                refs=[c(f'{mid}-rule')],
+            )
 
     # 守卫规则元素
     g_lock = add_rule('lock-and-rev-rule', '独占写锁与期望修订号校验', 'understanding-model', 'snap-lock-rule', 'snap-readback-rule')
@@ -646,6 +802,13 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     g_receipt = add_rule('runtime-receipt-green-rule', '宿主原生测试实跑绿灯回执守卫', 'repo-hardening', 'gov-receipt-rule', 'gov-receipt-rule')
     g_mount_precheck = add_rule('non-destructive-mount-precheck-rule', '非破坏性写前冲突与手改预检守卫', 'onboarding-and-distribution', 'mount-guard-rule', 'mount-manifest-rule')
     g_manifest_sig = add_rule('managed-manifest-signature-rule', '托管清单签名与哈希核验守卫', 'onboarding-and-distribution', 'mount-manifest-rule', 'mount-manifest-rule')
+    g_intent_baseline = add_rule('intent-baseline-match-rule', '意图单分支与源码摘要基准匹配守卫', 'onboarding-and-distribution', 'intent-baseline-rule', 'intent-baseline-rule')
+    g_intent_rebind = add_rule('intent-explicit-rebind-rule', '负责人确认重绑当前分支基准守卫', 'onboarding-and-distribution', 'intent-baseline-rule', 'intent-baseline-rule')
+    g_intent_complete = add_rule('intent-verified-diff-seal-rule', '最小回归通过与蓝图差异战报生成守卫', 'onboarding-and-distribution', 'intent-complete-rule', 'intent-complete-rule')
+    g_slot_hash = add_rule('branch-slot-cached-digest-rule', '目标分支槽位快照与基准摘要一致守卫', 'onboarding-and-distribution', 'branch-slot-rule', 'branch-slot-rule')
+    g_branch_sync = add_rule('explicit-branch-slot-sync-rule', '显式分支槽位增量同步守卫', 'onboarding-and-distribution', 'branch-sync-rule', 'branch-sync-rule')
+    g_fb_consent = add_rule('active-terms-and-internal-fault-rule', '内部故障判定与有效条款授权双重守卫', 'issue-feedback', 'fb-consent-fault-rule', 'fb-scrub-breaker-rule')
+    g_fb_stage_b = add_rule('stage-b-zero-residue-gate-rule', '阶段 A 白名单重映射与阶段 B 零私有残留守卫', 'issue-feedback', 'fb-scrub-breaker-rule', 'fb-scrub-breaker-rule')
 
     # 状态机 1：原子快照提交与恢复协议（atomic-snapshot-commit）
     sm1_states = [
@@ -838,7 +1001,190 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         )],
     )
 
-    model['stateMachines'] += [sm1, sm2, sm3, sm4]
+    # 状态机 5：结构化操作意图单生命周期协议（action-intent-lifecycle）
+    sm5_states = [
+        state('start', '开始', 'initial'),
+        state('pending', '意图单落盘待执行', claim_refs=[c('intent-baseline-rule')]),
+        state('running', '基准核验通过受控施工中', claim_refs=[c('intent-baseline-rule')]),
+        state('blocked-baseline', '分支或源码摘要偏移阻断', claim_refs=[c('intent-baseline-rule')]),
+        state('completed', '回归验真与蓝图差异战报封存', 'terminal', claim_refs=[c('intent-complete-rule')]),
+    ]
+    sm5_events = [dict(id=e, name=n, claimRefs=[c(k)]) for e, n, k in [
+        ('apply-baseline-ok', '校验当前分支与源码摘要一致', 'intent-baseline-rule'),
+        ('detect-baseline-drift', '检测到分支切换或受控源码漂移', 'intent-baseline-rule'),
+        ('apply-without-baseline-check', '跳过基准校验直接执行意图单', 'intent-baseline-rule'),
+        ('confirm-rebind-baseline', '显式确认 --rebind-baseline 重绑基准', 'intent-baseline-rule'),
+        ('blind-execute-mismatched', '在基准失配状态下强行施工', 'intent-baseline-rule'),
+        ('complete-verified-and-diff', '完成最小回归并生成演进战报', 'intent-complete-rule'),
+        ('seal-without-verification', '未完成验真直接标记封存', 'intent-complete-rule'),
+    ]]
+    sm5_tr = [
+        transition('i-enter', 'start', 'pending', None, []),
+        transition('i-start-run', 'pending', 'running', 'apply-baseline-ok', [c('intent-baseline-rule')],
+                   guard_refs=[ref(g_intent_baseline)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('i-drift-block', 'pending', 'blocked-baseline', 'detect-baseline-drift', [c('intent-baseline-rule')],
+                   code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('i-no-unverified-apply', 'pending', None, 'apply-without-baseline-check', [c('intent-baseline-rule')],
+                   kind='forbidden', code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('i-rebind-run', 'blocked-baseline', 'running', 'confirm-rebind-baseline', [c('intent-baseline-rule')],
+                   guard_refs=[ref(g_intent_rebind)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('i-no-blind-exec', 'blocked-baseline', None, 'blind-execute-mismatched', [c('intent-baseline-rule')],
+                   kind='forbidden', code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('i-complete', 'running', 'completed', 'complete-verified-and-diff', [c('intent-complete-rule')],
+                   guard_refs=[ref(g_intent_complete)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('i-no-unverified-seal', 'running', None, 'seal-without-verification', [c('intent-complete-rule')],
+                   kind='forbidden', code_unit_refs=['unit-onboarding-and-distribution']),
+    ]
+    sm5_handled = {(t['fromStateId'], t['eventId']) for t in sm5_tr}
+    sm5_na = [
+        dict(stateId=s, eventId=e['id'], claimRefs=[c('intent-internal')], reason='意图单生命周期阶段专属事件')
+        for s in ('pending', 'running', 'blocked-baseline')
+        for e in sm5_events
+        if (s, e['id']) not in sm5_handled
+    ]
+    sm5 = state_machine(
+        'action-intent-lifecycle', 'entity-lifecycle', '结构化操作意图单生命周期协议',
+        ['onboarding-and-distribution'], [c('intent-baseline-rule'), c('intent-complete-rule')],
+        states=sm5_states, events=sm5_events, transitions=sm5_tr, not_applicable=sm5_na,
+        invariants=[dict(
+            id='inv-verify-before-intent-complete',
+            kind='required-guard',
+            targetStateId='completed',
+            requiredGuardRefs=[ref(g_intent_complete)],
+            claimRefs=[c('intent-complete-rule')],
+        )],
+    )
+
+    # 状态机 6：本地 Git 分支分槽热切与分叉冻结同步协议（git-branch-slot-sync）
+    sm6_states = [
+        state('start', '开始', 'initial'),
+        state('synced-clean', '活跃分支槽位与当前基准一致', claim_refs=[c('branch-slot-rule')]),
+        state('switched-clean', '已热切至缓存同步分支槽位', claim_refs=[c('branch-slot-rule')]),
+        state('dirty-drifted', '受控源码未提交改动漂移提示', claim_refs=[c('branch-sync-rule')]),
+        state('diverged-frozen', '无快照新分支或 HEAD 分叉冻结', claim_refs=[c('branch-slot-rule')]),
+        state('watcher-stopped', '守护监听正常收敛停止', 'terminal', claim_refs=[c('branch-slot-rule')]),
+    ]
+    sm6_events = [dict(id=e, name=n, claimRefs=[c(k)]) for e, n, k in [
+        ('switch-cached-branch', '切换至已有同步快照的分支', 'branch-slot-rule'),
+        ('activate-switched-slot', '激活切换后的干净分支槽位', 'branch-slot-rule'),
+        ('edit-controlled-source', '工作区受控文件产生未提交修改', 'branch-sync-rule'),
+        ('switch-unsynced-or-head-moved', '切换至未同步分支或提交偏离基准', 'branch-slot-rule'),
+        ('dispatch-mutation-intent', '在分叉冻结态下发改造类意图单', 'branch-slot-rule'),
+        ('sync-branch-baseline', '执行 --sync-branch 同步当前槽位基准', 'branch-sync-rule'),
+        ('stop-live-watcher', '停止后台分支监听与守护服务', 'branch-slot-rule'),
+    ]]
+    sm6_tr = [
+        transition('b-enter', 'start', 'synced-clean', None, []),
+        transition('b-hot-swap', 'synced-clean', 'switched-clean', 'switch-cached-branch', [c('branch-slot-rule')],
+                   guard_refs=[ref(g_slot_hash)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-slot-ready', 'switched-clean', 'synced-clean', 'activate-switched-slot', [c('branch-slot-rule')],
+                   guard_refs=[ref(g_slot_hash)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-dirty', 'synced-clean', 'dirty-drifted', 'edit-controlled-source', [c('branch-sync-rule')],
+                   code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-sync-dirty', 'dirty-drifted', 'synced-clean', 'sync-branch-baseline', [c('branch-sync-rule')],
+                   guard_refs=[ref(g_branch_sync)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-diverge', 'synced-clean', 'diverged-frozen', 'switch-unsynced-or-head-moved', [c('branch-slot-rule')],
+                   code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-freeze-mutation', 'diverged-frozen', None, 'dispatch-mutation-intent', [c('branch-slot-rule')],
+                   kind='forbidden', code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-sync-diverged', 'diverged-frozen', 'synced-clean', 'sync-branch-baseline', [c('branch-sync-rule')],
+                   guard_refs=[ref(g_branch_sync)], code_unit_refs=['unit-onboarding-and-distribution']),
+        transition('b-stop', 'synced-clean', 'watcher-stopped', 'stop-live-watcher', [c('branch-slot-rule')],
+                   code_unit_refs=['unit-onboarding-and-distribution']),
+    ]
+    sm6_handled = {(t['fromStateId'], t['eventId']) for t in sm6_tr}
+    sm6_na = [
+        dict(stateId=s, eventId=e['id'], claimRefs=[c('branch-internal')], reason='分支分槽监听与同步阶段专属事件')
+        for s in ('synced-clean', 'switched-clean', 'dirty-drifted', 'diverged-frozen')
+        for e in sm6_events
+        if (s, e['id']) not in sm6_handled
+    ]
+    sm6 = state_machine(
+        'git-branch-slot-sync', 'coordination-protocol', '本地 Git 分支分槽热切与分叉冻结同步协议',
+        ['onboarding-and-distribution'], [c('branch-slot-rule'), c('branch-sync-rule')],
+        states=sm6_states, events=sm6_events, transitions=sm6_tr, not_applicable=sm6_na,
+        invariants=[dict(
+            id='inv-slot-digest-on-hot-swap',
+            kind='required-guard',
+            targetStateId='switched-clean',
+            requiredGuardRefs=[ref(g_slot_hash)],
+            claimRefs=[c('branch-slot-rule')],
+        )],
+    )
+
+    # 状态机 7：默认关闭条款授权、双阶段白名单脱敏反向硬熔断与查重上报协议（sanitized-feedback-pipeline）
+    sm7_states = [
+        state('start', '开始', 'initial'),
+        state('evaluated', '故障分流与条款授权核查', claim_refs=[c('fb-consent-fault-rule')]),
+        state('ignored-non-fault', '业务结论或未授权静默终止', 'terminal', claim_refs=[c('fb-consent-fault-rule')]),
+        state('scrubbing', '阶段 A 白名单重映射与阶段 B 反向扫描', claim_refs=[c('fb-scrub-breaker-rule')]),
+        state('circuit-broken', '检出残留私有词元硬熔断销毁', 'terminal', claim_refs=[c('fb-scrub-breaker-rule')]),
+        state('ready-to-report', '零残留匿名拓扑载荷就绪', claim_refs=[c('fb-scrub-breaker-rule')]),
+        state('dedup-or-submitted', '指纹查重复用、提单或固化回归', 'terminal', claim_refs=[c('fb-scrub-breaker-rule')]),
+        state('queued-offline-outbox', '断网或未登录落盘本地 outbox', 'terminal', claim_refs=[c('fb-scrub-breaker-rule')]),
+    ]
+    sm7_events = [dict(id=e, name=n, claimRefs=[c(k)]) for e, n, k in [
+        ('domain-outcome-or-consent-off', '业务仓结论或授权关闭/条款过期', 'fb-consent-fault-rule'),
+        ('report-without-valid-consent', '未经有效条款授权尝试外发诊断', 'fb-consent-fault-rule'),
+        ('internal-fault-with-active-consent', '确认工具内部异常且条款授权有效', 'fb-consent-fault-rule'),
+        ('stage-b-residual-token-detected', '二次反向扫描命中私有残留词元', 'fb-scrub-breaker-rule'),
+        ('bypass-stage-b-reverse-scan', '跳过阶段 B 二次反向扫描直接外发', 'fb-scrub-breaker-rule'),
+        ('stage-a-and-b-zero-residue', '双阶段匿名重映射与零残留核验通过', 'fb-scrub-breaker-rule'),
+        ('gh-dedup-or-issue-created', '指纹冷却/远端查重复用或创建脱敏单', 'fb-scrub-breaker-rule'),
+        ('gh-offline-save-outbox', '无认证或离线写入本地 outbox', 'fb-scrub-breaker-rule'),
+        ('ingest-anonymous-repro-ratchet', '防投毒校验入库众包回归并重放通过', 'fb-scrub-breaker-rule'),
+    ]]
+    sm7_tr = [
+        transition('f-enter', 'start', 'evaluated', None, []),
+        transition('f-ignore-domain', 'evaluated', 'ignored-non-fault', 'domain-outcome-or-consent-off', [c('fb-consent-fault-rule')],
+                   code_unit_refs=['unit-issue-feedback']),
+        transition('f-no-unconsented-send', 'evaluated', None, 'report-without-valid-consent', [c('fb-consent-fault-rule')],
+                   kind='forbidden', code_unit_refs=['unit-issue-feedback']),
+        transition('f-begin-scrub', 'evaluated', 'scrubbing', 'internal-fault-with-active-consent', [c('fb-consent-fault-rule')],
+                   guard_refs=[ref(g_fb_consent)], code_unit_refs=['unit-issue-feedback']),
+        transition('f-breach-abort', 'scrubbing', 'circuit-broken', 'stage-b-residual-token-detected', [c('fb-scrub-breaker-rule')],
+                   code_unit_refs=['unit-issue-feedback']),
+        transition('f-no-raw-bypass', 'scrubbing', None, 'bypass-stage-b-reverse-scan', [c('fb-scrub-breaker-rule')],
+                   kind='forbidden', code_unit_refs=['unit-issue-feedback']),
+        transition('f-scrub-pass', 'scrubbing', 'ready-to-report', 'stage-a-and-b-zero-residue', [c('fb-scrub-breaker-rule')],
+                   guard_refs=[ref(g_fb_stage_b)], code_unit_refs=['unit-issue-feedback']),
+        transition('f-submit-or-dedup', 'ready-to-report', 'dedup-or-submitted', 'gh-dedup-or-issue-created', [c('fb-scrub-breaker-rule')],
+                   guard_refs=[ref(g_fb_consent), ref(g_fb_stage_b)], code_unit_refs=['unit-issue-feedback']),
+        transition('f-offline-outbox', 'ready-to-report', 'queued-offline-outbox', 'gh-offline-save-outbox', [c('fb-scrub-breaker-rule')],
+                   guard_refs=[ref(g_fb_consent), ref(g_fb_stage_b)], code_unit_refs=['unit-issue-feedback']),
+        transition('f-replay-ratchet', 'ready-to-report', 'dedup-or-submitted', 'ingest-anonymous-repro-ratchet', [c('fb-scrub-breaker-rule')],
+                   guard_refs=[ref(g_fb_consent), ref(g_fb_stage_b)], code_unit_refs=['unit-issue-feedback']),
+    ]
+    sm7_handled = {(t['fromStateId'], t['eventId']) for t in sm7_tr}
+    sm7_na = [
+        dict(stateId=s, eventId=e['id'], claimRefs=[c('fb-internal')], reason='脱敏诊断反馈五阶段流水线专属事件')
+        for s in ('evaluated', 'scrubbing', 'ready-to-report')
+        for e in sm7_events
+        if (s, e['id']) not in sm7_handled
+    ]
+    sm7 = state_machine(
+        'sanitized-feedback-pipeline', 'coordination-protocol', '脱敏诊断反馈授权、双阶段反向熔断与查重上报协议',
+        ['issue-feedback'], [c('fb-consent-fault-rule'), c('fb-scrub-breaker-rule')],
+        states=sm7_states, events=sm7_events, transitions=sm7_tr, not_applicable=sm7_na,
+        invariants=[
+            dict(
+                id='inv-consent-and-stage-b-before-submit',
+                kind='required-guard',
+                targetStateId='dedup-or-submitted',
+                requiredGuardRefs=[ref(g_fb_consent), ref(g_fb_stage_b)],
+                claimRefs=[c('fb-consent-fault-rule'), c('fb-scrub-breaker-rule')],
+            ),
+            dict(
+                id='inv-consent-and-stage-b-before-outbox',
+                kind='required-guard',
+                targetStateId='queued-offline-outbox',
+                requiredGuardRefs=[ref(g_fb_consent), ref(g_fb_stage_b)],
+                claimRefs=[c('fb-consent-fault-rule'), c('fb-scrub-breaker-rule')],
+            ),
+        ],
+    )
+
+    model['stateMachines'] += [sm1, sm2, sm3, sm4, sm5, sm6, sm7]
     mod_objs['understanding-model']['coverage']['stateMachines'] = dict(
         status='described', reason='', refs=['atomic-snapshot-commit@1', 'evidence-reanchor-lifecycle@1']
     )
@@ -849,7 +1195,14 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         status='described', reason='', refs=['atomic-snapshot-commit@1', 'evidence-reanchor-lifecycle@1', 'governance-approval-sync@1']
     )
     mod_objs['onboarding-and-distribution']['coverage']['stateMachines'] = dict(
-        status='described', reason='', refs=['skill-mount-and-onboarding@1']
+        status='described',
+        reason='',
+        refs=['skill-mount-and-onboarding@1', 'action-intent-lifecycle@1', 'git-branch-slot-sync@1'],
+    )
+    mod_objs['issue-feedback']['coverage']['stateMachines'] = dict(
+        status='described',
+        reason='',
+        refs=['sanitized-feedback-pipeline@1'],
     )
 
     model['codeOwnership'] = dict(
@@ -889,13 +1242,17 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     return model, tasks
 
 
-def build_all(workspace: Path, *, run_tests: bool = True):
+def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = True):
+    blind_scan = verify_repo_blind_scan_coverage(workspace)
     bootstrap_dir = workspace / '.boundwright/self-bootstrap'
     hardening_dir = workspace / '.boundwright/hardening'
+    cur_slot_dir = branch_slot_dir(workspace)
     if bootstrap_dir.exists():
         shutil.rmtree(bootstrap_dir)
     if hardening_dir.exists():
         shutil.rmtree(hardening_dir)
+    if cur_slot_dir.exists():
+        shutil.rmtree(cur_slot_dir)
     bootstrap_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. 模块 1 自举调查包
@@ -932,6 +1289,7 @@ def build_all(workspace: Path, *, run_tests: bool = True):
         decision_for(draft_ir, 'ui-inspector', 'L1', 'Boundwright 负责人', '通过模板新鲜度摘要门禁与双轨冒烟锁死单文件离线把关台同步'),
         decision_for(draft_ir, 'repo-hardening', 'L2', 'Boundwright 负责人', '挂载范围守卫、静态边界、覆盖账本、棘轮与最小回归路由单测'),
         decision_for(draft_ir, 'onboarding-and-distribution', 'L2', 'Boundwright 负责人', '锁死零依赖打包、非破坏性安装卸载、聚焦破冰切分与跨模块公开接口边界'),
+        decision_for(draft_ir, 'issue-feedback', 'L2', 'Boundwright 负责人', '锁死默认关闭授权、双阶段白名单脱敏反向硬熔断、查重上报与众包回归入库单测'),
     ]
     bp_config = dict(
         contractVersion='3.0',
@@ -939,12 +1297,12 @@ def build_all(workspace: Path, *, run_tests: bool = True):
         title='Boundwright（筑界）自举架构与核心状态协议蓝图',
         audience='项目维护者、贡献者与独立 AI 审阅代理',
         readerGoals=[
-            '核对顶层分发入口、模块 1–5 与 ui/inspector 的单向公开交接边界',
-            '检视原子快照提交、证据重锚定、治理摘要同步与非破坏性挂载四条核心状态机',
+            '核对顶层分发入口、模块 1–5、ui/inspector 与 issue-feedback 的单向公开交接边界',
+            '检视本仓核心状态协议有界模型检验结果与三层原生测试覆盖账本',
         ],
         defaultFilter='all',
         groups=[
-            dict(label='零门槛分发与阶段总控入口（模块 0）', moduleIds=['onboarding-and-distribution']),
+            dict(label='零门槛分发、协同与脱敏反馈（模块 0 + 反馈）', moduleIds=['onboarding-and-distribution', 'issue-feedback']),
             dict(label='定标与建模链路（模块 1–3）', moduleIds=['repository-investigation', 'system-understanding', 'understanding-model']),
             dict(label='把关台与原生硬化链路（模块 4–5 + UI）', moduleIds=['document-expression', 'ui-inspector', 'repo-hardening']),
         ],
@@ -990,6 +1348,10 @@ def build_all(workspace: Path, *, run_tests: bool = True):
             'tests/repo-hardening/test_router_and_cli.py'
         ],
         'onboarding-and-distribution': ['python3 -m unittest discover -s tests/onboarding-and-distribution'],
+        'issue-feedback': [
+            'python3 -m unittest discover -s tests/issue-feedback',
+            'python3 -m unittest discover -s tests/crowdsourced-regressions',
+        ],
     }
     for mod in manifest['modules']:
         mid = mod['moduleId']
@@ -999,6 +1361,14 @@ def build_all(workspace: Path, *, run_tests: bool = True):
         mod['testSuites']['tier2Contracts'] = []
         mod['testSuites']['tier3Smoke'] = []
     manifest['routingIndex']['publicEntryPaths'] = {mid: list(cfg['public']) for mid, cfg in MODULE_OWNERSHIP.items()}
+    ratchet_doc = json.loads(h_files['ratchet-baseline.json'])
+    measured = measure_file_metrics_for_manifest(manifest, workspace)
+    for mid, fmap in measured.items():
+        if mid in ratchet_doc['modules']:
+            for path, counts in fmap.items():
+                if path in ratchet_doc['modules'][mid]['fileMetrics']:
+                    ratchet_doc['modules'][mid]['fileMetrics'][path]['baseline'] = counts
+    h_files['ratchet-baseline.json'] = encode(ratchet_doc)
 
     # 非破坏性纳管本仓既有真实原生单测与契约测试用例（Tier 1 / Tier 2 / Tier 3）
     t1_bindings = {
@@ -1035,6 +1405,33 @@ def build_all(workspace: Path, *, run_tests: bool = True):
         'tier1:skill-mount-and-onboarding#m-no-clobber': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked'),
         'tier1:skill-mount-and-onboarding#m-reinstall': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked'),
         'tier1:skill-mount-and-onboarding#m-uninstall': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_coexist_with_third_party_skills_portable_links_and_clean_uninstall'),
+        # action-intent-lifecycle
+        'tier1:action-intent-lifecycle#i-start-run': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_scope_quickstart_intent_atomic_roundtrip_and_cli_apply'),
+        'tier1:action-intent-lifecycle#i-drift-block': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
+        'tier1:action-intent-lifecycle#i-no-unverified-apply': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
+        'tier1:action-intent-lifecycle#i-rebind-run': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
+        'tier1:action-intent-lifecycle#i-no-blind-exec': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
+        'tier1:action-intent-lifecycle#i-complete': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
+        'tier1:action-intent-lifecycle#i-no-unverified-seal': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
+        # git-branch-slot-sync
+        'tier1:git-branch-slot-sync#b-hot-swap': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges'),
+        'tier1:git-branch-slot-sync#b-slot-ready': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges'),
+        'tier1:git-branch-slot-sync#b-dirty': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_hand_editing_controlled_and_l0_protected_files_emits_drift_and_violation'),
+        'tier1:git-branch-slot-sync#b-sync-dirty': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check'),
+        'tier1:git-branch-slot-sync#b-diverge': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges'),
+        'tier1:git-branch-slot-sync#b-freeze-mutation': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check'),
+        'tier1:git-branch-slot-sync#b-sync-diverged': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check'),
+        'tier1:git-branch-slot-sync#b-stop': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_idempotent_daemon_reuse_and_clean_stop'),
+        # sanitized-feedback-pipeline
+        'tier1:sanitized-feedback-pipeline#f-ignore-domain': ('tests/issue-feedback/test_fault_classifier.py', 'FaultClassifierTests.test_domain_gap_drift_counterexample_gate_and_user_errors_are_blocked'),
+        'tier1:sanitized-feedback-pipeline#f-no-unconsented-send': ('tests/issue-feedback/test_consent_store.py', 'ConsentStoreTests.test_default_off_without_creating_files'),
+        'tier1:sanitized-feedback-pipeline#f-begin-scrub': ('tests/issue-feedback/test_consent_store.py', 'ConsentStoreTests.test_grant_switch_modes_and_revoke'),
+        'tier1:sanitized-feedback-pipeline#f-breach-abort': ('tests/issue-feedback/test_scrubber_adversarial.py', 'ScrubberAdversarialTests.test_adversarial_single_residual_token_triggers_hard_circuit_breaker'),
+        'tier1:sanitized-feedback-pipeline#f-no-raw-bypass': ('tests/issue-feedback/test_scrubber_adversarial.py', 'ScrubberAdversarialTests.test_adversarial_single_residual_token_triggers_hard_circuit_breaker'),
+        'tier1:sanitized-feedback-pipeline#f-scrub-pass': ('tests/issue-feedback/test_scrubber_stage_a.py', 'ScrubberStageATests.test_stage_a_strips_exception_message_paths_and_remaps_topology'),
+        'tier1:sanitized-feedback-pipeline#f-submit-or-dedup': ('tests/issue-feedback/test_issue_reporter.py', 'IssueReporterTests.test_auto_submit_creates_issue_then_hits_local_cooldown'),
+        'tier1:sanitized-feedback-pipeline#f-offline-outbox': ('tests/issue-feedback/test_issue_reporter.py', 'IssueReporterTests.test_unauthenticated_or_offline_falls_back_to_local_outbox'),
+        'tier1:sanitized-feedback-pipeline#f-replay-ratchet': ('tests/crowdsourced-regressions/test_crowdsourced_cases.py', 'CrowdsourcedRegressionTests.test_all_ingested_crowdsourced_cases_replay_cleanly'),
     }
     for tid, (tfile, cname) in t1_bindings.items():
         adopt_existing_test(manifest, target_id=tid, test_file=tfile, case_name=cname, workspace_root=workspace)
@@ -1045,6 +1442,7 @@ def build_all(workspace: Path, *, run_tests: bool = True):
         'rel-m0-to-m3': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
         'rel-m0-to-m4': ('tests/onboarding-and-distribution/test_cli_and_status.py', 'CliAndWorkspaceStatusTests.test_hardened_clean_vs_controlled_source_drift_and_forwarded_commands'),
         'rel-m0-to-m5': ('tests/onboarding-and-distribution/test_cli_and_status.py', 'CliAndWorkspaceStatusTests.test_hardened_clean_vs_controlled_source_drift_and_forwarded_commands'),
+        'rel-m0-to-fb': ('tests/issue-feedback/test_consent_store.py', 'ConsentStoreTests.test_cli_roundtrip'),
         'rel-m1-to-m2': ('tests/system-understanding/test_investigation.py', 'InvestigationTests.test_followup_matches_module1_contract'),
         'rel-m2-to-m3': ('tests/understanding-model/test_model.py', 'WorkTests.test_start_receive_idempotent_and_preserve_input'),
         'rel-m3-to-m4': ('tests/document-expression/test_lifecycle.py', 'LifecycleAndDiffTests.test_saved_recovery_revision_impact_and_reanchor_non_disruption'),
@@ -1066,18 +1464,34 @@ def build_all(workspace: Path, *, run_tests: bool = True):
             command=f'python3 -m unittest discover -s {tfile_path.parent.as_posix()} -p {tfile_path.name}',
         )
 
-    smoke_file = 'tests/e2e/test_self_bootstrap_dual_track.py'
-    smoke_cmd = f'python3 -m unittest {smoke_file}'
+    t3_smoke_specs = {
+        'git-branch-slot-sync': (
+            'tests/e2e/test_interactive_blueprint_loop.py',
+            'InteractiveBlueprintEndToEndLoopTests.test_full_bootstrap_serve_clarify_apply_sse_branch_and_offline_export_loop',
+            'python3 -m unittest tests/e2e/test_interactive_blueprint_loop.py',
+        ),
+        'sanitized-feedback-pipeline': (
+            'tests/issue-feedback/test_e2e_drill.py',
+            'EndToEndSanitizedFeedbackDrillTests.test_full_pipeline_from_private_enterprise_crash_to_crowdsourced_regression_ratchet',
+            'python3 -m unittest discover -s tests/issue-feedback -p test_e2e_drill.py',
+        ),
+    }
+    default_smoke = (
+        'tests/e2e/test_self_bootstrap_dual_track.py',
+        'SelfBootstrapDualTrackSmokeTests.test_self_bootstrap_dual_track_smoke',
+        'python3 -m unittest tests/e2e/test_self_bootstrap_dual_track.py',
+    )
     for entry in list(manifest['coverageLedger']['tier3TargetedSmoke']):
         if not entry.get('required'):
             continue
+        sfile, scase, scmd = t3_smoke_specs.get(entry['stateMachineId'], default_smoke)
         bind_test_case(
             manifest,
             target_id=entry['targetId'],
-            test_file=smoke_file,
-            case_name='SelfBootstrapDualTrackSmokeTests.test_self_bootstrap_dual_track_smoke',
-            adoption_mode='native-new',
-            command=smoke_cmd,
+            test_file=sfile,
+            case_name=scase,
+            adoption_mode='adopted-existing' if entry['stateMachineId'] in t3_smoke_specs else 'native-new',
+            command=scmd,
         )
 
     h_files['hardening-manifest.json'] = encode(manifest)
@@ -1101,15 +1515,45 @@ def build_all(workspace: Path, *, run_tests: bool = True):
         )
         if ver.returncode != 0:
             raise SystemExit(ver.stderr or ver.stdout)
-    return dict(bootstrapDir=str(bootstrap_dir), hardeningDir=str(hardening_dir))
+
+    skill_mount = {'status': 'disabled'}
+    if mount_skill:
+        try:
+            installed = install_skills(workspace=workspace, bind_local_checkout=True)
+            skill_mount = {'status': 'installed', 'targetRoot': installed['targetRoot']}
+        except (InstallerError, OSError) as exc:
+            skill_mount = {'status': 'skipped', 'reason': str(exc)}
+
+    branch_sync = None
+    try:
+        synced = sync_current_branch_slot(workspace)
+        branch_sync = {
+            'branch': synced['baseline']['branch'],
+            'slot': synced['baseline']['slot'],
+        }
+    except OSError as exc:
+        branch_sync = {'status': 'skipped', 'reason': str(exc)}
+
+    return dict(
+        bootstrapDir=str(bootstrap_dir),
+        hardeningDir=str(hardening_dir),
+        blindScan=blind_scan,
+        workspaceSkillMount=skill_mount,
+        branchSlot=branch_sync,
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', default=str(ROOT))
     parser.add_argument('--skip-run', action='store_true', help='仅生成蓝图与硬化快照，不触发实跑回执采集')
+    parser.add_argument('--no-mount-skill', action='store_true', help='跳过工作区 .agents/skills/bw 幂等自举挂载')
     args = parser.parse_args()
-    res = build_all(Path(args.workspace).resolve(), run_tests=not args.skip_run)
+    res = build_all(
+        Path(args.workspace).resolve(),
+        run_tests=not args.skip_run,
+        mount_skill=not args.no_mount_skill,
+    )
     print(json.dumps(dict(status='completed', **res), ensure_ascii=False, indent=2))
 
 

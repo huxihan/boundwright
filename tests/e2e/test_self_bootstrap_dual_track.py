@@ -15,11 +15,39 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class SelfBootstrapDualTrackSmokeTests(unittest.TestCase):
+    EXPECTED_MODULES = {
+        'repository-investigation',
+        'system-understanding',
+        'understanding-model',
+        'document-expression',
+        'ui-inspector',
+        'repo-hardening',
+        'onboarding-and-distribution',
+        'issue-feedback',
+    }
+    EXPECTED_MACHINES = {
+        'atomic-snapshot-commit',
+        'evidence-reanchor-lifecycle',
+        'governance-approval-sync',
+        'skill-mount-and-onboarding',
+        'action-intent-lifecycle',
+        'git-branch-slot-sync',
+        'sanitized-feedback-pipeline',
+    }
+
     @classmethod
     def setUpClass(cls):
         model_file = ROOT / '.boundwright/self-bootstrap/model/snapshots/snapshot-00000001/model.json'
         bp_file = ROOT / '.boundwright/self-bootstrap/blueprint/snapshots/snapshot-00000001/inspector.html'
-        if not (model_file.is_file() and bp_file.is_file()):
+        needs_build = not (model_file.is_file() and bp_file.is_file())
+        if not needs_build:
+            try:
+                m_data = json.loads(model_file.read_text(encoding='utf-8'))
+                sm_ids = {sm['id'] for sm in m_data.get('stateMachines', ())}
+                needs_build = sm_ids != cls.EXPECTED_MACHINES
+            except Exception:
+                needs_build = True
+        if needs_build:
             proc = subprocess.run(
                 [sys.executable, 'assets/repo-hardening/scripts/build_self_bootstrap.py', '--skip-run'],
                 cwd=ROOT,
@@ -63,11 +91,18 @@ class SelfBootstrapDualTrackSmokeTests(unittest.TestCase):
         self.assertEqual(0, p_bp.returncode, p_bp.stderr or p_bp.stdout)
         self.assertTrue(json.loads(p_bp.stdout)['valid'])
 
+        ir_data = json.loads((bp_snap / 'statechart-ir.json').read_text(encoding='utf-8'))
+        self.assertEqual(self.EXPECTED_MODULES, {m['id'] for m in ir_data['modules']})
+        self.assertEqual(self.EXPECTED_MACHINES, {sm['id'] for sm in ir_data['stateMachines']})
+        for sm in ir_data['stateMachines']:
+            self.assertTrue(sm['structurallyClean'], f"状态机存在结构缺陷: {sm['id']} -> {sm['summary']}")
+
         inspector_html = (bp_snap / 'inspector.html').read_text(encoding='utf-8')
         self.assertIn('id="statechart-ir-data"', inspector_html)
-        self.assertIn('atomic-snapshot-commit', inspector_html)
-        self.assertIn('evidence-reanchor-lifecycle', inspector_html)
-        self.assertIn('governance-approval-sync', inspector_html)
+        for mid in self.EXPECTED_MODULES:
+            self.assertIn(mid, inspector_html)
+        for sm_id in self.EXPECTED_MACHINES:
+            self.assertIn(sm_id, inspector_html)
 
         if os.environ.get('BW_RUN_PLAYWRIGHT') == '1' or os.environ.get('AEK_RUN_PLAYWRIGHT') == '1':
             with tempfile.TemporaryDirectory() as tmp:

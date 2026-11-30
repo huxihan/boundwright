@@ -12,6 +12,27 @@ from hardening_store import load_hardening  # noqa: E402
 from hardening_gates import check_freshness_gates, check_static_boundaries  # noqa: E402
 from regression_router import compute_minimal_route  # noqa: E402
 from hardening_cli import run_verification  # noqa: E402
+from build_self_bootstrap import MODULE_OWNERSHIP, verify_repo_blind_scan_coverage  # noqa: E402
+
+EXPECTED_MODULES = {
+    'repository-investigation',
+    'system-understanding',
+    'understanding-model',
+    'document-expression',
+    'ui-inspector',
+    'repo-hardening',
+    'onboarding-and-distribution',
+    'issue-feedback',
+}
+EXPECTED_STATE_MACHINES = {
+    'atomic-snapshot-commit',
+    'evidence-reanchor-lifecycle',
+    'governance-approval-sync',
+    'skill-mount-and-onboarding',
+    'action-intent-lifecycle',
+    'git-branch-slot-sync',
+    'sanitized-feedback-pipeline',
+}
 
 
 class SelfBootstrapHardeningTests(unittest.TestCase):
@@ -22,7 +43,10 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
         if not needs_build:
             try:
                 report = run_verification(ROOT, hardening_dir, require_runtime=True)
-                needs_build = not report['passed']
+                files, _ = load_hardening(ROOT, hardening_dir)
+                manifest = json.loads(files['hardening-manifest.json'])
+                mids = {m['moduleId'] for m in manifest.get('modules', ())}
+                needs_build = (not report['passed']) or (mids != EXPECTED_MODULES)
             except Exception:
                 needs_build = True
         if needs_build:
@@ -41,6 +65,27 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
         self.manifest = json.loads(self.files['hardening-manifest.json'])
 
     def test_repo_self_bootstrap_verification_and_public_api_boundaries_green(self):
+        blind = verify_repo_blind_scan_coverage(ROOT)
+        self.assertTrue(blind['passed'])
+        self.assertEqual([], blind['unclaimedCodeFiles'])
+        self.assertEqual([], blind['unregisteredTestDirs'])
+
+        self.assertEqual(EXPECTED_MODULES, {m['moduleId'] for m in self.manifest['modules']})
+        for sm_id in EXPECTED_STATE_MACHINES:
+            vec_key = f'matrix-vectors/{sm_id}.json'
+            self.assertIn(vec_key, self.files, f'缺少状态机矩阵向量: {vec_key}')
+            vec = json.loads(self.files[vec_key])
+            self.assertEqual([], vec['counterexamples'])
+
+        bound_files = {
+            e['boundTestFile']
+            for grp in ('tier1UnitMatrix', 'tier2BoundaryContracts', 'tier3TargetedSmoke')
+            for e in self.manifest['coverageLedger'][grp]
+            if e.get('boundTestFile')
+        }
+        self.assertTrue(any(f.startswith('tests/issue-feedback/') for f in bound_files))
+        self.assertIn('tests/crowdsourced-regressions/test_crowdsourced_cases.py', bound_files)
+
         report = run_verification(ROOT, self.hardening_dir, require_runtime=True)
         self.assertTrue(report['passed'], json.dumps(report, ensure_ascii=False, indent=2))
         self.assertEqual('runtime-verified', report['verificationStatus'])
@@ -90,6 +135,82 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
             changed_files=['tests/e2e/test_self_bootstrap_dual_track.py'],
         )
         self.assertEqual('ready', r_e2e['status'])
+
+        # 5) 修改 issue-feedback 内部实现脚本 → Radius 1：精准路由至 issue-feedback 与 crowdsourced-regressions 单测套件
+        r_fb_internal = compute_minimal_route(
+            self.manifest,
+            changed_files=['assets/issue-feedback/scripts/feedback_scrubber.py'],
+        )
+        self.assertEqual('ready', r_fb_internal['status'])
+        self.assertEqual(1, r_fb_internal['radius'])
+        self.assertEqual(['issue-feedback'], r_fb_internal['touchedModules'])
+        fb_cmds = [c['command'] for c in r_fb_internal['commands']]
+        self.assertIn('python3 -m unittest discover -s tests/issue-feedback', fb_cmds)
+        self.assertIn('python3 -m unittest discover -s tests/crowdsourced-regressions', fb_cmds)
+
+        # 6) 修改 issue-feedback 公开入口 consent_store.py → Radius 2：自动升级覆盖跨模块契约与 E2E 演练
+        r_fb_public = compute_minimal_route(
+            self.manifest,
+            changed_files=['assets/issue-feedback/scripts/consent_store.py'],
+        )
+        self.assertEqual('ready', r_fb_public['status'])
+        self.assertEqual(2, r_fb_public['radius'])
+        self.assertEqual({'tier1', 'tier2', 'tier3'}, {c['tier'] for c in r_fb_public['commands']})
+
+        # 7) 修改内置迷你靶场模板源码 → Radius 1：纳管至 onboarding-and-distribution 而非误报越界阻断
+        r_playground = compute_minimal_route(
+            self.manifest,
+            changed_files=['assets/bw/playground/orders/service.py'],
+        )
+        self.assertEqual('ready', r_playground['status'])
+        self.assertEqual(1, r_playground['radius'])
+        self.assertEqual(['onboarding-and-distribution'], r_playground['touchedModules'])
+        self.assertIn(
+            'python3 -m unittest discover -s tests/onboarding-and-distribution',
+            [c['command'] for c in r_playground['commands']],
+        )
+
+    def test_simulated_unclaimed_script_or_unregistered_test_dir_blocks_blind_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            overlay = Path(tmp).resolve()
+            for cfg in MODULE_OWNERSHIP.values():
+                for rel in cfg['owned']:
+                    dst = overlay / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(ROOT / rel, dst)
+            (overlay / 'tests').mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / 'tests/run_all.py', overlay / 'tests/run_all.py')
+            for sub in (
+                'onboarding-and-distribution',
+                'repository-investigation',
+                'system-understanding',
+                'understanding-model',
+                'document-expression',
+                'repo-hardening',
+                'issue-feedback',
+                'crowdsourced-regressions',
+                'e2e',
+            ):
+                stub = overlay / 'tests' / sub / 'test_stub.py'
+                stub.parent.mkdir(parents=True, exist_ok=True)
+                stub.write_text('import unittest\n', encoding='utf-8')
+
+            clean = verify_repo_blind_scan_coverage(overlay)
+            self.assertTrue(clean['passed'])
+
+            # 模拟新增未登记的生产脚本 → 盲扫立即报错阻断
+            rogue_script = overlay / 'assets/issue-feedback/scripts/rogue_unclaimed.py'
+            rogue_script.write_text('x = 1\n', encoding='utf-8')
+            with self.assertRaisesRegex(RuntimeError, 'rogue_unclaimed.py'):
+                verify_repo_blind_scan_coverage(overlay)
+            rogue_script.unlink()
+
+            # 模拟新增未接入 tests/run_all.py SUITES 的测试套件目录 → 盲扫立即报错阻断
+            rogue_test = overlay / 'tests/unregistered-module/test_forgotten.py'
+            rogue_test.parent.mkdir(parents=True, exist_ok=True)
+            rogue_test.write_text('import unittest\n', encoding='utf-8')
+            with self.assertRaisesRegex(RuntimeError, 'tests/unregistered-module'):
+                verify_repo_blind_scan_coverage(overlay)
 
     def test_simulated_frontend_source_edit_without_rebuilding_template_fails_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
