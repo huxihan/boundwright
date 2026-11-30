@@ -1,6 +1,6 @@
 {
   "investigation": {
-    "contractVersion": "1.1",
+    "contractVersion": "1.0",
     "seriesId": "synthetic-commerce-api-series",
     "id": "investigation-2",
     "requestId": "synthetic-commerce-followup",

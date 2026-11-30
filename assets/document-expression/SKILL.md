@@ -1,9 +1,9 @@
 ---
 name: document-expression
-description: 将单轨 3.0 标准理解模型表达为 L0 Feature & Boundary Map + L1/L2 Statechart 双轨蓝图（Markdown/Mermaid/静态 SVG 文本轨 + 单文件离线 inspector.html），附 Mini-TLC 模型检验、四态诊断、设计模式治理处方与受控变更施工包；不补造业务事实。
+description: 将单轨标准理解模型表达为 L0 Feature & Boundary Map + L1/L2 Statechart 双轨蓝图（Markdown/Mermaid/静态 SVG 文本轨 + 单文件离线 inspector.html），附 Mini-TLC 模型检验、四态诊断、设计模式治理处方与受控变更施工包；不补造业务事实。
 ---
 
-先恢复模块 3 模型（只接受 `contractVersion="3.0"`），读取蓝图配置与负责人已有治理决策。按 [表达契约 3.0](contracts/document-expression-v3.md) 用 `expression_readiness.evaluate` 检查显式模块范围就绪；已有同范围确认直接复用。任务完成或冻结不自动批准全部内容。
+先恢复模块 3 模型（只接受 `contractVersion="1.0"`），读取蓝图配置与负责人已有治理决策。按 [文档表达契约](contracts/document-expression.md) 用 `expression_readiness.evaluate` 检查显式模块范围就绪；已有同范围确认直接复用。任务完成或冻结不自动批准全部内容。
 
 - 组织蓝图层次、图与矩阵：读 [阅读结构与选图](references/expression.md)。
 - 输出、检验与版本追溯：按表达契约生成 `statechart-ir.json` 与交付包；模型变化须重判有关范围，用 `blueprint_diff` 输出进退账单，不覆盖用户手改文件。

@@ -25,8 +25,8 @@ from understanding_model_api import ModelError  # noqa: E402
 
 
 class FaultClassifierTests(unittest.TestCase):
-    def _raise_inside_fake_aek(self, aek_root: Path, rel_script: str, code_body: str):
-        script_file = aek_root / rel_script
+    def _raise_inside_fake_bw(self, bw_root: Path, rel_script: str, code_body: str):
+        script_file = bw_root / rel_script
         script_file.parent.mkdir(parents=True, exist_ok=True)
         script_file.write_text(code_body, encoding='utf-8')
         ns: dict = {}
@@ -40,17 +40,17 @@ class FaultClassifierTests(unittest.TestCase):
 
     def test_uncaught_runtime_exception_in_assets_is_internal_fault(self):
         with tempfile.TemporaryDirectory() as tmp:
-            fake_aek = Path(tmp).resolve()
-            exc = self._raise_inside_fake_aek(
-                fake_aek,
+            fake_bw = Path(tmp).resolve()
+            exc = self._raise_inside_fake_bw(
+                fake_bw,
                 'assets/document-expression/scripts/statechart_checker.py',
                 "def trigger():\n    d = {}\n    return d['secret_customer_frozen_state']\n",
             )
-            res = classify_exception(exc, aek_root=fake_aek, operator='statechart_checker.analyze')
+            res = classify_exception(exc, bw_root=fake_bw, operator='statechart_checker.analyze')
             self.assertEqual(CLASSIFICATION_INTERNAL, res['classification'])
             self.assertTrue(res['reportable'])
             self.assertEqual('uncaught-runtime-exception', res['category'])
-            self.assertEqual('AEK_INTERNAL_EXCEPTION', res['errorCode'])
+            self.assertEqual('BW_INTERNAL_EXCEPTION', res['errorCode'])
             self.assertEqual('KeyError', res['exceptionType'])
             self.assertEqual('assets/document-expression/scripts/statechart_checker.py', res['entryRelPath'])
             self.assertEqual('trigger', res['entryFunc'])
@@ -60,32 +60,32 @@ class FaultClassifierTests(unittest.TestCase):
 
     def test_sandbox_permission_error_in_assets_is_internal_fault(self):
         with tempfile.TemporaryDirectory() as tmp:
-            fake_aek = Path(tmp).resolve()
-            exc = self._raise_inside_fake_aek(
-                fake_aek,
+            fake_bw = Path(tmp).resolve()
+            exc = self._raise_inside_fake_bw(
+                fake_bw,
                 'assets/system-understanding/scripts/understanding_store.py',
                 "import errno\ndef trigger():\n    raise PermissionError(errno.EPERM, 'sandbox dir_fd blocked', '/Users/ceo/private')\n",
             )
-            res = classify_exception(exc, aek_root=fake_aek)
+            res = classify_exception(exc, bw_root=fake_bw)
             self.assertEqual(CLASSIFICATION_INTERNAL, res['classification'])
             self.assertTrue(res['reportable'])
             self.assertEqual('sandbox-io-incompatibility', res['category'])
-            self.assertEqual('AEK_SANDBOX_IO', res['errorCode'])
+            self.assertEqual('BW_SANDBOX_IO', res['errorCode'])
             self.assertNotIn('/Users/ceo/private', str(res))
 
     def test_contract_self_check_failure_is_internal_fault(self):
         with tempfile.TemporaryDirectory() as tmp:
-            fake_aek = Path(tmp).resolve()
-            exc = self._raise_inside_fake_aek(
-                fake_aek,
+            fake_bw = Path(tmp).resolve()
+            exc = self._raise_inside_fake_bw(
+                fake_bw,
                 'assets/understanding-model/scripts/validate_model.py',
                 "def trigger():\n    raise ValueError('generated snapshot missing field')\n",
             )
-            res = classify_exception(exc, aek_root=fake_aek, stage='contract-self-check')
+            res = classify_exception(exc, bw_root=fake_bw, stage='contract-self-check')
             self.assertEqual(CLASSIFICATION_INTERNAL, res['classification'])
             self.assertTrue(res['reportable'])
             self.assertEqual('contract-self-check-failure', res['category'])
-            self.assertEqual('AEK_CONTRACT_SELF_CHECK', res['errorCode'])
+            self.assertEqual('BW_CONTRACT_SELF_CHECK', res['errorCode'])
 
         structured = classify_outcome({
             'kind': 'contract-self-check-failure',
@@ -95,7 +95,7 @@ class FaultClassifierTests(unittest.TestCase):
         })
         self.assertEqual(CLASSIFICATION_INTERNAL, structured['classification'])
         self.assertTrue(structured['reportable'])
-        self.assertEqual('AEK_CONTRACT_SELF_CHECK', structured['errorCode'])
+        self.assertEqual('BW_CONTRACT_SELF_CHECK', structured['errorCode'])
 
     def test_layout_geometry_overlap_and_nan_are_internal_faults(self):
         boxes_overlap = [
@@ -112,7 +112,7 @@ class FaultClassifierTests(unittest.TestCase):
         self.assertEqual(CLASSIFICATION_INTERNAL, res_overlap['classification'])
         self.assertTrue(res_overlap['reportable'])
         self.assertEqual('layout-geometry-collision', res_overlap['category'])
-        self.assertEqual('AEK_LAYOUT_COLLISION', res_overlap['errorCode'])
+        self.assertEqual('BW_LAYOUT_COLLISION', res_overlap['errorCode'])
 
         res_nan = classify_outcome({
             'layoutBoxes': [{'id': 'S1', 'parentId': None, 'x': math.nan, 'y': 0, 'width': 100, 'height': 40}]
@@ -149,19 +149,19 @@ class FaultClassifierTests(unittest.TestCase):
         try:
             raise ModelError("不支持的契约版本 '2.0'")
         except ModelError as m_err:
-            res_model = classify_exception(m_err, aek_root=ROOT)
+            res_model = classify_exception(m_err, bw_root=ROOT)
             self.assertEqual(CLASSIFICATION_DOMAIN, res_model['classification'])
             self.assertFalse(res_model['reportable'])
 
-        # 外部目标业务仓库代码抛出的异常不得误报为 AEK 缺陷
+        # 外部目标业务仓库代码抛出的异常不得误报为 Boundwright 缺陷
         with tempfile.TemporaryDirectory() as ext_tmp:
             ext_root = Path(ext_tmp).resolve()
-            ext_exc = self._raise_inside_fake_aek(
+            ext_exc = self._raise_inside_fake_bw(
                 ext_root,
                 'apps/payment/settlement_service.py',
                 "def trigger():\n    return 1 / 0\n",
             )
-            res_ext = classify_exception(ext_exc, aek_root=ROOT)
+            res_ext = classify_exception(ext_exc, bw_root=ROOT)
             self.assertEqual(CLASSIFICATION_DOMAIN, res_ext['classification'])
             self.assertFalse(res_ext['reportable'])
 

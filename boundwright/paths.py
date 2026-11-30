@@ -53,8 +53,6 @@ def bw_code_root(*, package_dir: Path | None = None) -> Path:
     return repo if repo is not None else pkg
 
 
-aek_code_root = bw_code_root
-
 
 def module_dir(module_name: str, *, package_dir: Path | None = None) -> Path:
     return resolve_assets_root(package_dir=package_dir) / module_name

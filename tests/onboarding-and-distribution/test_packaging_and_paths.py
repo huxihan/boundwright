@@ -168,6 +168,34 @@ class PackagingAndPathsTests(unittest.TestCase):
                 self.assertEqual(1, len(pth_names))
                 self.assertEqual(str(ROOT), zf.read(pth_names[0]).decode('utf-8').strip())
 
+    def test_five_end_semantic_versions_aligned_to_1_0_0(self):
+        import boundwright
+
+        meta = backend._dist_meta(ROOT)
+        self.assertEqual('1.0.0', meta['version'])
+        pyproject_txt = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+        self.assertIn('Development Status :: 5 - Production/Stable', pyproject_txt)
+
+        self.assertEqual('1.0.0', boundwright.__version__)
+        ver_proc = subprocess.run(
+            [sys.executable, '-m', 'boundwright', '--version'],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(0, ver_proc.returncode)
+        self.assertEqual('bw 1.0.0', ver_proc.stdout.strip())
+
+        plugin_meta = json.loads((ROOT / 'plugin.json').read_text(encoding='utf-8'))
+        self.assertEqual('1.0.0', plugin_meta['version'])
+
+        ui_pkg = json.loads((ROOT / 'ui/inspector/package.json').read_text(encoding='utf-8'))
+        self.assertEqual('@boundwright/blueprint-inspector', ui_pkg['name'])
+        self.assertEqual('1.0.0', ui_pkg['version'])
+
+        mcp_adapter = (ROOT / 'ui/inspector/src/runtime/McpAppAdapter.ts').read_text(encoding='utf-8')
+        self.assertIn("version: '1.0.0'", mcp_adapter)
+
 
 if __name__ == '__main__':
     unittest.main()

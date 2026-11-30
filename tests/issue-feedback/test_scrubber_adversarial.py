@@ -23,7 +23,7 @@ class ScrubberAdversarialTests(unittest.TestCase):
             'classification': 'TOOL_INTERNAL_FAULT',
             'reportable': True,
             'category': 'uncaught-runtime-exception',
-            'errorCode': 'AEK_INTERNAL_EXCEPTION',
+            'errorCode': 'BW_INTERNAL_EXCEPTION',
             'exceptionType': 'KeyError',
             'entryRelPath': 'assets/document-expression/scripts/statechart_checker.py',
             'entryFunc': 'analyze_machine',
@@ -81,8 +81,8 @@ class ScrubberAdversarialTests(unittest.TestCase):
                 },
                 env={'USER': 'alice_corp_sec'},
             )
-            self.assertTrue(result['fingerprint'].startswith('aek-fault:'))
-            self.assertIn('```json aek-repro-v1', result['body'])
+            self.assertTrue(result['fingerprint'].startswith('bw-fault:'))
+            self.assertIn('```json bw-repro', result['body'])
 
     def test_adversarial_single_residual_token_triggers_hard_circuit_breaker(self):
         with tempfile.TemporaryDirectory() as biz_tmp:

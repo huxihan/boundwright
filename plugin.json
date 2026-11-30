@@ -1,7 +1,7 @@
 {
   "name": "boundwright",
   "displayName": "Boundwright（筑界）",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "先筑诚实边界，再放手 AI 施工：零依赖交互式蓝图（需求↔实现双向投影 + Mini-TLC 状态秒验）与宿主原生最小回归护栏。",
   "logo": "assets/logo.svg",
   "author": "Boundwright Contributors",

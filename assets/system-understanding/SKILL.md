@@ -8,7 +8,7 @@ description: 结合仓库调查、已有文档和负责人补充，提出并校�
 - 首次理解、模块划分、无主实现聚类推断或解释技术用途：读 [understanding.md](references/understanding.md)。
 - 提问、复用答案、无主实现三选一敲定、未知、确认、冻结或纠正：读 [review.md](references/review.md)。
 - 接收调查包或缺实现证据：读 [investigation.md](references/investigation.md)，复用模块 1 补查契约；无主代码聚类辅助见 `scripts/orphan_clustering.py`。
-- 保存和接续：读 [storage.md](references/storage.md)；改 JSON 时查 [工作记录契约](contracts/understanding-work-v1.md)。
+- 保存和接续：读 [storage.md](references/storage.md)；改 JSON 时查 [工作记录契约](contracts/understanding-work.md)。
 
 先复用调查包、仓库内文档、用户提供的文档和已答内容。缺少相关资料入口时，可以先简短问一句是否有可参考的文档。收到路径或简单说明后，由 AI 综合材料，给出简短的产品理解与候选模块，附划分依据及关键未知。资料不全时先提供有依据的部分。
 

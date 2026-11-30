@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "boundwright"
-version = "0.3.0"
+version = "1.0.0"
 description = "Boundwright: Zero-dependency Statechart blueprint, Mini-TLC bounded model checker, and progressive repository hardening guardrails for AI-assisted engineering."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,7 +23,7 @@ keywords = [
   "skills",
 ]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",

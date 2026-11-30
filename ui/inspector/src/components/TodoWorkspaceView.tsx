@@ -176,35 +176,35 @@ export function TodoWorkspaceView({
   };
 
   return (
-    <div className="aek-view-stack" id="todos-view">
+    <div className="bw-view-stack" id="todos-view">
       {/* 实时转绿战报（当收到新快照对比结果时自动展示） */}
       {blueprintDiff && (
-        <section className="aek-diff-report-card" id="blueprint-diff-banner">
-          <div className="aek-diff-head">
+        <section className="bw-diff-report-card" id="blueprint-diff-banner">
+          <div className="bw-diff-head">
             <strong>
               蓝图实时验收战报 · 模型版本 v{blueprintDiff.beforeModel.revision} → v
               {blueprintDiff.afterModel.revision}
             </strong>
-            <div className="aek-diff-badges">
-              <span className="aek-align-badge tone-aligned">
+            <div className="bw-diff-badges">
+              <span className="bw-align-badge tone-aligned">
                 转绿合龙 +{blueprintDiff.improvedCount}
               </span>
               {(blueprintDiff.orphanClarifiedCount || 0) > 0 && (
-                <span className="aek-align-badge tone-aligned">
+                <span className="bw-align-badge tone-aligned">
                   澄清无主实现 +{blueprintDiff.orphanClarifiedCount}
                 </span>
               )}
               {blueprintDiff.regressedCount > 0 && (
-                <span className="aek-align-badge tone-drift">
+                <span className="bw-align-badge tone-drift">
                   新增回退 {blueprintDiff.regressedCount}
                 </span>
               )}
             </div>
           </div>
           {blueprintDiff.transitions.length > 0 && (
-            <div className="aek-diff-items">
+            <div className="bw-diff-items">
               {blueprintDiff.transitions.slice(0, 5).map((tr) => (
-                <span key={`${tr.stateMachineId}-${tr.transitionId}`} className="aek-diff-chip">
+                <span key={`${tr.stateMachineId}-${tr.transitionId}`} className="bw-diff-chip">
                   <code>
                     {tr.stateMachineId}#{tr.transitionId}
                   </code>{' '}
@@ -217,21 +217,21 @@ export function TodoWorkspaceView({
       )}
 
       {/* 交互式代理派发与意图单（ActionIntent）控制卡 */}
-      <section className="aek-dispatch-card" id="intent-dispatch-panel">
-        <div className="aek-dispatch-head">
+      <section className="bw-dispatch-card" id="intent-dispatch-panel">
+        <div className="bw-dispatch-head">
           <div>
             <h3>一键派发编码代理 · 结构化意图单协同</h3>
-            <p className="aek-muted-note">
+            <p className="bw-muted-note">
               告别手工复制百行 Markdown：将下方勾选的改造范围、门禁挡位与黑盒保护禁区编译为绑定当前 Git 基准的{' '}
               <code>ActionIntent</code>，一键拉起新代理会话或复制单行短指令执行。
             </p>
           </div>
 
-          <div className="aek-dispatch-btns">
+          <div className="bw-dispatch-btns">
             <button
               type="button"
               id="submit-intent-btn"
-              className="aek-export-btn is-primary"
+              className="bw-export-btn is-primary"
               disabled={submitting || compiled.totalCount === 0 || freezeDispatch}
               onClick={() => handleSubmitIntent(false)}
               title={
@@ -247,7 +247,7 @@ export function TodoWorkspaceView({
               <button
                 type="button"
                 id="launch-session-btn"
-                className="aek-export-btn is-accent-outline"
+                className="bw-export-btn is-accent-outline"
                 disabled={submitting || compiled.totalCount === 0 || freezeDispatch}
                 onClick={() => handleSubmitIntent(true)}
               >
@@ -256,7 +256,7 @@ export function TodoWorkspaceView({
             )}
 
             {capabilities.mode !== 'static' && (
-              <button type="button" className="aek-export-btn" onClick={handleExportHtml}>
+              <button type="button" className="bw-export-btn" onClick={handleExportHtml}>
                 导出单文件离线 HTML
               </button>
             )}
@@ -264,27 +264,27 @@ export function TodoWorkspaceView({
         </div>
 
         {freezeDispatch && gitSync && (
-          <div className="aek-freeze-alert">
+          <div className="bw-freeze-alert">
             <strong>分支防串线保护已生效：</strong>
             {gitSync.message}
           </div>
         )}
 
         {dispatchNotice && (
-          <div className="aek-dispatch-feedback" role="status">
+          <div className="bw-dispatch-feedback" role="status">
             {dispatchNotice}
           </div>
         )}
 
         {latestIntent && (
-          <div className="aek-active-intent-bar" data-intent-id={latestIntent.intentId}>
-            <div className="aek-intent-info">
-              <span className={`aek-intent-status status-${latestIntent.status}`}>
+          <div className="bw-active-intent-bar" data-intent-id={latestIntent.intentId}>
+            <div className="bw-intent-info">
+              <span className={`bw-intent-status status-${latestIntent.status}`}>
                 {INTENT_STATUS_LABEL[latestIntent.status]}
               </span>
               <strong>{latestIntent.intentId}</strong>
               <span>{latestIntent.title}</span>
-              <span className="aek-muted-tag">
+              <span className="bw-muted-tag">
                 基准：{latestIntent.gitBaseline.branch}
                 {latestIntent.gitBaseline.shortCommit
                   ? `@${latestIntent.gitBaseline.shortCommit}`
@@ -292,10 +292,10 @@ export function TodoWorkspaceView({
               </span>
             </div>
 
-            <div className="aek-intent-actions">
+            <div className="bw-intent-actions">
               <button
                 type="button"
-                className="aek-ghost-btn"
+                className="bw-ghost-btn"
                 onClick={() => handleCopyShortApply(latestIntent.intentId)}
               >
                 复制 <code>/bw apply {latestIntent.intentId}</code>
@@ -303,7 +303,7 @@ export function TodoWorkspaceView({
               {capabilities.mode !== 'static' && (
                 <button
                   type="button"
-                  className="aek-ghost-btn"
+                  className="bw-ghost-btn"
                   disabled={submitting}
                   onClick={() => handleLaunchExisting(latestIntent.intentId)}
                 >
@@ -315,17 +315,17 @@ export function TodoWorkspaceView({
         )}
 
         {recentEvents.length > 0 && (
-          <div className="aek-live-events-box" id="live-progress-stream">
-            <div className="aek-live-events-title">
+          <div className="bw-live-events-box" id="live-progress-stream">
+            <div className="bw-live-events-title">
               <span>实时代理施工动态（最新 { Math.min(recentEvents.length, 6) } 条）</span>
             </div>
-            <ul className="aek-live-events-list">
+            <ul className="bw-live-events-list">
               {recentEvents
                 .slice(-6)
                 .reverse()
                 .map((ev) => (
                   <li key={ev.eventId}>
-                    <span className="aek-ev-step">{ev.step || ev.type}</span>
+                    <span className="bw-ev-step">{ev.step || ev.type}</span>
                     <span>{ev.summary || ev.type}</span>
                     {ev.paths && ev.paths.length > 0 && (
                       <code>{ev.paths.slice(0, 2).join(', ')}</code>
@@ -337,27 +337,27 @@ export function TodoWorkspaceView({
         )}
       </section>
 
-      <div className="aek-todo-page-card">
-        <div className="aek-todo-page-head">
+      <div className="bw-todo-page-card">
+        <div className="bw-todo-page-head">
           <div>
             <h2>推进待办清单</h2>
-            <p className="aek-muted-note">
+            <p className="bw-muted-note">
               汇总自各模块识别出的偏差修复、结构收口、新代码门禁与待查缺口；可直接打钩跟踪进度，或移出暂不推进的事项。
             </p>
           </div>
 
-          <div className="aek-todo-top-actions">
-            <div className="aek-view-switch">
+          <div className="bw-todo-top-actions">
+            <div className="bw-view-switch">
               <button
                 type="button"
-                className={`aek-mini-tab ${viewMode === 'checklist' ? 'is-active' : ''}`}
+                className={`bw-mini-tab ${viewMode === 'checklist' ? 'is-active' : ''}`}
                 onClick={() => setViewMode('checklist')}
               >
                 待办列表
               </button>
               <button
                 type="button"
-                className={`aek-mini-tab ${viewMode === 'markdown' ? 'is-active' : ''}`}
+                className={`bw-mini-tab ${viewMode === 'markdown' ? 'is-active' : ''}`}
                 onClick={() => setViewMode('markdown')}
               >
                 Markdown 预览
@@ -366,7 +366,7 @@ export function TodoWorkspaceView({
 
             <button
               type="button"
-              className="aek-export-btn is-primary"
+              className="bw-export-btn is-primary"
               id="copy-tasks-btn"
               onClick={handleCopy}
               disabled={compiled.totalCount === 0}
@@ -375,7 +375,7 @@ export function TodoWorkspaceView({
             </button>
             <button
               type="button"
-              className="aek-export-btn"
+              className="bw-export-btn"
               id="download-tasks-btn"
               onClick={handleDownload}
               disabled={compiled.totalCount === 0}
@@ -386,11 +386,11 @@ export function TodoWorkspaceView({
         </div>
 
         {/* Scope Filter & Progress Bar */}
-        <div className="aek-todo-filter-bar">
-          <div className="aek-todo-scope-tabs">
+        <div className="bw-todo-filter-bar">
+          <div className="bw-todo-scope-tabs">
             <button
               type="button"
-              className={`aek-scope-chip ${!activeModule ? 'is-active' : ''}`}
+              className={`bw-scope-chip ${!activeModule ? 'is-active' : ''}`}
               onClick={() => onSelectModuleScope('l0')}
             >
               全部模块汇总 ({allSolutions.filter((s) => selectedSolutionIds.has(s.id)).length})
@@ -403,7 +403,7 @@ export function TodoWorkspaceView({
                 <button
                   key={m.id}
                   type="button"
-                  className={`aek-scope-chip ${activeModule?.id === m.id ? 'is-active' : ''}`}
+                  className={`bw-scope-chip ${activeModule?.id === m.id ? 'is-active' : ''}`}
                   onClick={() => onSelectModuleScope(`mod:${m.id}`)}
                 >
                   {cleanModuleName(m)} ({count})
@@ -412,13 +412,13 @@ export function TodoWorkspaceView({
             })}
           </div>
 
-          <div className="aek-todo-progress-inline">
+          <div className="bw-todo-progress-inline">
             <span>
               已完成 <strong>{compiled.doneCount}</strong> / {compiled.totalCount}
             </span>
-            <div className="aek-progress-mini-track">
+            <div className="bw-progress-mini-track">
               <div
-                className="aek-progress-fill"
+                className="bw-progress-fill"
                 style={{
                   width:
                     compiled.totalCount > 0
@@ -431,39 +431,39 @@ export function TodoWorkspaceView({
         </div>
 
         {viewMode === 'checklist' ? (
-          <div className="aek-todo-list-body" id="todo-checklist">
+          <div className="bw-todo-list-body" id="todo-checklist">
             {compiled.groups.length === 0 ? (
-              <div className="aek-todo-empty">
+              <div className="bw-todo-empty">
                 当前范围暂无纳入本期的待办项；可从下方「暂缓项」中重新加入。
               </div>
             ) : (
               compiled.groups.map((grp) => (
-                <div key={grp.index} className="aek-todo-group">
-                  <div className="aek-todo-group-header">
+                <div key={grp.index} className="bw-todo-group">
+                  <div className="bw-todo-group-header">
                     <h4>{grp.title}</h4>
-                    <span className="aek-muted-tag">{grp.tasks.length} 项</span>
+                    <span className="bw-muted-tag">{grp.tasks.length} 项</span>
                   </div>
-                  <ul className="aek-todo-items">
+                  <ul className="bw-todo-items">
                     {grp.tasks.map((t) => (
                       <li key={t.solutionId} className={t.done ? 'is-done' : ''}>
-                        <div className="aek-todo-item-main">
-                          <label className="aek-todo-row">
+                        <div className="bw-todo-item-main">
+                          <label className="bw-todo-row">
                             <input
                               type="checkbox"
                               checked={t.done}
                               onChange={() => onToggleTaskDone(t.solutionId)}
                             />
-                            <div className="aek-todo-content">
-                              <div className="aek-todo-meta-line">
-                                <span className={`aek-sol-badge group-${grp.key}`}>{t.badge}</span>
+                            <div className="bw-todo-content">
+                              <div className="bw-todo-meta-line">
+                                <span className={`bw-sol-badge group-${grp.key}`}>{t.badge}</span>
                                 {!activeModule && (
-                                  <span className="aek-issue-scope-tag">{t.moduleName}</span>
+                                  <span className="bw-issue-scope-tag">{t.moduleName}</span>
                                 )}
-                                <span className="aek-todo-text">{t.text}</span>
+                                <span className="bw-todo-text">{t.text}</span>
                               </div>
-                              <div className="aek-todo-rationale">{t.rationale}</div>
+                              <div className="bw-todo-rationale">{t.rationale}</div>
                               {engineerMode && t.targetPaths.length > 0 && (
-                                <div className="aek-sol-paths">
+                                <div className="bw-sol-paths">
                                   <code>{t.targetPaths.join(', ')}</code>
                                 </div>
                               )}
@@ -472,7 +472,7 @@ export function TodoWorkspaceView({
 
                           <button
                             type="button"
-                            className="aek-defer-btn"
+                            className="bw-defer-btn"
                             onClick={() => onToggleSolutionIncluded(t.solutionId)}
                             title="移出本期推进清单"
                           >
@@ -487,29 +487,29 @@ export function TodoWorkspaceView({
             )}
 
             {deferredList.length > 0 && (
-              <div className="aek-deferred-drawer">
+              <div className="bw-deferred-drawer">
                 <button
                   type="button"
-                  className="aek-deferred-toggle"
+                  className="bw-deferred-toggle"
                   onClick={() => setDeferredOpen((v) => !v)}
                 >
                   <span>
                     {deferredOpen ? '▾' : '▸'} 暂不纳入本期 ({deferredList.length} 项)
                   </span>
-                  <span className="aek-muted-tag">点击展开可随时重新加入</span>
+                  <span className="bw-muted-tag">点击展开可随时重新加入</span>
                 </button>
 
                 {deferredOpen && (
-                  <ul className="aek-deferred-list">
+                  <ul className="bw-deferred-list">
                     {deferredList.map((d) => (
-                      <li key={d.id} className="aek-deferred-item">
+                      <li key={d.id} className="bw-deferred-item">
                         <div>
-                          <span className={`aek-sol-badge group-${d.group}`}>{d.badge}</span>{' '}
+                          <span className={`bw-sol-badge group-${d.group}`}>{d.badge}</span>{' '}
                           <span>{d.title}</span>
                         </div>
                         <button
                           type="button"
-                          className="aek-restore-btn"
+                          className="bw-restore-btn"
                           onClick={() => onToggleSolutionIncluded(d.id)}
                         >
                           + 重新纳入
@@ -522,7 +522,7 @@ export function TodoWorkspaceView({
             )}
           </div>
         ) : (
-          <pre className="aek-markdown-preview" id="todo-markdown-preview">
+          <pre className="bw-markdown-preview" id="todo-markdown-preview">
             {compiled.markdown}
           </pre>
         )}

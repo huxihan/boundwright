@@ -66,7 +66,7 @@ def current_gap(bundle, gap):
 
 def completion_issues(bundle):
     inv=bundle['investigation'];current=inv['round']
-    scoped=inv['contractVersion']!='1.0'
+    scoped='seriesResult' in inv
     issues=['存在限制: '+x for x in bundle['coverage']['limitations']]
     for d in bundle['diagnostics']:
         if d['severity'] in ['error','limitation'] and (not scoped or d.get('round',current)==current): issues.append(d['reason'])
@@ -133,7 +133,7 @@ def validate(bundle):
         elif isinstance(x,list):
             for i,v in enumerate(x): unknowns(v,f'{p}[{i}]')
     unknowns(b,'bundle')
-    if not re.fullmatch(r'1\.[0-9]+', inv['contractVersion']): fail('investigation.contractVersion','不支持的主版本或格式')
+    if inv['contractVersion'] != '1.0': fail('investigation.contractVersion','不支持的主版本或格式；仅接受 1.0')
     if current < 1: fail('investigation.round','必须从 1 开始')
     for k in ['startedAt','endedAt']: stamp(inv[k],'investigation.'+k)
     if inv['requestId'] != b['request']['requestId']: fail('investigation.requestId','请求标识不一致')
@@ -299,7 +299,7 @@ def validate(bundle):
         if resp['status']=='processed' and not resp['observationRefs']: fail('response','已处理无新增观察')
         for ident in resp['observationRefs']:
             if ident in observations and not set(observations[ident]['readRefs']) & now: fail('response','响应必须指向本轮新增读取观察')
-    if inv['contractVersion']!='1.0':
+    if 'seriesResult' in inv:
         expected=series_result(b,inv['result']) if inv['status']=='finalized' else None
         if inv.get('seriesResult')!=expected: fail('investigation.seriesResult','系列结果与未决缺口不一致')
         for d in b['diagnostics']:

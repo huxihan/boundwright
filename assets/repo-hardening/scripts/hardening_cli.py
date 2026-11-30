@@ -2,7 +2,7 @@
 """模块 5 仓库硬化统一命令行入口（hardening_cli.py）。
 
 提供六大确定性子命令：
-- plan:          消费模块 1 technical-profile 与模块 4 statechart-ir 生成并落盘 .aek/hardening/ 初始快照；
+- plan:          消费模块 1 technical-profile 与模块 4 statechart-ir 生成并落盘 .boundwright/hardening/ 初始快照；
 - verify:        执行静态范围、跨语言导入边界、模板新鲜度、三层测试覆盖对账、双粒度棘轮及可选实跑回执核验；
 - route:         根据变更文件集或受控变更施工契约包计算最小必跑原生回归命令；
 - record-run:    调用宿主原生测试与检查命令，采集退出码与工作区源码摘要封存入 run-receipts.json；
@@ -451,9 +451,12 @@ def cmd_audit_packet(args):
     raise SystemExit(0 if not blockers else 1)
 
 
-def build_parser():
-    parser = argparse.ArgumentParser(prog='hardening_cli.py', description=__doc__)
-    sub = parser.add_subparsers(dest='command', required=True)
+def register_hardening_subparsers(sub, *, handler=None):
+    def _bind(parser_obj, fn):
+        defaults = {'func': fn}
+        if handler is not None:
+            defaults['handler'] = handler
+        parser_obj.set_defaults(**defaults)
 
     p_plan = sub.add_parser('plan', help='对齐模块 1 技术画像与模块 4 状态图生成初始硬化快照')
     p_plan.add_argument('--ir', required=True, help='模块 4 导出的 statechart-ir.json 路径')
@@ -464,7 +467,8 @@ def build_parser():
     p_plan.add_argument('--freshness-gates', help='可选的派生资产新鲜度门禁 JSON 数组文件')
     p_plan.add_argument('--historical', action='store_true', help='历史只读快照离线规划模式（不强制要求工作区检出业务源码）')
     p_plan.add_argument('--expected-revision', type=int, default=0)
-    p_plan.set_defaults(func=cmd_plan)
+    p_plan.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    _bind(p_plan, cmd_plan)
 
     p_verify = sub.add_parser('verify', help='执行范围、跨语言边界、模板新鲜度、三层覆盖对账与双粒度棘轮核验')
     p_verify.add_argument('--workspace', default='.', help='目标仓库工作区根目录')
@@ -474,7 +478,8 @@ def build_parser():
     p_verify.add_argument('--changed', action='append', help='显式变更文件列表（省略时按需使用 git diff）')
     p_verify.add_argument('--added', action='append', help='显式新增文件列表')
     p_verify.add_argument('--current-ir', help='可选最新 statechart-ir.json 用于模型级棘轮对账')
-    p_verify.set_defaults(func=cmd_verify)
+    p_verify.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    _bind(p_verify, cmd_verify)
 
     p_route = sub.add_parser('route', help='根据改动波及范围计算最小必跑原生回归命令')
     p_route.add_argument('--workspace', default='.', help='目标仓库工作区根目录')
@@ -484,7 +489,8 @@ def build_parser():
     p_route.add_argument('--added', action='append', help='显式新增文件列表')
     p_route.add_argument('--module', action='append', help='限定目标模块')
     p_route.add_argument('--base-ref', help='git diff 基准引用（默认 HEAD）')
-    p_route.set_defaults(func=cmd_route)
+    p_route.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    _bind(p_route, cmd_route)
 
     p_run = sub.add_parser('record-run', help='执行宿主原生测试/检查命令并封存实跑回执')
     p_run.add_argument('--workspace', default='.', help='目标仓库工作区根目录')
@@ -495,14 +501,16 @@ def build_parser():
     p_run.add_argument('--module', action='append', help='限定目标模块')
     p_run.add_argument('--all-tiers', action='store_true', help='执行所有激活模块的静态检查与三层原生测试')
     p_run.add_argument('--expected-revision', type=int, help='期望前置快照修订号')
-    p_run.set_defaults(func=cmd_record_run)
+    p_run.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    _bind(p_run, cmd_record_run)
 
     p_tighten = sub.add_parser('tighten', help='单向收紧已降低违规计数的双粒度存量豁免棘轮基线')
     p_tighten.add_argument('--workspace', default='.', help='目标仓库工作区根目录')
     p_tighten.add_argument('--hardening-dir', help='硬化快照存储目录')
     p_tighten.add_argument('--current-ir', help='可选最新 statechart-ir.json')
     p_tighten.add_argument('--expected-revision', type=int, help='期望前置快照修订号')
-    p_tighten.set_defaults(func=cmd_tighten)
+    p_tighten.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    _bind(p_tighten, cmd_tighten)
 
     p_audit = sub.add_parser('audit-packet', help='生成供无上下文独立 AI 审阅代理盲审的结构化验真证据包')
     p_audit.add_argument('--workspace', default='.', help='目标仓库工作区根目录')
@@ -513,18 +521,32 @@ def build_parser():
     p_audit.add_argument('--packet', help='可选 change-control-packet.json')
     p_audit.add_argument('--changed', action='append', help='显式变更文件列表')
     p_audit.add_argument('--added', action='append', help='显式新增文件列表')
-    p_audit.set_defaults(func=cmd_audit_packet)
+    p_audit.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    _bind(p_audit, cmd_audit_packet)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog='hardening_cli.py', description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    register_hardening_subparsers(sub)
     return parser
+
+
+def dispatch_hardening(args) -> int:
+    try:
+        args.func(args)
+        return 0
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else (1 if exc.code else 0)
+    except (HardeningError, ModelError) as exc:
+        print(json.dumps(dict(status='error', error=str(exc)), ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
-    try:
-        args.func(args)
-    except (HardeningError, ModelError) as exc:
-        print(json.dumps(dict(status='error', error=str(exc)), ensure_ascii=False, indent=2), file=sys.stderr)
-        raise SystemExit(1)
+    raise SystemExit(dispatch_hardening(args))
 
 
 if __name__ == '__main__':

@@ -1,17 +1,17 @@
-# 标准理解模型契约 3.0（单轨）
+# 标准理解模型契约（单轨 1.0）
 
-`contractVersion` 必须为 `"3.0"`。校验器、存储加载器、知识导出与第四模块投影遇到任何其它版本（包括已淘汰的 `1.0`、`2.0`）或包含已移除字段（如 `originModel`、`state` 元素、`transitions` 关系）的输入，立即拒绝并报告不支持旧契约版本；不提供迁移器、降级分支或静默丢弃字段。
+`contractVersion` 必须为 `"1.0"`。校验器、存储加载器、知识导出与第四模块投影遇到任何其它版本（非 `1.0` 版本）或包含已移除字段（如 `originModel`、`state` 元素、`transitions` 关系）的输入，立即拒绝并报告不支持旧契约版本；不提供迁移器、降级分支或静默丢弃字段。
 
-任务文件仍使用 [任务契约 1.0](module-tasks-v1.md)：已确定的 N 个模块严格对应 N 个当前任务；候选模块不创建任务。
+任务文件仍使用 [任务契约](module-tasks.md)：已确定的 N 个模块严格对应 N 个当前任务；候选模块不创建任务。
 
 ## 顶层结构
 
 | 字段 | 说明 |
 | --- | --- |
-| `contractVersion` | 固定 `"3.0"` |
+| `contractVersion` | 固定 `"1.0"` |
 | `modelId` / `revision` / `previousRevision` / `savedAt` | 系列身份与提交版本；`savedAt` 带时区 |
 | `synthetic` / `project` / `scope` | 合成标记、项目身份与范围（承接模块 2） |
-| `inputs` | 模块 2 `understanding-work-v1` 快照原文 + SHA-256；`locator` 不被自动打开 |
+| `inputs` | 模块 2 `understanding-work` 快照原文 + SHA-256；`locator` 不被自动打开 |
 | `partition` | 承接模块 2 的完整划分：`moduleIds`（已确定）/`candidateIds`/`retiredIds`；有候选即 `pending` |
 | `modules` / `claims` / `elements` / `relations` | 版本化、只追加的核心语义对象 |
 | `stateMachines` | **一等公民分层状态机**（版本化、只追加） |
@@ -38,7 +38,7 @@
 
 ## 元素与关系
 
-元素 `kind` ∈ `actor | capability | object | rule | scenario | technology | stage | code-unit | runtime-participant | concept | event`。**3.0 不再有 `state` 元素**；状态只存在于状态机内。`rule.details` 含 `conditionRefs/effectRefs/exceptionRefs/unknownRefs`（`exceptionRefs` 是规则适用例外，不是程序异常）；`scenario.details` 以 `steps/links/parallelGroups` 显式表达先后、分支、重试与并行，步骤的 `stateChangeRefs` 只能引用状态机迁移 `"<状态机>@<版本>#<迁移 id>"`；`stage.details.moduleScopes` 与归属模块一致。
+元素 `kind` ∈ `actor | capability | object | rule | scenario | technology | stage | code-unit | runtime-participant | concept | event`。**元素集合不包含 `state` 元素**；状态只存在于状态机内。`rule.details` 含 `conditionRefs/effectRefs/exceptionRefs/unknownRefs`（`exceptionRefs` 是规则适用例外，不是程序异常）；`scenario.details` 以 `steps/links/parallelGroups` 显式表达先后、分支、重试与并行，步骤的 `stateChangeRefs` 只能引用状态机迁移 `"<状态机>@<版本>#<迁移 id>"`；`stage.details.moduleScopes` 与归属模块一致。
 
 关系 `kind` ∈ `contains | uses | governs | operates-on | precedes | handoff | depends-on | implements | calls | owns-data | reads | writes | produces | consumes`（**不再有 `transitions` 关系**）。`handoff` 需至少两个模块、每方职责、条件与结果。每条关系带 `conformance`：
 

@@ -6,7 +6,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 function exportOfflineTemplate(): Plugin {
   return {
-    name: 'aek-export-offline-template',
+    name: 'bw-export-offline-template',
     closeBundle() {
       const builtPath = path.resolve(__dirname, 'dist/index.html');
       if (!fs.existsSync(builtPath)) return;

@@ -21,7 +21,7 @@ import sys
 import traceback
 
 THIS_DIR = Path(__file__).resolve().parent
-DEFAULT_AEK_ROOT = THIS_DIR.parents[2]
+DEFAULT_BW_ROOT = THIS_DIR.parents[2]
 
 CLASSIFICATION_INTERNAL = 'TOOL_INTERNAL_FAULT'
 CLASSIFICATION_DOMAIN = 'USER_OR_DOMAIN_OUTCOME'
@@ -103,8 +103,8 @@ def _stdlib_roots() -> tuple[Path, ...]:
 STDLIB_ROOTS = _stdlib_roots()
 
 
-def _classify_frame_origin(raw_filename: str, aek_root: Path) -> tuple[str, str | None]:
-    """返回 ('aek', rel_posix) | ('stdlib', None) | ('external', None)。"""
+def _classify_frame_origin(raw_filename: str, bw_root: Path) -> tuple[str, str | None]:
+    """返回 ('bw', rel_posix) | ('stdlib', None) | ('external', None)。"""
     if not raw_filename or raw_filename.startswith('<'):
         return 'external', None
     try:
@@ -113,9 +113,9 @@ def _classify_frame_origin(raw_filename: str, aek_root: Path) -> tuple[str, str 
         return 'external', None
 
     try:
-        rel = resolved.relative_to(aek_root).as_posix()
-        if rel.startswith('assets/') or rel.startswith('ui/inspector/'):
-            return 'aek', rel
+        rel = resolved.relative_to(bw_root).as_posix()
+        if rel.startswith(('boundwright/', 'assets/', 'ui/inspector/')):
+            return 'bw', rel
     except ValueError:
         pass
 
@@ -128,24 +128,24 @@ def _classify_frame_origin(raw_filename: str, aek_root: Path) -> tuple[str, str 
     return 'external', None
 
 
-def extract_aek_frames(tb, *, aek_root: Path | None = None) -> tuple[list[dict], str | None]:
+def extract_bw_frames(tb, *, bw_root: Path | None = None) -> tuple[list[dict], str | None]:
     """提取调用栈中归属本工具 assets/ 或 ui/inspector/ 的相对帧列表，并识别最内层非标准库责任归属。"""
-    root = (Path(aek_root) if aek_root is not None else DEFAULT_AEK_ROOT).resolve()
+    root = (Path(bw_root) if bw_root is not None else DEFAULT_BW_ROOT).resolve()
     raw_frames = traceback.extract_tb(tb) if tb is not None else []
-    aek_frames: list[dict] = []
+    bw_frames: list[dict] = []
     innermost_non_stdlib_origin: str | None = None
 
     for frame in raw_frames:
         origin, rel = _classify_frame_origin(frame.filename, root)
         if origin != 'stdlib':
             innermost_non_stdlib_origin = origin
-        if origin == 'aek' and rel is not None:
-            aek_frames.append({
+        if origin == 'bw' and rel is not None:
+            bw_frames.append({
                 'relPath': rel,
                 'line': int(frame.lineno or 1),
                 'func': str(frame.name or '<module>'),
             })
-    return aek_frames, innermost_non_stdlib_origin
+    return bw_frames, innermost_non_stdlib_origin
 
 
 def detect_layout_collisions(boxes: list[dict]) -> list[dict]:
@@ -202,18 +202,18 @@ def classify_exception(
     exc: BaseException,
     tb=None,
     *,
-    aek_root: Path | None = None,
+    bw_root: Path | None = None,
     stage: str | None = None,
     operator: str | None = None,
 ) -> dict:
     """对捕获到的异常实例进行工具自身故障 vs 用户/业务输入错误的确定性分流（绝不输出 str(exc)）。"""
     active_tb = tb if tb is not None else getattr(exc, '__traceback__', None)
-    aek_frames, innermost_origin = extract_aek_frames(active_tb, aek_root=aek_root)
+    bw_frames, innermost_origin = extract_bw_frames(active_tb, bw_root=bw_root)
     exc_type = type(exc).__name__
 
     # 显式标注为下游契约自检阶段：即使抛出的是校验类异常，也属于上游生成器输出违约的工具内部缺陷
     if stage == 'contract-self-check':
-        entry = aek_frames[-1] if aek_frames else {
+        entry = bw_frames[-1] if bw_frames else {
             'relPath': 'assets/issue-feedback/scripts/fault_classifier.py',
             'line': 1,
             'func': 'contract_self_check',
@@ -222,12 +222,12 @@ def classify_exception(
             'classification': CLASSIFICATION_INTERNAL,
             'reportable': True,
             'category': 'contract-self-check-failure',
-            'errorCode': 'AEK_CONTRACT_SELF_CHECK',
+            'errorCode': 'BW_CONTRACT_SELF_CHECK',
             'exceptionType': exc_type,
             'entryRelPath': entry['relPath'],
             'entryFunc': entry['func'],
             'operator': operator,
-            'frames': aek_frames or [entry],
+            'frames': bw_frames or [entry],
             'reason': 'tool-generated-artifact-failed-self-check',
         }
 
@@ -251,7 +251,7 @@ def classify_exception(
         }
 
     # 没有本工具栈帧，或最内层非标准库责任栈帧在外部目标仓库代码中
-    if not aek_frames or innermost_origin == 'external':
+    if not bw_frames or innermost_origin == 'external':
         return {
             'classification': CLASSIFICATION_DOMAIN,
             'reportable': False,
@@ -262,10 +262,10 @@ def classify_exception(
             'entryFunc': None,
             'operator': operator,
             'frames': [],
-            'reason': 'external-or-non-aek-origin',
+            'reason': 'external-or-non-bw-origin',
         }
 
-    entry = aek_frames[-1]
+    entry = bw_frames[-1]
     if isinstance(exc, OSError) and not isinstance(exc, FileNotFoundError):
         err_no = getattr(exc, 'errno', None)
         if err_no is None or err_no in SANDBOX_COMPAT_ERRNOS or isinstance(exc, PermissionError):
@@ -273,12 +273,12 @@ def classify_exception(
                 'classification': CLASSIFICATION_INTERNAL,
                 'reportable': True,
                 'category': 'sandbox-io-incompatibility',
-                'errorCode': 'AEK_SANDBOX_IO',
+                'errorCode': 'BW_SANDBOX_IO',
                 'exceptionType': exc_type,
                 'entryRelPath': entry['relPath'],
                 'entryFunc': entry['func'],
                 'operator': operator,
-                'frames': aek_frames,
+                'frames': bw_frames,
                 'reason': 'internal-sandbox-syscall-incompatibility',
             }
 
@@ -286,17 +286,17 @@ def classify_exception(
         'classification': CLASSIFICATION_INTERNAL,
         'reportable': True,
         'category': 'uncaught-runtime-exception',
-        'errorCode': 'AEK_INTERNAL_EXCEPTION',
+        'errorCode': 'BW_INTERNAL_EXCEPTION',
         'exceptionType': exc_type,
         'entryRelPath': entry['relPath'],
         'entryFunc': entry['func'],
         'operator': operator,
-        'frames': aek_frames,
-        'reason': 'uncaught-aek-internal-exception',
+        'frames': bw_frames,
+        'reason': 'uncaught-bw-internal-exception',
     }
 
 
-def classify_outcome(event: dict, *, aek_root: Path | None = None) -> dict:
+def classify_outcome(event: dict, *, bw_root: Path | None = None) -> dict:
     """对结构化诊断结果、门禁结论、契约自检或布局几何核验结果执行分流。"""
     if not isinstance(event, dict):
         return {
@@ -319,7 +319,7 @@ def classify_outcome(event: dict, *, aek_root: Path | None = None) -> dict:
             'classification': CLASSIFICATION_INTERNAL,
             'reportable': True,
             'category': 'contract-self-check-failure',
-            'errorCode': 'AEK_CONTRACT_SELF_CHECK',
+            'errorCode': 'BW_CONTRACT_SELF_CHECK',
             'exceptionType': str(event.get('exceptionType') or 'ContractSelfCheckError'),
             'entryRelPath': entry_rel,
             'entryFunc': entry_func,
@@ -341,7 +341,7 @@ def classify_outcome(event: dict, *, aek_root: Path | None = None) -> dict:
                 'classification': CLASSIFICATION_INTERNAL,
                 'reportable': True,
                 'category': 'layout-geometry-collision',
-                'errorCode': 'AEK_LAYOUT_COLLISION',
+                'errorCode': 'BW_LAYOUT_COLLISION',
                 'exceptionType': 'LayoutGeometryCollisionError',
                 'entryRelPath': entry_rel,
                 'entryFunc': entry_func,

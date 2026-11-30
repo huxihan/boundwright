@@ -1,7 +1,7 @@
 """模块 3（understanding-model）对外显式公开导出入口。
 
 下游模块（模块 4 document-expression、模块 5 repo-hardening）跨模块复用模型原语、
-不可变快照存储、单轨 3.0 投影与校验接口时，必须统一经本模块导入，禁止直引模块 3 内部私有实现脚本。
+不可变快照存储、单轨语义投影与校验接口时，必须统一经本模块导入，禁止直引模块 3 内部私有实现脚本。
 """
 from knowledge_refs import question_refs, related_questions
 from knowledge_views import projection, require_projection

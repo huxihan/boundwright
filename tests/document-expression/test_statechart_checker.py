@@ -191,7 +191,7 @@ class IrTests(unittest.TestCase):
             build_ir(model)
         proj = project(load('community'))
         proj['contractVersion'] = '2.0'
-        with self.assertRaisesRegex(ModelError, '3.0'):
+        with self.assertRaisesRegex(ModelError, '1.0'):
             check(proj)
 
     def test_unready_modules_keep_only_l0(self):

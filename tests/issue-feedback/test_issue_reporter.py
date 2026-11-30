@@ -50,7 +50,7 @@ class IssueReporterTests(unittest.TestCase):
             'classification': 'TOOL_INTERNAL_FAULT',
             'reportable': True,
             'category': 'uncaught-runtime-exception',
-            'errorCode': 'AEK_INTERNAL_EXCEPTION',
+            'errorCode': 'BW_INTERNAL_EXCEPTION',
             'exceptionType': 'KeyError',
             'entryRelPath': 'assets/document-expression/scripts/statechart_checker.py',
             'entryFunc': 'analyze_machine',
@@ -104,7 +104,7 @@ class IssueReporterTests(unittest.TestCase):
                 env={},
             )
             self.assertEqual('preview-ready-awaiting-confirm', draft['status'])
-            self.assertIn('aek-repro-v1', draft['preview']['body'])
+            self.assertIn('bw-repro', draft['preview']['body'])
             self.assertEqual([], gh.calls)
 
             # 2) 用户拒绝：终止外发，不调用 gh
@@ -150,7 +150,7 @@ class IssueReporterTests(unittest.TestCase):
             )
             self.assertEqual('created-issue', first['status'])
             self.assertEqual(88, first['issueNumber'])
-            self.assertEqual('aek-fault:77aaf5125ccf', first['fingerprint'])
+            self.assertEqual('bw-fault:e5bafb718957', first['fingerprint'])
 
             # 冷却窗口内再次触发同一故障：本地直接跳过，零远端调用
             gh_second = MockGhStub(created_num=89)
@@ -190,7 +190,7 @@ class IssueReporterTests(unittest.TestCase):
                 'assets/document-expression/scripts/statechart_checker.py',
                 'analyze_machine',
                 'KeyError',
-                'AEK_INTERNAL_EXCEPTION',
+                'BW_INTERNAL_EXCEPTION',
             )
             gh = MockGhStub(
                 open_issues=[
@@ -238,8 +238,8 @@ class IssueReporterTests(unittest.TestCase):
                 outbox_file = Path(res['outboxPath'])
                 self.assertTrue(outbox_file.is_file())
                 content = outbox_file.read_text(encoding='utf-8')
-                self.assertIn('aek-fault:77aaf5125ccf', content)
-                self.assertIn('```json aek-repro-v1', content)
+                self.assertIn('bw-fault:e5bafb718957', content)
+                self.assertIn('```json bw-repro', content)
 
 
 if __name__ == '__main__':

@@ -35,7 +35,7 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
    - 若尚未生成 `.boundwright/quickstart/request.json`：先确认用户拟聚焦的 **1 个业务子目录**，执行 `bw quickstart --focus <subpath> --workspace .`（其余兄弟业务目录自动归入 `scope.peripheral` 并在后续封为 `L0` 外围黑盒保护区）。
    - 随后按单模块紧凑范围依次渐进加载：
      1. 读 [仓库调查规程](../repository-investigation/SKILL.md)：按聚焦范围与紧凑预算完成只读取证；
-     2. 读 [系统理解与校对规程](../system-understanding/SKILL.md) 与 [标准化理解模型规程](../understanding-model/SKILL.md)：建立单轨 `3.0` 模型，对缺少需求锚点的存量函数聚类生成候选业务意图推断供负责人三选一拍板；
+     2. 读 [系统理解与校对规程](../system-understanding/SKILL.md) 与 [标准化理解模型规程](../understanding-model/SKILL.md)：建立单轨标准理解模型，对缺少需求锚点的存量函数聚类生成候选业务意图推断供负责人三选一拍板；
      3. 读 [蓝图表达规程](../document-expression/SKILL.md)：生成含「项目理解」首屏（先需求后实现）的双轨蓝图，运行 `bw serve --workspace .`（或 `bw open --workspace .`）供用户交互审阅与拍板；
      4. 读 [仓库硬化规程](../repo-hardening/SKILL.md)：运行 `bw plan`、`bw record-run` 与 `bw verify --workspace . --require-runtime`，锁死最小回归与 `L0` 越界拦截。
 
@@ -43,7 +43,7 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
    - `uninitialized`（明确要求全仓盘点）：仅读 [仓库调查规程](../repository-investigation/SKILL.md)；
    - `investigated`：仅读 [系统理解与校对规程](../system-understanding/SKILL.md)；
    - `understanding-draft`：仅读 [标准化理解模型规程](../understanding-model/SKILL.md)；
-   - `modeled-v3` / `blueprint-pending-approval` / `stale-needs-review`：仅读 [蓝图表达规程](../document-expression/SKILL.md)，启动 `bw serve --workspace .` 引导用户在蓝图台审阅并拍板；
+   - `modeled` / `blueprint-pending-approval` / `stale-needs-review`：仅读 [蓝图表达规程](../document-expression/SKILL.md)，启动 `bw serve --workspace .` 引导用户在蓝图台审阅并拍板；
    - `approved-pending-hardening`：仅读 [仓库硬化规程](../repo-hardening/SKILL.md)，完成 `bw plan` 与 `bw record-run`。
 
 3. **已硬化仓库增量需求评估与最小回归（`stage == "hardened-clean"` 或 `"hardened-needs-route"`）**

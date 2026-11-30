@@ -1,6 +1,6 @@
-# 仓库硬化契约 1.0（`hardening-v1`）
+# 仓库硬化契约（单轨 1.0）
 
-第五模块 `repo-hardening` 同时消费模块 1 的调查技术画像（`technicalProfile`）与模块 4 绑定模型摘要且经负责人拍板的 `statechart-ir.json`（`contractVersion="3.0"`），将业务模型契约与治理挡位转化为**顺应目标仓库原生技术栈的分层最小回归测试账本、默认拒绝（Default-Deny）范围与边界门禁、双粒度存量豁免棘轮及最小回归命令路由**。
+第五模块 `repo-hardening` 同时消费模块 1 的调查技术画像（`technicalProfile`）与模块 4 绑定模型摘要且经负责人拍板的 `statechart-ir.json`（`contractVersion="1.0"`），将业务模型契约与治理挡位转化为**顺应目标仓库原生技术栈的分层最小回归测试账本、默认拒绝（Default-Deny）范围与边界门禁、双粒度存量豁免棘轮及最小回归命令路由**。
 
 模块 5 自身的规划、对账、门禁与路由脚本保持 **100% Python 3 标准库（零第三方 `pip` 依赖）**；落入目标仓库的单测、契约测试、定向 E2E 测试与边界配置 **100% 使用目标仓自身原生语言与测试框架**。
 
@@ -21,7 +21,7 @@
 
 ## 上游准入与写前安全约束
 
-1. **双源对齐**：必须同时提供至少一份含 `technicalProfile` 的模块 1 调查记录（或画像对象）与一份 `contractVersion="3.0"` 的 `statechart-ir.json`。
+1. **双源对齐**：必须同时提供至少一份含 `technicalProfile` 的模块 1 调查记录（或画像对象）与一份 `contractVersion="1.0"` 的 `statechart-ir.json`。
 2. **治理状态强制门禁**：
    - 任何模块处于 `needs-review`（或重算 `module_binding` 与 `decision.approvedDigest` 失配）时，立即阻断下发硬化任务；
    - 目标模块处于 `draft` 未拍板状态时，立即阻断下发强制改造任务；
@@ -37,7 +37,7 @@
 | `manifestId` | 非空字符串，系列内稳定身份 |
 | `generatedAt` | 带时区 ISO 8601 时间戳 |
 | `project` | `{id, name}`，与 `statechart-ir.project` 一致 |
-| `upstream` | `{statechartIr: {irVersion, contractVersion: "3.0", digest, model}, investigations: [{id, seriesId, round, digest}]}` |
+| `upstream` | `{statechartIr: {irVersion, contractVersion: "1.0", digest, model}, investigations: [{id, seriesId, round, digest}]}` |
 | `hostStack` | `{languages[], packageManager, monorepoProjects[], unitRunner, contractRunner, smokeRunner, linter, tsconfigPaths[], profileRefs[]}` |
 | `sourceAnchors` | `{mode: "workspace"\|"historical", allVerified: bool, files: [{path, expectedDigest, actualDigest, digestScope, status, materialRef}]}` |
 | `existingHandwrittenTests` | `[{path, sha256, discoveredFrom, protection: "preserve-never-overwrite"}]` |

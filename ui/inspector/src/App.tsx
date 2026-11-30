@@ -90,7 +90,7 @@ export function App({
   const [submittingQuickstart, setSubmittingQuickstart] = useState<boolean>(false);
 
   const { ir, config } = livePayload;
-  const storageKey = `aek-inspector-v4:${ir.model.modelId}@${ir.model.revision}`;
+  const storageKey = `bw-inspector:${ir.model.modelId}@${ir.model.revision}`;
 
   const readyModules = useMemo(() => ir.modules.filter((m) => m.ready), [ir.modules]);
   const pendingModules = useMemo(() => ir.modules.filter((m) => !m.ready), [ir.modules]);
@@ -674,13 +674,13 @@ export function App({
         : '离线静态快照';
 
   return (
-    <div className="aek-app-shell">
-      <header className="aek-topbar">
-        <div className="aek-topbar-brand">
-          <span className="aek-brand-dot" />
+    <div className="bw-app-shell">
+      <header className="bw-topbar">
+        <div className="bw-topbar-brand">
+          <span className="bw-brand-dot" />
           <div>
-            <h1 className="aek-project-title">{config.title}</h1>
-            <div className="aek-project-meta">
+            <h1 className="bw-project-title">{config.title}</h1>
+            <div className="bw-project-meta">
               面向：{config.audience}
               {engineerMode && (
                 <span>
@@ -697,22 +697,22 @@ export function App({
         </div>
 
         {/* 四维认知工作区切换（默认首屏：项目理解） */}
-        <nav className="aek-workspace-nav" id="workspace-tabs" aria-label="功能视图切换">
+        <nav className="bw-workspace-nav" id="workspace-tabs" aria-label="功能视图切换">
           <button
             type="button"
             data-workspace="understanding"
-            className={`aek-ws-tab ${workspace === 'understanding' ? 'is-active' : ''}`}
+            className={`bw-ws-tab ${workspace === 'understanding' ? 'is-active' : ''}`}
             onClick={() => setWorkspace('understanding')}
           >
             <span>项目理解</span>
             {orphanTodoCount > 0 && (
-              <span className="aek-ws-count is-warn">{orphanTodoCount}</span>
+              <span className="bw-ws-count is-warn">{orphanTodoCount}</span>
             )}
           </button>
           <button
             type="button"
             data-workspace="flow"
-            className={`aek-ws-tab ${workspace === 'flow' ? 'is-active' : ''}`}
+            className={`bw-ws-tab ${workspace === 'flow' ? 'is-active' : ''}`}
             onClick={() => setWorkspace('flow')}
           >
             业务与流转
@@ -720,7 +720,7 @@ export function App({
           <button
             type="button"
             data-workspace="governance"
-            className={`aek-ws-tab ${workspace === 'governance' ? 'is-active' : ''}`}
+            className={`bw-ws-tab ${workspace === 'governance' ? 'is-active' : ''}`}
             onClick={() => setWorkspace('governance')}
           >
             改造与约束
@@ -728,19 +728,19 @@ export function App({
           <button
             type="button"
             data-workspace="todos"
-            className={`aek-ws-tab ${workspace === 'todos' ? 'is-active' : ''}`}
+            className={`bw-ws-tab ${workspace === 'todos' ? 'is-active' : ''}`}
             onClick={() => setWorkspace('todos')}
           >
             <span>协同执行台</span>
-            <span className="aek-ws-count">{totalActiveTodoCount}</span>
+            <span className="bw-ws-count">{totalActiveTodoCount}</span>
           </button>
         </nav>
 
-        <div className="aek-topbar-controls">
-          <span className={`aek-runtime-pill mode-${capabilities.mode}`} id="runtime-mode-badge">
+        <div className="bw-topbar-controls">
+          <span className={`bw-runtime-pill mode-${capabilities.mode}`} id="runtime-mode-badge">
             {runtimeBadgeLabel}
           </span>
-          <label className="aek-eng-toggle" title="展开代码文件路径、内部标识与核对参数">
+          <label className="bw-eng-toggle" title="展开代码文件路径、内部标识与核对参数">
             <input
               type="checkbox"
               checked={engineerMode}
@@ -760,12 +760,12 @@ export function App({
 
       {/* 模块切换条（项目理解、业务与流转、改造与约束共用） */}
       {workspace !== 'todos' && ir.model.modelId !== 'uninitialized-bootstrap' && (
-        <nav className="aek-module-bar" aria-label="模块范围切换">
-          <div className="aek-scope-pills" id="scope-tabs">
+        <nav className="bw-module-bar" aria-label="模块范围切换">
+          <div className="bw-scope-pills" id="scope-tabs">
             <button
               type="button"
               data-scope="l0"
-              className={`aek-mod-pill ${activeScope === 'l0' ? 'is-active' : ''}`}
+              className={`bw-mod-pill ${activeScope === 'l0' ? 'is-active' : ''}`}
               onClick={() => {
                 setActiveScope('l0');
                 setPendingDropdownOpen(false);
@@ -782,7 +782,7 @@ export function App({
                   key={m.id}
                   type="button"
                   data-scope={scopeKey}
-                  className={`aek-mod-pill ${activeScope === scopeKey ? 'is-active' : ''}`}
+                  className={`bw-mod-pill ${activeScope === scopeKey ? 'is-active' : ''}`}
                   onClick={() => {
                     setActiveScope(scopeKey);
                     setPendingDropdownOpen(false);
@@ -790,9 +790,9 @@ export function App({
                 >
                   <span>{cleanModuleName(m)}</span>
                   {attn > 0 ? (
-                    <span className="aek-attn-badge">{attn}</span>
+                    <span className="bw-attn-badge">{attn}</span>
                   ) : (
-                    <span className="aek-ok-dot" title="无异常" />
+                    <span className="bw-ok-dot" title="无异常" />
                   )}
                 </button>
               );
@@ -807,7 +807,7 @@ export function App({
                     key={m.id}
                     type="button"
                     data-scope={scopeKey}
-                    className={`aek-mod-pill is-pending-pill ${activeScope === scopeKey ? 'is-active' : ''}`}
+                    className={`bw-mod-pill is-pending-pill ${activeScope === scopeKey ? 'is-active' : ''}`}
                     onClick={() => setActiveScope(scopeKey)}
                   >
                     {cleanModuleName(m)}（未展开）
@@ -816,10 +816,10 @@ export function App({
               })}
 
             {pendingModules.length > 2 && (
-              <div className="aek-dropdown-wrap">
+              <div className="bw-dropdown-wrap">
                 <button
                   type="button"
-                  className={`aek-mod-pill is-pending-pill ${
+                  className={`bw-mod-pill is-pending-pill ${
                     activeModule && !activeModule.ready ? 'is-active' : ''
                   }`}
                   onClick={() => setPendingDropdownOpen((v) => !v)}
@@ -829,20 +829,20 @@ export function App({
                     : `其他保护模块 (${pendingModules.length}) ▾`}
                 </button>
                 {pendingDropdownOpen && (
-                  <div className="aek-dropdown-menu">
+                  <div className="bw-dropdown-menu">
                     {pendingModules.map((m) => (
                       <button
                         key={m.id}
                         type="button"
                         data-scope={`mod:${m.id}`}
-                        className="aek-dropdown-item"
+                        className="bw-dropdown-item"
                         onClick={() => {
                           setActiveScope(`mod:${m.id}`);
                           setPendingDropdownOpen(false);
                         }}
                       >
                         <span>{cleanModuleName(m)}</span>
-                        <span className="aek-muted-tag">保护边界</span>
+                        <span className="bw-muted-tag">保护边界</span>
                       </button>
                     ))}
                   </div>
@@ -852,7 +852,7 @@ export function App({
           </div>
 
           {workspace === 'flow' && (
-            <div className="aek-filter-seg" id="filter-tabs" role="group" aria-label="流转筛选">
+            <div className="bw-filter-seg" id="filter-tabs" role="group" aria-label="流转筛选">
               {(
                 [
                   ['all', '全部流转'],
@@ -865,7 +865,7 @@ export function App({
                   type="button"
                   data-filter={key}
                   aria-pressed={activeFilter === key}
-                  className={`aek-seg-btn ${activeFilter === key ? 'is-active' : ''}`}
+                  className={`bw-seg-btn ${activeFilter === key ? 'is-active' : ''}`}
                   onClick={() => setActiveFilter(key)}
                 >
                   {label}
@@ -876,7 +876,7 @@ export function App({
         </nav>
       )}
 
-      <main className="aek-main-container">
+      <main className="bw-main-container">
         {workspace === 'understanding' && (
           <UnderstandingView
             ir={ir}
@@ -900,16 +900,16 @@ export function App({
         )}
 
         {workspace === 'flow' && (
-          <div className="aek-view-stack" id="flow-view">
+          <div className="bw-view-stack" id="flow-view">
             {/* Full-Row Module Description Header */}
-            <div className="aek-context-header">
-              <div className="aek-context-text">
+            <div className="bw-context-header">
+              <div className="bw-context-text">
                 <h2>
                   {activeScope === 'l0'
                     ? '系统模块职责与协作全景'
                     : cleanModuleName(activeModule!)}
                 </h2>
-                <p className="aek-section-desc">
+                <p className="bw-section-desc">
                   {activeScope === 'l0'
                     ? ir.scope
                     : `${activeModule?.purpose || ''} · 边界：${activeModule?.boundary || '已定界'}`}
@@ -918,13 +918,13 @@ export function App({
             </div>
 
             {activeSpotlight && (
-              <div className="aek-active-spotlight-bar">
+              <div className="bw-active-spotlight-bar">
                 <div>
                   <strong>路径高亮：{activeSpotlight.title}</strong> — {activeSpotlight.detail}
                 </div>
                 <button
                   type="button"
-                  className="aek-ghost-btn is-active"
+                  className="bw-ghost-btn is-active"
                   onClick={() => setActiveSpotlight(null)}
                 >
                   退出高亮
@@ -933,8 +933,8 @@ export function App({
             )}
 
             {/* Full-Width Diagram Card */}
-            <div className="aek-canvas-card">
-              <div className="aek-canvas-card-header">
+            <div className="bw-canvas-card">
+              <div className="bw-canvas-card-header">
                 <div>
                   <h3 id="canvas-title">
                     {activeScope === 'l0'
@@ -943,7 +943,7 @@ export function App({
                         ? currentMachine.name
                         : `${cleanModuleName(activeModule!)} · 说明`}
                   </h3>
-                  <p className="aek-canvas-subtitle" id="canvas-subtitle">
+                  <p className="bw-canvas-subtitle" id="canvas-subtitle">
                     {activeScope === 'l0'
                       ? '展示各业务模块职责边界与跨模块交接关系'
                       : !activeModule?.ready
@@ -955,7 +955,7 @@ export function App({
                 </div>
 
                 {moduleMachines.length > 1 && (
-                  <div className="aek-machine-tabs" role="tablist" aria-label="模块内多流程图切换">
+                  <div className="bw-machine-tabs" role="tablist" aria-label="模块内多流程图切换">
                     {moduleMachines.map((sm) => {
                       const riskCount = sm.summary.DRIFT + sm.summary.GAP;
                       return (
@@ -965,13 +965,13 @@ export function App({
                           data-machine-tab={sm.id}
                           role="tab"
                           aria-selected={currentMachine?.id === sm.id}
-                          className={`aek-machine-tab ${
+                          className={`bw-machine-tab ${
                             currentMachine?.id === sm.id ? 'is-active' : ''
                           }`}
                           onClick={() => setActiveMachineId(sm.id)}
                         >
                           <span>{sm.name}</span>
-                          {riskCount > 0 && <span className="aek-tab-dot">{riskCount}</span>}
+                          {riskCount > 0 && <span className="bw-tab-dot">{riskCount}</span>}
                         </button>
                       );
                     })}
@@ -981,25 +981,25 @@ export function App({
 
               {(() => {
                 const summaryStripNode = (
-                  <div className="aek-status-strip" id="summary-strip" aria-live="polite">
-                    <span className="aek-stat-chip chip-VERIFIED" data-status-count="VERIFIED">
+                  <div className="bw-status-strip" id="summary-strip" aria-live="polite">
+                    <span className="bw-stat-chip chip-VERIFIED" data-status-count="VERIFIED">
                       已核实 <strong>{statusStats.counts.VERIFIED}</strong>
                     </span>
-                    <span className="aek-stat-chip chip-DRIFT" data-status-count="DRIFT">
+                    <span className="bw-stat-chip chip-DRIFT" data-status-count="DRIFT">
                       实现偏差 <strong>{statusStats.counts.DRIFT}</strong>
                     </span>
-                    <span className="aek-stat-chip chip-PLAN" data-status-count="PLAN">
+                    <span className="bw-stat-chip chip-PLAN" data-status-count="PLAN">
                       待实现规划 <strong>{statusStats.counts.PLAN}</strong>
                     </span>
-                    <span className="aek-stat-chip chip-GAP" data-status-count="GAP">
+                    <span className="bw-stat-chip chip-GAP" data-status-count="GAP">
                       待查明 <strong>{statusStats.counts.GAP}</strong>
                     </span>
                     {(engineerMode || statusStats.counts.UNHANDLED_GAP > 0) && (
-                      <span className="aek-stat-chip chip-UNHANDLED" data-status-count="UNHANDLED_GAP">
+                      <span className="bw-stat-chip chip-UNHANDLED" data-status-count="UNHANDLED_GAP">
                         未定义边界 <strong>{statusStats.counts.UNHANDLED_GAP}</strong>
                       </span>
                     )}
-                    <span className="aek-filter-hint" id="filter-notice">
+                    <span className="bw-filter-hint" id="filter-notice">
                       {activeFilter === 'all'
                         ? '展示全部流转'
                         : `已过滤隐藏 ${statusStats.hidden} 条非焦点流转`}
@@ -1069,17 +1069,17 @@ export function App({
                   />
                 ) : (
                   <>
-                    <div className="aek-canvas-toolbar">{summaryStripNode}</div>
-                    <div className="aek-empty-stage" id="diagram-stage">
-                      <div className="aek-empty-box">
+                    <div className="bw-canvas-toolbar">{summaryStripNode}</div>
+                    <div className="bw-empty-stage" id="diagram-stage">
+                      <div className="bw-empty-box">
                         <strong>
                           {activeModule?.ready ? '本模块无需状态流转图' : '本模块处于保护边界状态'}
                         </strong>
                         <p>{activeModule?.purpose}</p>
-                        <p className="aek-muted-note">边界约定：{activeModule?.boundary}</p>
+                        <p className="bw-muted-note">边界约定：{activeModule?.boundary}</p>
                         <button
                           type="button"
-                          className="aek-primary-link-btn"
+                          className="bw-primary-link-btn"
                           onClick={() => setWorkspace('understanding')}
                         >
                           查看本模块业务需求与代码实现对照 →

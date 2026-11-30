@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
-CONTRACT_VERSION = '3.0'
+CONTRACT_VERSION = '1.0'
 # 版本化、只追加的语义对象分组；其余分组为事件或可更新索引。
 GROUPS = ('modules', 'claims', 'elements', 'relations', 'stateMachines', 'architectureSmells')
 SEMANTIC_GROUPS = GROUPS[1:]
@@ -68,7 +68,7 @@ def reanchor_successors(model):
 
 
 def require_contract(model):
-    """单轨契约：遇到非 3.0 输入立即拒绝，不做任何兼容适配。"""
+    """单轨契约：遇到非 1.0 输入立即拒绝，不做任何兼容适配。"""
     version = model.get('contractVersion') if isinstance(model, dict) else None
     if version != CONTRACT_VERSION:
         raise ModelError(f'不支持的契约版本 {version!r}；仅接受 {CONTRACT_VERSION}，旧版本不做兼容')
@@ -82,7 +82,7 @@ def filename(value):
 @lru_cache()
 def work_validator():
     path = Path(__file__).resolve().parents[2] / 'system-understanding/scripts/validate_understanding.py'
-    spec = importlib.util.spec_from_file_location('aek_work_validator', path)
+    spec = importlib.util.spec_from_file_location('bw_work_validator', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.validate

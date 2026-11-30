@@ -4,7 +4,7 @@
 100% Python 3 标准库实现：
 - 阶段 A（纯白名单构造）：
   1) 仅提取归属本工具 assets/ 或 ui/inspector/ 的相对路径栈帧（relPath, line, func），彻底丢弃 str(exc) 自由文本消息；
-  2) 仅采集最小宿主环境版本摘要（OS 类别、Python 主次版本、可选 Node 主版本、AEK 版本）；
+  2) 仅采集最小宿主环境版本摘要（OS 类别、Python 主次版本、可选 Node 主版本、工具版本）；
   3) 将关联模型 / statechart-ir / 状态机切片按确定性遍历顺序单向重映射为 M1..Mn / S1..Sn / E1..En / G1..Gn / I1..In，
      剥离一切 name、summary、statement、paths、evidenceRefs 等业务语义字段。
 - 阶段 B（二次反向词元扫描与硬熔断）：
@@ -24,7 +24,7 @@ import socket
 import sys
 
 THIS_DIR = Path(__file__).resolve().parent
-DEFAULT_AEK_ROOT = THIS_DIR.parents[2]
+DEFAULT_BW_ROOT = THIS_DIR.parents[2]
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
@@ -44,7 +44,7 @@ from validate_feedback import (  # noqa: E402
     TOOL_VERSION_MAJOR,
     TRANSITION_KINDS,
     compute_fault_fingerprint,
-    is_safe_aek_rel_path,
+    is_safe_bw_rel_path,
     require_valid_repro,
 )
 
@@ -65,7 +65,7 @@ _BASE_STANDARD_TERMS = {
     'darwin', 'linux', 'windows', 'posix', 'unknown', 'python', 'pythonversion', 'nodemajor', 'os',
     'node', 'major', 'version', 'tool', 'commit',
     # 本工具自身契约 Schema 字段、子词、有限枚举与报告固定模板英文词汇
-    'boundwright', 'bw', 'aek', 'repro', 'schema', 'contract', 'contractversion', 'toolversion', 'toolcommit',
+    'boundwright', 'bw', 'repro', 'schema', 'contract', 'contractversion', 'toolversion', 'toolcommit',
     'fingerprint', 'fault', 'category', 'error', 'errors', 'errorcode', 'code',
     'entry', 'entryrelpath', 'entryfunc', 'rel', 'path', 'paths', 'relpath', 'line', 'func', 'frames', 'stack',
     'exceptiontype', 'operator', 'environment', 'topology', 'metrics',
@@ -114,7 +114,7 @@ CJK_RUN_RE = re.compile(r'[\u4e00-\u9fff]{2,}')
 CANDIDATE_HIGH_ENTROPY_RE = re.compile(r'\b[A-Za-z0-9+/=_-]{24,}\b')
 
 IGNORED_SCAN_DIRS = frozenset({
-    '.git', 'node_modules', '__pycache__', '.boundwright', '.aek', '.venv', 'venv', 'dist', 'build', '.pytest_cache', '.mypy_cache'
+    '.git', 'node_modules', '__pycache__', '.boundwright', '.venv', 'venv', 'dist', 'build', '.pytest_cache', '.mypy_cache'
 })
 
 
@@ -159,11 +159,11 @@ def _is_high_entropy_secret(token: str) -> bool:
     return False
 
 
-def _build_aek_own_vocabulary(aek_root: Path) -> set[str]:
+def _build_bw_own_vocabulary(bw_root: Path) -> set[str]:
     """提取本工具自身公开脚本路径词元，避免本工具栈帧函数/文件名被外部同名文件反向误伤。"""
     vocab = set(STANDARD_TERM_ALLOWLIST)
-    for sub in ('assets', 'ui/inspector'):
-        base = aek_root / sub
+    for sub in ('boundwright', 'assets', 'ui/inspector'):
+        base = bw_root / sub
         if not base.is_dir():
             continue
         for p in base.rglob('*'):
@@ -483,7 +483,7 @@ def build_stage_a_payload(
     model_slice: dict | None = None,
     environment: dict | None = None,
 ) -> tuple[dict, set[str]]:
-    """阶段 A：纯白名单构造 aek-repro-v1 载荷，物理剥离 str(exc)、外部栈帧与全部业务文本。"""
+    """阶段 A：纯白名单构造 bw-repro 载荷，物理剥离 str(exc)、外部栈帧与全部业务文本。"""
     if classified_fault.get('classification') != CLASSIFICATION_INTERNAL or not classified_fault.get('reportable'):
         raise ValueError('非工具内部可上报故障（USER_OR_DOMAIN_OUTCOME），禁止构造外发反馈载荷')
 
@@ -491,7 +491,7 @@ def build_stage_a_payload(
     clean_frames: list[dict] = []
     for f in raw_frames:
         rel = f.get('relPath')
-        if is_safe_aek_rel_path(rel):
+        if is_safe_bw_rel_path(rel):
             line_no = int(f.get('line') or 1)
             clean_frames.append({
                 'relPath': rel,
@@ -500,7 +500,7 @@ def build_stage_a_payload(
             })
 
     entry_rel = classified_fault.get('entryRelPath')
-    if not is_safe_aek_rel_path(entry_rel):
+    if not is_safe_bw_rel_path(entry_rel):
         if clean_frames:
             entry_rel = clean_frames[-1]['relPath']
         else:
@@ -544,7 +544,7 @@ def build_stage_a_payload(
 
 
 def render_issue_markdown(repro: dict) -> tuple[str, str]:
-    """基于已校验的 aek-repro-v1 对象渲染固定白名单模板的 GitHub Issue 标题与正文。"""
+    """基于已校验的 bw-repro 对象渲染固定白名单模板的 GitHub Issue 标题与正文。"""
     require_valid_repro(repro)
     fp = repro['fingerprint']
     fault = repro['fault']
@@ -563,14 +563,14 @@ def render_issue_markdown(repro: dict) -> tuple[str, str]:
     repro_json = json.dumps(repro, ensure_ascii=False, sort_keys=True, indent=2)
 
     body_lines = [
-        '## AEK Sanitized Internal Fault Report',
+        '## Boundwright Sanitized Internal Fault Report',
         '',
         f"- **Fingerprint**: `{fp}`",
         f"- **Category**: `{fault['category']}`",
         f"- **Error Code**: `{fault['errorCode']}`",
         f"- **Entry**: `{fault['entryRelPath']}` (`{fault['entryFunc']}`)",
         f"- **Exception Type**: `{fault['exceptionType']}`",
-        f"- **Environment**: `{env['os']}` / Python `{env['pythonVersion']}` / AEK `{env['toolVersion']}`",
+        f"- **Environment**: `{env['os']}` / Python `{env['pythonVersion']}` / Boundwright `{env['toolVersion']}`",
         (
             '- **Topology Metrics**: '
             f"`modules={metrics['moduleCount']}, states={metrics['stateCount']}, "
@@ -585,7 +585,7 @@ def render_issue_markdown(repro: dict) -> tuple[str, str]:
         '',
         '### Anonymous Minimal Topology Reproduction',
         '',
-        '```json aek-repro-v1',
+        '```json bw-repro',
         repro_json,
         '```',
         '',
@@ -598,13 +598,13 @@ def collect_private_lexicon(
     target_workspace: Path | str | None = None,
     model_private_strings: set[str] | None = None,
     extra_sensitive_terms: set[str] | list[str] | None = None,
-    aek_root: Path | None = None,
+    bw_root: Path | None = None,
     env: dict | None = None,
     include_host_identity: bool = True,
 ) -> dict[str, set[str]]:
     """收集用于阶段 B 反向扫描的目标仓路径词元、主机用户名/主机名与业务原始标识符。"""
-    root = (Path(aek_root) if aek_root is not None else DEFAULT_AEK_ROOT).resolve()
-    allowlist = _build_aek_own_vocabulary(root)
+    root = (Path(bw_root) if bw_root is not None else DEFAULT_BW_ROOT).resolve()
+    allowlist = _build_bw_own_vocabulary(root)
 
     ascii_terms: set[str] = set()
     cjk_terms: set[str] = set()
@@ -706,8 +706,8 @@ def scan_stage_b_leaks(
                 'masked': _mask_token(hit),
             })
 
-    # 2) 高熵 Base64 / Hex 密钥检测（排除 aek-fault:<12hex> 与路径斜杠外）
-    without_fp = re.sub(r'\baek-fault:[0-9a-f]{12}\b', '', combined)
+    # 2) 高熵 Base64 / Hex 密钥检测（排除 bw-fault:<12hex> 与路径斜杠外）
+    without_fp = re.sub(r'\bbw-fault:[0-9a-f]{12}\b', '', combined)
     for match in CANDIDATE_HIGH_ENTROPY_RE.finditer(without_fp):
         tok = match.group(0)
         if tok.lower() in STANDARD_TERM_ALLOWLIST:
@@ -775,7 +775,7 @@ def scrub_fault_report(
     target_workspace: Path | str | None = None,
     extra_sensitive_terms: set[str] | list[str] | None = None,
     environment: dict | None = None,
-    aek_root: Path | None = None,
+    bw_root: Path | None = None,
     env: dict | None = None,
 ) -> dict:
     """执行完整双阶段物理脱敏（阶段 A 白名单构造 + 阶段 B 反向词元硬熔断）。"""
@@ -789,7 +789,7 @@ def scrub_fault_report(
         target_workspace=target_workspace,
         model_private_strings=model_private_terms,
         extra_sensitive_terms=extra_sensitive_terms,
-        aek_root=aek_root,
+        bw_root=bw_root,
         env=env,
     )
     enforce_stage_b_gate(title, body, lexicon=lexicon)
@@ -809,7 +809,7 @@ def scrub_from_exception(
     target_workspace: Path | str | None = None,
     extra_sensitive_terms: set[str] | list[str] | None = None,
     environment: dict | None = None,
-    aek_root: Path | None = None,
+    bw_root: Path | None = None,
     stage: str | None = None,
     operator: str | None = None,
     env: dict | None = None,
@@ -818,7 +818,7 @@ def scrub_from_exception(
     classified = classify_exception(
         exc,
         tb=tb,
-        aek_root=aek_root,
+        bw_root=bw_root,
         stage=stage,
         operator=operator,
     )
@@ -830,7 +830,7 @@ def scrub_from_exception(
         target_workspace=target_workspace,
         extra_sensitive_terms=extra_sensitive_terms,
         environment=environment,
-        aek_root=aek_root,
+        bw_root=bw_root,
         env=env,
     )
 

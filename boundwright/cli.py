@@ -226,12 +226,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
         if args.sync_branch:
             sync_res = sync_current_branch_slot(ws)
-            if not args.daemon and not args.foreground:
-                if args.json:
-                    print(json.dumps(sync_res, ensure_ascii=False, indent=2))
-                else:
-                    print(f"已同步当前分支槽位: {sync_res['baseline']['branch']} ({sync_res['baseline']['slot']})")
-                return 0
+            if args.json:
+                print(json.dumps(sync_res, ensure_ascii=False, indent=2))
+            else:
+                print(f"已同步当前分支槽位: {sync_res['baseline']['branch']} ({sync_res['baseline']['slot']})")
+            return 0
 
         if args.foreground:
             existing = probe_running_server(ws)
@@ -282,7 +281,7 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
     try:
         res = run_bootstrap(
             Path(args.workspace),
-            auto_host=not args.no_auto_host,
+            auto_host=bool(args.auto_host),
             start_server=args.serve,
             port=args.port,
         )
@@ -314,15 +313,11 @@ def _cmd_hook(args: argparse.Namespace) -> int:
     return int(hook_main(argv))
 
 
-def _forward_hardening(subcommand: str, raw_args: list[str]) -> int:
+def _cmd_hardening(args: argparse.Namespace) -> int:
     ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
     import hardening_cli  # noqa: WPS433
 
-    try:
-        hardening_cli.main([subcommand, *raw_args])
-        return 0
-    except SystemExit as exc:
-        return int(exc.code) if isinstance(exc.code, int) else (1 if exc.code else 0)
+    return int(hardening_cli.dispatch_hardening(args))
 
 
 def _cmd_feedback(args: argparse.Namespace) -> int:
@@ -331,8 +326,9 @@ def _cmd_feedback(args: argparse.Namespace) -> int:
     import issue_reporter  # noqa: WPS433
 
     action = args.feedback_action or 'status'
+    json_flag = ['--json'] if getattr(args, 'json', False) else []
     if action == 'report':
-        argv: list[str] = ['--workspace', args.workspace, '--fault', args.fault]
+        argv: list[str] = ['--workspace', args.workspace, '--fault', args.fault, *json_flag]
         if args.model:
             argv.extend(['--model', args.model])
         if args.confirm:
@@ -342,9 +338,9 @@ def _cmd_feedback(args: argparse.Namespace) -> int:
         return int(issue_reporter.main(argv))
 
     if action == 'terms':
-        return int(consent_store.main(['terms', *(['--json'] if args.json else [])]))
+        return int(consent_store.main(['terms', *json_flag]))
     if action == 'status':
-        return int(consent_store.main(['status', '--workspace', args.workspace]))
+        return int(consent_store.main(['status', '--workspace', args.workspace, *json_flag]))
     if action == 'grant':
         argv = [
             'grant',
@@ -356,12 +352,13 @@ def _cmd_feedback(args: argparse.Namespace) -> int:
             args.terms_version,
             '--target-repo',
             args.target_repo,
+            *json_flag,
         ]
         if args.agree_terms:
             argv.append('--agree-terms')
         return int(consent_store.main(argv))
     if action == 'revoke':
-        return int(consent_store.main(['revoke', '--workspace', args.workspace]))
+        return int(consent_store.main(['revoke', '--workspace', args.workspace, *json_flag]))
     return 1
 
 
@@ -424,6 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_diff = sub.add_parser('diff', help='对比两份 statechart-ir.json 的演进进展与架构退步账单')
     p_diff.add_argument('--old-ir', required=True, help='基线 statechart-ir.json 路径')
     p_diff.add_argument('--new-ir', required=True, help='最新 statechart-ir.json 路径')
+    p_diff.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_diff.set_defaults(handler=_cmd_diff)
 
     p_apply = sub.add_parser('apply', help='校验 Git 分支与源码基准后受控执行蓝图操作意图单（ACT-xxxx）')
@@ -437,10 +435,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser('serve', help='启动或幂等复用本机零依赖动态交互式蓝图守护服务（HTTP + SSE）')
     p_serve.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
     p_serve.add_argument('--port', type=int, default=0, help='指定本机监听端口（默认 0 自动分配空闲端口）')
-    p_serve.add_argument('--daemon', action='store_true', help='以独立后台守护进程启动并立即返回（默认行为）')
-    p_serve.add_argument('--foreground', action='store_true', help='在前台阻塞运行服务')
-    p_serve.add_argument('--stop', action='store_true', help='停止当前工作区存活的后台蓝图服务')
-    p_serve.add_argument('--sync-branch', action='store_true', help='将蓝图快照同步绑定至当前 Git 分支槽位')
+    serve_mode = p_serve.add_mutually_exclusive_group()
+    serve_mode.add_argument('--daemon', action='store_true', help='以独立后台守护进程启动并立即返回（默认行为）')
+    serve_mode.add_argument('--foreground', action='store_true', help='在前台阻塞运行服务')
+    serve_mode.add_argument('--stop', action='store_true', help='停止当前工作区存活的后台蓝图服务')
+    serve_mode.add_argument('--sync-branch', action='store_true', help='将蓝图快照同步绑定至当前 Git 分支槽位')
     p_serve.add_argument('--browser', action='store_true', help='启动后自动调用系统默认浏览器打开')
     p_serve.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_serve.set_defaults(handler=_cmd_serve)
@@ -453,8 +452,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_boot = sub.add_parser('bootstrap', help='一键自检环境、自动探测宿主挂载原生插件/技能并注册当前业务仓库')
     p_boot.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
-    p_boot.add_argument('--auto-host', action='store_true', help='自动探测并非破坏性安装宿主插件与工作区技能（默认开启）')
-    p_boot.add_argument('--no-auto-host', action='store_true', help='仅注册工作区，跳过宿主目录挂载')
+    p_boot.add_argument(
+        '--auto-host',
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help='自动探测并非破坏性安装宿主插件与工作区技能（默认开启，可用 --no-auto-host 关闭）',
+    )
     p_boot.add_argument('--serve', action='store_true', help='同时在后台幂等启动或复用 bw serve 实时蓝图服务')
     p_boot.add_argument('--port', type=int, default=0, help='指定后台蓝图服务端口（默认自动分配）')
     p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
@@ -469,58 +472,49 @@ def build_parser() -> argparse.ArgumentParser:
     p_hook.add_argument('--workspace', help='显式覆盖工作区根目录')
     p_hook.set_defaults(handler=_cmd_hook)
 
-    for h_cmd, h_help in (
-        ('plan', '对齐模块 1 技术画像与模块 4 状态图生成 .boundwright/hardening/ 初始快照'),
-        ('verify', '执行范围、导入边界、模板新鲜度、覆盖账本与棘轮门禁核验'),
-        ('route', '按改动波及半径计算最小必跑宿主原生回归命令'),
-        ('record-run', '执行宿主原生测试命令并封存源码摘要绑定的实跑回执'),
-        ('tighten', '单向收紧已降低违规计数的双粒度存量豁免棘轮基线'),
-        ('audit-packet', '导出供无上下文独立 AI 盲审的结构化验真证据包'),
-    ):
-        sub.add_parser(h_cmd, help=h_help, add_help=False)
+    ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
+    import hardening_cli  # noqa: WPS433
+
+    hardening_cli.register_hardening_subparsers(sub, handler=_cmd_hardening)
 
     p_fb = sub.add_parser('feedback', help='管理默认关闭（Opt-in）的开源脱敏诊断反馈授权与故障上报')
     p_fb.add_argument('--workspace', default='.', help='目标工作区根目录')
+    p_fb.add_argument('--json', action='store_true', help='输出结构化 JSON')
     fb_sub = p_fb.add_subparsers(dest='feedback_action')
 
     fb_st = fb_sub.add_parser('status', help='查看当前工作区有效授权状态')
-    fb_st.add_argument('--workspace', default='.', help='目标工作区根目录')
+    fb_st.add_argument('--workspace', default=argparse.SUPPRESS, help='目标工作区根目录')
+    fb_st.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     fb_terms = fb_sub.add_parser('terms', help='输出开源脱敏诊断反馈同意条款全文')
-    fb_terms.add_argument('--json', action='store_true', help='以 JSON 格式输出条款元数据与正文')
+    fb_terms.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='以 JSON 格式输出条款元数据与正文')
 
     fb_grant = fb_sub.add_parser('grant', help='显式同意条款并设置 preview-confirm 或 auto-submit 模式')
-    fb_grant.add_argument('--workspace', default='.', help='目标工作区根目录')
+    fb_grant.add_argument('--workspace', default=argparse.SUPPRESS, help='目标工作区根目录')
     fb_grant.add_argument('--mode', choices=('preview-confirm', 'auto-submit'), required=True)
     fb_grant.add_argument('--agree-terms', action='store_true', help='确认用户已审阅并显式勾选同意条款')
     fb_grant.add_argument('--terms-version', default='1.0', help='条款版本号')
     fb_grant.add_argument('--target-repo', default='huxihan/boundwright', help='上游仓库标识')
+    fb_grant.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     fb_rev = fb_sub.add_parser('revoke', help='一键撤回诊断反馈授权并恢复为 off')
-    fb_rev.add_argument('--workspace', default='.', help='目标工作区根目录')
+    fb_rev.add_argument('--workspace', default=argparse.SUPPRESS, help='目标工作区根目录')
+    fb_rev.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     fb_rep = fb_sub.add_parser('report', help='对工具自身内部异常执行双阶段脱敏与查重上报/离线落盘')
-    fb_rep.add_argument('--workspace', default='.', help='目标工作区根目录')
+    fb_rep.add_argument('--workspace', default=argparse.SUPPRESS, help='目标工作区根目录')
     fb_rep.add_argument('--fault', required=True, help='结构化故障 JSON 路径')
     fb_rep.add_argument('--model', help='可选关联模型切片 JSON 路径')
     fb_rep.add_argument('--confirm', choices=('yes', 'no'), help='preview-confirm 当次人工确认')
     fb_rep.add_argument('--cooldown-seconds', type=float, help='同指纹冷却秒数')
+    fb_rep.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     p_fb.set_defaults(handler=_cmd_feedback)
     return parser
 
 
-HARDENING_SUBCOMMANDS = frozenset({'plan', 'verify', 'route', 'record-run', 'tighten', 'audit-packet'})
-
-
 def main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
-    if raw and raw[0] in HARDENING_SUBCOMMANDS:
-        code = _forward_hardening(raw[0], raw[1:])
-        if argv is None:
-            raise SystemExit(code)
-        return code
-
     parser = build_parser()
     args = parser.parse_args(raw)
     code = int(args.handler(args))

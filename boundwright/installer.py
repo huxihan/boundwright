@@ -183,6 +183,7 @@ def _write_managed_dir(target_dir: Path, files: dict[str, bytes], *, role: str) 
             old_file = target_dir / old_rel
             if old_file.is_file():
                 old_file.unlink()
+                _prune_empty_parents(old_file.parent, target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
 
     digests: dict[str, str] = {}
@@ -207,7 +208,7 @@ def _write_managed_dir(target_dir: Path, files: dict[str, bytes], *, role: str) 
 def resolve_global_skills_root(explicit_global_dir: Path | str | None = None) -> Path:
     if explicit_global_dir is not None:
         return Path(explicit_global_dir).resolve()
-    env_override = os.environ.get('BW_GLOBAL_SKILLS_DIR') or os.environ.get('AEK_GLOBAL_SKILLS_DIR')
+    env_override = os.environ.get('BW_GLOBAL_SKILLS_DIR')
     if env_override:
         return Path(env_override).resolve()
     return (Path.home() / '.agents/skills').resolve()

@@ -1,15 +1,15 @@
-# 第三模块：标准化系统理解模型（单轨 3.0）
+# 第三模块：标准化系统理解模型
 
 模块 2 确定业务划分后，每个已定模块对应一个理解子任务。第三模块把已有理解深化为统一知识结构：用途、参与者、对象、规则、场景与结果、**一等公民分层状态机**、跨模块交接、技术约束、现状与规划；同时记录**代码归属三桶**与**四类业务架构与可验证性病灶**。共享对象和关系统一引用，分类、状态机和页面数不改变业务模块数量。
 
 - [工作入口](../../assets/understanding-model/SKILL.md)
-- [3.0 模型契约](../../assets/understanding-model/contracts/understanding-model-v3.md)与[任务契约](../../assets/understanding-model/contracts/module-tasks-v1.md)
+- [模型契约](../../assets/understanding-model/contracts/understanding-model.md)与[任务契约](../../assets/understanding-model/contracts/module-tasks.md)
 - [接入、保存、修订与恢复](../../assets/understanding-model/references/storage.md)
 - 示例：[快照提交协议](../../assets/understanding-model/contracts/examples/snapshot-protocol.json)、[多模块社区业务](../../assets/understanding-model/contracts/examples/community.json)
 
-## 单轨收敛
+## 单轨契约与纯净结构
 
-项目采用单轨契约演进。3.0 删除了 `1.0` 模型契约与校验分支、`1.0 → 2.0` 迁移器（`model_migrate.py`）、伪 Markdown 双向编解码（`knowledge_render.py` 与 `reader-v1` 的 Markdown 包装）以及散落在 `state` 元素、`transitions` 关系、`scenario.details` 三处的状态迁移表达。校验器、存储加载器与知识导出严格只接受 `contractVersion="3.0"`。
+项目采用单轨契约设计，状态迁移集中表达于一等公民状态机，不混用伪 Markdown 双向编解码或散落在元素、关系、场景细节三处的重复迁移表达。校验器、存储加载器与知识导出严格校验 `contractVersion="1.0"`。
 
 ## 状态机、代码三桶与病灶
 
@@ -24,7 +24,7 @@
 
 ## 纯 JSON 派生视图与语义投影
 
-分层索引、模块/场景/状态机视图、上下文包、`reader-v1` 消费分组和第四模块语义投影均以纯净 JSON 派生自同一精确模型快照，绑定模型身份、契约版本、修订序号与内容摘要；不生成逐叶路径属性表或代码块包裹的伪 Markdown 副本。面向人类的 Markdown 与状态图统一由第四模块生成。手改派生文件被保留并报告冲突，不回灌为已确认知识。依据正文按摘要去重、按精确引用延迟读取，不同来源身份、有效性与校对状态不合并；必要条件丢失、外置依据摘要变化或收到旧版包格式直接失败。
+分层索引、模块/场景/状态机视图、上下文包、`reader` 消费分组和第四模块语义投影均以纯净 JSON 派生自同一精确模型快照，绑定模型身份、契约版本、修订序号与内容摘要；不生成逐叶路径属性表或代码块包裹的伪 Markdown 副本。面向人类的 Markdown 与状态图统一由第四模块生成。手改派生文件被保留并报告冲突，不回灌为已确认知识。依据正文按摘要去重、按精确引用延迟读取，不同来源身份、有效性与校对状态不合并；必要条件丢失、外置依据摘要变化或收到非 `1.0` 契约格式直接失败。
 
 第四模块消费单轨语义投影构建 `statechart-ir`：投影无损包含复合嵌套、禁止跃迁、不变量、代码三桶与四类病灶，不含布局坐标；已就绪范围可独立投影，不要求全系统完成。
 

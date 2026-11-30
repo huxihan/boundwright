@@ -131,7 +131,7 @@ def validate(record):
         return any(r in sources and sources[r]['kind']=='owner' and sources[r]['intent'] in (['freeze'] if intent=='freeze' else ['confirm','freeze']) for r in refs)
     for inp in b['inputs']:
         p=inp['id']; identity=inp['identity']
-        if identity['contractVersion'] not in ['1.0','1.1']: fail(p,'不支持的调查包版本')
+        if identity['contractVersion'] != '1.0': fail(p,'不支持的调查包版本')
         if not re.fullmatch('[a-f0-9]{64}',identity['digest']): fail(p,'非法包摘要')
         if identity['round']<1: fail(p,'非法轮次')
         for k in ['result','seriesResult']:

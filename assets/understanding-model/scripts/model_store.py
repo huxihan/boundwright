@@ -1,4 +1,4 @@
-"""标准模型、任务和接续摘要的同版保存（单轨 3.0）。"""
+"""标准模型、任务和接续摘要的同版保存（单轨契约）。"""
 import argparse
 import copy
 import json

@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "outDir": "dist-test",
+    "rootDir": "."
+  },
+  "include": [
+    "src/types.ts",
+    "src/i18n/humanize.ts",
+    "src/model/actionPlan.ts",
+    "src/layout/elkLayout.ts",
+    "tests/**/*.ts",
+    "tests/**/*.d.ts"
+  ]
+}

@@ -1,11 +1,12 @@
 {
-  "name": "@aek/blueprint-inspector",
-  "version": "3.0.0",
+  "name": "@boundwright/blueprint-inspector",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && vite build",
+    "test": "tsc -p tsconfig.test.json && node -e \"import('node:fs').then(f=>f.writeFileSync('dist-test/package.json','{\\\"type\\\":\\\"commonjs\\\"}'))\" && node --test dist-test/tests/*.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^2.0.4",

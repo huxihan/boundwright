@@ -1,6 +1,6 @@
 """同源生成三层渐进缩放 Statechart 蓝图交付包（L0–L2 Git 文本轨 + 单文件离线 inspector.html）。
 
-只消费单轨 3.0 模型与 eligible 范围；缺事实保持显式 GAP 或退回上游，不在文案或图表中补造。
+只消费单轨标准模型与 eligible 范围；缺事实保持显式 GAP 或退回上游，不在文案或图表中补造。
 """
 import argparse
 import html
@@ -75,7 +75,7 @@ def generate(model, config, readiness, decisions=()):
         'statechart-ir.json': encode(ir),
     }
     manifest = dict(
-        contractVersion='3.0',
+        contractVersion='1.0',
         deliveryId='delivery-' + filename(digest(model) + digest(config) + digest(readiness) + digest(decisions)),
         model=binding(model),
         configId=config['id'],
@@ -569,7 +569,7 @@ def generate(model, config, readiness, decisions=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', required=True)
-    parser.add_argument('--config', '--profile', dest='config', required=True)
+    parser.add_argument('--config', required=True)
     parser.add_argument('--readiness', required=True)
     parser.add_argument('--decisions')
     parser.add_argument('--root', required=True)

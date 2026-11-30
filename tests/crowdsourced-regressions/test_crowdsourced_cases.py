@@ -1,7 +1,7 @@
 """通用表驱动众包匿名拓扑回归测试运行器（test_crowdsourced_cases.py）。
 
-自动扫描 cases/（或环境变量 AEK_CROWDSOURCED_CASES_DIR 指定目录）下的所有 issue-*.json 夹具：
-1. 执行 aek-repro-v1 白名单契约、纯匿名标识符正则与阶段 B 零私有特征复核；
+自动扫描 cases/（或环境变量 BW_CROWDSOURCED_CASES_DIR 指定目录）下的所有 issue-*.json 夹具：
+1. 执行 bw-repro 白名单契约、纯匿名标识符正则与阶段 B 零私有特征复核；
 2. 将匿名拓扑重建为标准 3.0 状态机切片，驱动 Mini-TLC（analyze_machine）完成复合状态解析、完备性矩阵与 BFS 反例搜索；
 3. 驱动双轨渲染器（mermaid_statechart + layout_statechart）核验生成的几何包围盒无 NaN/Infinity 且同级节点零重叠；
 4. 核验脱敏器拓扑单向重映射在匿名夹具上的规模幂等性。
@@ -65,7 +65,7 @@ def _synthetic_claims_and_ownership() -> tuple[dict, dict]:
 
 
 def replay_anonymous_repro_case(bundle: dict) -> dict:
-    """对单个众包 aek-repro-v1 夹具执行防投毒复验、Mini-TLC 引擎重放与布局无碰撞检验。"""
+    """对单个众包 bw-repro 夹具执行防投毒复验、Mini-TLC 引擎重放与布局无碰撞检验。"""
     validate_and_sanitize_repro_for_ingest(bundle)
     claims, ownership = _synthetic_claims_and_ownership()
 
@@ -173,7 +173,7 @@ def replay_anonymous_repro_case(bundle: dict) -> dict:
 
 class CrowdsourcedRegressionTests(unittest.TestCase):
     def test_all_ingested_crowdsourced_cases_replay_cleanly(self):
-        override_dir = os.environ.get('AEK_CROWDSOURCED_CASES_DIR')
+        override_dir = os.environ.get('BW_CROWDSOURCED_CASES_DIR')
         cases_dir = Path(override_dir).resolve() if override_dir else DEFAULT_CASES_DIR
         self.assertTrue(cases_dir.is_dir(), f'众包回归目录不存在: {cases_dir}')
 
@@ -184,7 +184,7 @@ class CrowdsourcedRegressionTests(unittest.TestCase):
             with self.subTest(case=case_path.name):
                 bundle = loads_strict_json(case_path.read_text(encoding='utf-8'))
                 result = replay_anonymous_repro_case(bundle)
-                self.assertTrue(result['fingerprint'].startswith('aek-fault:'))
+                self.assertTrue(result['fingerprint'].startswith('bw-fault:'))
 
 
 if __name__ == '__main__':

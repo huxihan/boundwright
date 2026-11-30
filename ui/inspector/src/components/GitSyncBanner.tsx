@@ -44,33 +44,33 @@ export function GitSyncBanner({
 
   return (
     <div
-      className={`aek-git-banner tone-${meta.tone}`}
+      className={`bw-git-banner tone-${meta.tone}`}
       id="git-sync-banner"
       data-git-mode={gitSync.mode}
       role="status"
       aria-live="polite"
     >
-      <div className="aek-git-banner-main">
-        <span className="aek-git-branch-pill" title="当前工作区 Git 分支与提交基准">
-          <span className="aek-git-icon">⎇</span>
+      <div className="bw-git-banner-main">
+        <span className="bw-git-branch-pill" title="当前工作区 Git 分支与提交基准">
+          <span className="bw-git-icon">⎇</span>
           <strong>{gitSync.branch}</strong>
           {gitSync.shortCommit && <code>{gitSync.shortCommit}</code>}
         </span>
 
-        <span className={`aek-git-status-badge tone-${meta.tone}`}>{meta.badge}</span>
+        <span className={`bw-git-status-badge tone-${meta.tone}`}>{meta.badge}</span>
 
-        <span className="aek-git-msg">{gitSync.message}</span>
+        <span className="bw-git-msg">{gitSync.message}</span>
 
         {gitSync.driftedModules.length > 0 && (
-          <span className="aek-git-drift-tags">
+          <span className="bw-git-drift-tags">
             异动模块：{gitSync.driftedModules.join('、')}
           </span>
         )}
       </div>
 
-      <div className="aek-git-banner-actions">
+      <div className="bw-git-banner-actions">
         {gitSync.freezeActions && (
-          <span className="aek-freeze-pill" title="为防止基于旧分支基准或越界状态误改代码，已自动冻结改造意图下发">
+          <span className="bw-freeze-pill" title="为防止基于旧分支基准或越界状态误改代码，已自动冻结改造意图下发">
             已冻结代码改造下发
           </span>
         )}
@@ -78,7 +78,7 @@ export function GitSyncBanner({
         {(gitSync.mode === 'diverged' || gitSync.mode === 'dirty') && (
           <button
             type="button"
-            className="aek-git-sync-btn"
+            className="bw-git-sync-btn"
             id="sync-branch-btn"
             disabled={syncing}
             onClick={onSyncBranch}
@@ -90,7 +90,7 @@ export function GitSyncBanner({
         {gitSync.mode !== 'clean' && (
           <button
             type="button"
-            className="aek-git-cmd-btn"
+            className="bw-git-cmd-btn"
             onClick={handleCopySyncCmd}
             title={gitSync.syncCommand}
           >

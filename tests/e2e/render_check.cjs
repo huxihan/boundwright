@@ -3,7 +3,7 @@
  *
  * 用法：
  *   node tests/e2e/render_check.cjs \
- *     [--demo .aek/cache/blueprint-demo] [--output .aek/cache/blueprint-rendering] \
+ *     [--demo .boundwright/cache/blueprint-demo] [--output .boundwright/cache/blueprint-rendering] \
  *     [--inspector name=path/to/inspector.html]
  */
 const fs = require('fs');
@@ -69,10 +69,10 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
       return ox > tol && oy > tol ? ox * oy : 0;
     };
 
-    const nodeEls = [...document.querySelectorAll('.aek-state-card, .aek-module-card')].filter(
+    const nodeEls = [...document.querySelectorAll('.bw-state-card, .bw-module-card')].filter(
       (el) => el.getBoundingClientRect().width > 0,
     );
-    const labelEls = [...document.querySelectorAll('.aek-edge-label')].filter(
+    const labelEls = [...document.querySelectorAll('.bw-edge-label')].filter(
       (el) => el.getBoundingClientRect().width > 0,
     );
     const nodes = nodeEls.map(rectOf);
@@ -156,8 +156,8 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
           // 1) 默认首屏验证：「项目理解」（先看业务需求与规则，再联动查看代码实现归属）
           await page.waitForSelector('#understanding-view', { timeout: 8000 });
           await page.waitForTimeout(180);
-          const reqCardCount = await page.locator('.aek-req-card').count();
-          const implCardCount = await page.locator('.aek-impl-card').count();
+          const reqCardCount = await page.locator('.bw-req-card').count();
+          const implCardCount = await page.locator('.bw-impl-card').count();
           if (reqCardCount < 1 || implCardCount < 1) {
             throw new Error(
               `${c.name}@${width}: 默认项目理解首屏未渲染需求/实现双向卡片 (req=${reqCardCount}, impl=${implCardCount})`,
@@ -202,16 +202,16 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
           await page.screenshot({ path: mainShot, fullPage: true });
 
           // Stage 02: Click-to-expand deviation/issue details & trigger spotlight
-          const issueTriggers = page.locator('.aek-issue-trigger');
+          const issueTriggers = page.locator('.bw-issue-trigger');
           const issueCount = await issueTriggers.count();
           if (issueCount > 0) {
             await issueTriggers.first().click();
             await page.waitForTimeout(120);
-            const detailVisible = await page.locator('.aek-issue-detail').first().isVisible();
+            const detailVisible = await page.locator('.bw-issue-detail').first().isVisible();
             if (!detailVisible) {
               throw new Error(`${c.name}@${width}: 点击问题条目未展开详情`);
             }
-            const spotBtn = page.locator('.aek-issue-detail .aek-action-pill-btn').first();
+            const spotBtn = page.locator('.bw-issue-detail .bw-action-pill-btn').first();
             if (width === 1000 && (await spotBtn.count()) > 0) {
               const btnText = await spotBtn.innerText();
               if (btnText.includes('高亮')) {
@@ -221,7 +221,7 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
                   path: path.join(args.output, `${c.name}-inspector-1000-spotlight.png`),
                   fullPage: true,
                 });
-                const exitBtn = page.locator('.aek-active-spotlight-bar button');
+                const exitBtn = page.locator('.bw-active-spotlight-bar button');
                 if ((await exitBtn.count()) > 0) await exitBtn.click();
                 await page.waitForTimeout(120);
               }
@@ -266,12 +266,12 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
           await page.waitForTimeout(300);
 
           // Verify edge labels use pure color without redundant mini-pill text badges
-          if ((await page.locator('.aek-mini-pill').count()) !== 0) {
+          if ((await page.locator('.bw-mini-pill').count()) !== 0) {
             throw new Error(`${c.name}@${width}: 连线标签仍残留冗余文字小徽标`);
           }
 
           // Click leftmost vs rightmost state cards -> verify smart adjacent popover placement
-          const stateCards = page.locator('.aek-state-card');
+          const stateCards = page.locator('.bw-state-card');
           const stateCardCount = await stateCards.count();
           let stateTitle = '';
           if (stateCardCount > 0) {
@@ -325,14 +325,14 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
               });
             }
 
-            await page.locator('.aek-drawer-close').click();
+            await page.locator('.bw-drawer-close').click();
             if ((await page.locator('#inspector-drawer').count()) !== 0) {
               throw new Error(`${c.name}@${width}: 点击收起按钮未关闭详情浮层`);
             }
           }
 
           // Click edge label -> on-demand detail drawer shows transition details
-          await page.locator('.aek-edge-label').first().click({ force: true });
+          await page.locator('.bw-edge-label').first().click({ force: true });
           const edgeTitle = await page.locator('#drawer-title').innerText();
           const edgeDrawer = await page.locator('#drawer-body').innerText();
           if (
@@ -349,16 +349,16 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
               clip: { x: 0, y: 0, width: 1000, height: 860 },
             });
           }
-          await page.locator('.aek-drawer-close').click();
+          await page.locator('.bw-drawer-close').click();
 
           // Expand collapsible matrix accordion and verify rows
-          await page.locator('.aek-accordion-trigger').click();
+          await page.locator('.bw-accordion-trigger').click();
           await page.waitForTimeout(100);
           const matrixRows = await page.locator('#matrix-stage tbody tr').count();
           if (matrixRows < 1) {
             throw new Error(`${c.name}@${width}: 展开核对表后无有效数据行`);
           }
-          await page.locator('.aek-accordion-trigger').click();
+          await page.locator('.bw-accordion-trigger').click();
 
           // Switch to Governance & Guardrails workspace
           await page.locator('#workspace-tabs [data-workspace="governance"]').click();
@@ -376,7 +376,7 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
           // Switch to Standalone Todo workspace
           await page.locator('#workspace-tabs [data-workspace="todos"]').click();
           await page.waitForTimeout(140);
-          const todosBefore = await page.locator('#todo-checklist .aek-todo-items li').count();
+          const todosBefore = await page.locator('#todo-checklist .bw-todo-items li').count();
           if (todosBefore < 1) {
             throw new Error(`${c.name}@${width}: 独立推进待办页缺少待办条目`);
           }
@@ -386,15 +386,15 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
               fullPage: true,
             });
           }
-          const deferBtn = page.locator('.aek-defer-btn').first();
+          const deferBtn = page.locator('.bw-defer-btn').first();
           await deferBtn.click();
           await page.waitForTimeout(80);
-          const todosAfterDefer = await page.locator('#todo-checklist .aek-todo-items li').count();
+          const todosAfterDefer = await page.locator('#todo-checklist .bw-todo-items li').count();
           if (todosAfterDefer !== todosBefore - 1) {
             throw new Error(`${c.name}@${width}: 移出本期操作未更新待办列表`);
           }
-          await page.locator('.aek-deferred-toggle').click();
-          await page.locator('.aek-restore-btn').first().click();
+          await page.locator('.bw-deferred-toggle').click();
+          await page.locator('.bw-restore-btn').first().click();
           await page.waitForTimeout(80);
 
           // Return to Flow workspace and verify Panorama (L0) zero overlap + module click
@@ -409,12 +409,12 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
               fullPage: true,
             });
           }
-          await page.locator('.aek-module-card').first().click({ force: true });
+          await page.locator('.bw-module-card').first().click({ force: true });
           const modTitle = await page.locator('#drawer-title').innerText();
           if (!modTitle.startsWith('模块 ·')) {
             throw new Error(`${c.name}@${width}: 全景模块卡片点击未联动详情浮层`);
           }
-          await page.locator('.aek-drawer-close').click();
+          await page.locator('.bw-drawer-close').click();
 
           interaction = {
             filterPreservesCounts: true,

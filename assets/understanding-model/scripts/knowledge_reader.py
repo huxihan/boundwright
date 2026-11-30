@@ -2,7 +2,7 @@
 import copy
 from model_common import ModelError, digest
 
-PROFILE = 'reader-v1'
+PROFILE = 'reader'
 GROUPS = ('modules', 'stateMachines', 'scenarios', 'rules', 'conceptsAndObjects', 'architectureSmells', 'relations', 'claims')
 
 

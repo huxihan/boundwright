@@ -1,6 +1,6 @@
 """Mini-TLC：纯 Python 标准库的状态机四态诊断、State x Event 完备性矩阵与有界 BFS 反例检验。
 
-只消费模块 3 的单轨 3.0 语义投影，不猜测或补造业务语义；检验结论绑定模型摘要。
+只消费模块 3 的单轨语义投影，不猜测或补造业务语义；检验结论绑定模型摘要。
 """
 import argparse
 import copy
@@ -361,7 +361,7 @@ def boundaries(proj, claims, module_status):
 
 
 def check(proj):
-    """对一份 3.0 投影执行全部检验；返回模块、边界与状态机分析（不含治理）。"""
+    """对一份单轨投影执行全部检验；返回模块、边界与状态机分析（不含治理）。"""
     require_projection(proj)
     claims = {ref(c): c for c in proj['claims']}
     objects = {ref(o): o for group in ('modules', 'structure', 'scenarios', 'rules') for o in proj[group]}
@@ -407,7 +407,7 @@ def _orphan_options(purpose):
 
 
 def build_understanding(model, ir):
-    """在不改动模块 3 单轨 3.0 契约的前提下，确定性组装「先需求、后实现、双向锚定」投影与 ORPHAN_IMPL 待办。"""
+    """在不改动模块 3 单轨契约的前提下，确定性组装「先需求、后实现、双向锚定」投影与 ORPHAN_IMPL 待办。"""
     claims_map = {ref(c): c for c in current(model['claims'])}
     elements = current(model['elements'])
     elements_map = {ref(e): e for e in elements}

@@ -38,4 +38,4 @@
 
 ## 明确弃用
 
-旧 inventory/map/candidate/quality/publish 协议、知识格式 v2、Markdown 权威源与模型耦合、阶段编排、固定视图模板、安装布局、命令及所有兼容逻辑不构成当前设计约束。旧 Schema、Skill 正文、生成器、渲染器、测试和 fixture 均不复制进当前实现。理解与用户校对先于正式表达的新边界优先。
+旧 inventory/map/candidate/quality/publish 协议、早期多文件知识格式、Markdown 权威源与模型耦合、阶段编排、固定视图模板、安装布局、命令及所有兼容逻辑不构成当前设计约束。旧 Schema、Skill 正文、生成器、渲染器、测试和 fixture 均不复制进当前实现。理解与用户校对先于正式表达的新边界优先。

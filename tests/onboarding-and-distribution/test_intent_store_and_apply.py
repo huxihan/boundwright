@@ -87,7 +87,7 @@ def _seed_workspace_with_orphan_blueprint(ws: Path) -> str:
         'session': {'goal': 'Clarify orphan', 'scope': scope, 'activeModuleIds': ['orders', 'coupons'], 'round': 1},
         'inputs': [{
             'id': 'inp-1',
-            'identity': {'contractVersion': '1.1', 'seriesId': 's-1', 'round': 1, 'bundleId': 'b-1', 'digest': 'c' * 64},
+            'identity': {'contractVersion': '1.0', 'seriesId': 's-1', 'round': 1, 'bundleId': 'b-1', 'digest': 'c' * 64},
             'locator': 'synthetic', 'access': 'accessible', 'validity': {'status': 'current', 'reason': ''},
             'goal': 'scan', 'scope': {'declared': ['r:orders'], 'peripheral': ['r:coupons'], 'excluded': [], 'focus': ['r:orders'], 'actual': ['r:orders']},
             'result': 'completed', 'seriesResult': 'completed', 'limitations': [],
@@ -238,7 +238,7 @@ def _seed_workspace_with_orphan_blueprint(ws: Path) -> str:
         )
     ]
     cfg = {
-        'contractVersion': '3.0', 'id': 'bp-pg', 'title': 'Playground Blueprint',
+        'contractVersion': '1.0', 'id': 'bp-pg', 'title': 'Playground Blueprint',
         'audience': 'devs', 'readerGoals': ['clarify'], 'defaultFilter': 'all',
         'groups': [{'label': 'All', 'moduleIds': ['orders', 'coupons']}],
     }

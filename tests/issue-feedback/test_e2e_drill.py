@@ -51,7 +51,7 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
 
             # 模拟包含中文业务状态名、私有文件路径与敏感凭据的业务模型切片
             private_model_slice = {
-                'contractVersion': '3.0',
+                'contractVersion': '1.0',
                 'modules': [
                     {
                         'id': 'starlight-fx-clearing',
@@ -128,8 +128,8 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
             }
 
             # 模拟本工具内部脚本在处理该模型时抛出夹带私有路径、中文业务状态名与 Token 的未捕获异常
-            fake_aek = base_dir / 'fake_aek_install'
-            internal_script = fake_aek / 'assets/document-expression/scripts/expression_visuals.py'
+            fake_bw = base_dir / 'fake_bw_install'
+            internal_script = fake_bw / 'assets/document-expression/scripts/expression_visuals.py'
             internal_script.parent.mkdir(parents=True, exist_ok=True)
             internal_script.write_text(
                 "def layout_statechart():\n"
@@ -183,7 +183,7 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
                 workspace_root=corp_ws,
                 model_slice=private_model_slice,
                 environment=fixed_host_env,
-                aek_root=fake_aek,
+                bw_root=fake_bw,
                 gh_runner=mock_gh,
                 env=sim_env,
             )
@@ -204,7 +204,7 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
             drift_res = report_fault(
                 {'diagnosticStatus': 'DRIFT', 'reason': '跨境清分纠缠漂移'},
                 workspace_root=corp_ws,
-                aek_root=fake_aek,
+                bw_root=fake_bw,
                 gh_runner=mock_gh,
                 user_confirmed=True,
                 env=sim_env,
@@ -218,7 +218,7 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
                 workspace_root=corp_ws,
                 model_slice=private_model_slice,
                 environment=fixed_host_env,
-                aek_root=fake_aek,
+                bw_root=fake_bw,
                 gh_runner=mock_gh,
                 user_confirmed=None,
                 now_epoch=1_750_000_000.0,
@@ -232,7 +232,7 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
                 workspace_root=corp_ws,
                 model_slice=private_model_slice,
                 environment=fixed_host_env,
-                aek_root=fake_aek,
+                bw_root=fake_bw,
                 gh_runner=mock_gh,
                 user_confirmed=True,
                 now_epoch=1_750_000_010.0,
@@ -294,7 +294,7 @@ class EndToEndSanitizedFeedbackDrillTests(unittest.TestCase):
             p_suite = subprocess.run(
                 [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests/crowdsourced-regressions'],
                 cwd=ROOT,
-                env=dict(os.environ, AEK_CROWDSOURCED_CASES_DIR=str(ingested_cases_dir)),
+                env=dict(os.environ, BW_CROWDSOURCED_CASES_DIR=str(ingested_cases_dir)),
                 capture_output=True,
                 text=True,
             )

@@ -685,7 +685,7 @@ def inspector_html(ir, config, static_svgs):
     title = esc(config['title'] + ' · ' + ir['project']['name'])
     template = TEMPLATE_PATH.read_text(encoding='utf-8')
     rendered = (template
-                .replace('__AEK_TITLE__', title)
-                .replace('__AEK_FALLBACK__', fallback_html)
-                .replace('__AEK_DATA__', safe_json))
+                .replace('__BW_TITLE__', title)
+                .replace('__BW_FALLBACK__', fallback_html)
+                .replace('__BW_DATA__', safe_json))
     return rendered.encode('utf-8')

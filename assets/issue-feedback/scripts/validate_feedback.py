@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""开源脱敏诊断反馈契约（feedback-v1 / aek-repro-v1 / consent-v1）严格白名单校验器。
+"""开源脱敏诊断反馈契约（feedback / bw-repro / consent）严格白名单校验器。
 
 100% Python 3 标准库实现；拒绝未知字段、非匿名业务标识符、路径遍历片段与非标准 JSON 常量（NaN/Infinity）。
 """
@@ -11,7 +11,7 @@ import re
 import sys
 
 CONTRACT_VERSION = '1.0'
-REPRO_SCHEMA = 'aek-repro-v1'
+REPRO_SCHEMA = 'bw-repro'
 TOOL_VERSION = '1.0.0'
 TOOL_VERSION_MAJOR = '1'
 
@@ -23,10 +23,10 @@ FAULT_CATEGORIES = (
     'sandbox-io-incompatibility',
 )
 ERROR_CODES = (
-    'AEK_INTERNAL_EXCEPTION',
-    'AEK_CONTRACT_SELF_CHECK',
-    'AEK_LAYOUT_COLLISION',
-    'AEK_SANDBOX_IO',
+    'BW_INTERNAL_EXCEPTION',
+    'BW_CONTRACT_SELF_CHECK',
+    'BW_LAYOUT_COLLISION',
+    'BW_SANDBOX_IO',
 )
 ALLOWED_OS = ('Darwin', 'Linux', 'Windows', 'POSIX', 'Unknown')
 MACHINE_KINDS = ('entity-lifecycle', 'coordination-protocol')
@@ -35,7 +35,7 @@ TRANSITION_KINDS = ('allowed', 'forbidden')
 DIAGNOSTIC_STATUSES = ('VERIFIED', 'PLAN', 'DRIFT', 'GAP')
 INVARIANT_KINDS = ('required-guard', 'unreachable-state', 'forbidden-state')
 
-FINGERPRINT_RE = re.compile(r'^aek-fault:[0-9a-f]{12}$')
+FINGERPRINT_RE = re.compile(r'^bw-fault:[0-9a-f]{12}$')
 ANON_ID_RE = re.compile(r'^(M|S|E|G|I)[1-9]\d*$')
 MODULE_ID_RE = re.compile(r'^M[1-9]\d*$')
 STATE_ID_RE = re.compile(r'^S[1-9]\d*$')
@@ -43,8 +43,8 @@ EVENT_ID_RE = re.compile(r'^E[1-9]\d*$')
 GUARD_ID_RE = re.compile(r'^G[1-9]\d*$')
 INVARIANT_ID_RE = re.compile(r'^I[1-9]\d*$')
 
-AEK_REL_PATH_RE = re.compile(
-    r'^(?:assets|ui/inspector)/[A-Za-z0-9_./-]+\.(?:py|ts|tsx|js|mjs|cjs|html)$'
+BW_REL_PATH_RE = re.compile(
+    r'^(?:boundwright|assets|ui/inspector)/[A-Za-z0-9_./-]+\.(?:py|ts|tsx|js|mjs|cjs|html)$'
 )
 SAFE_FUNC_RE = re.compile(r'^[A-Za-z_<][A-Za-z0-9_.<>]{0,80}$')
 SAFE_EXC_TYPE_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,60}$')
@@ -81,16 +81,16 @@ def loads_strict_json(raw: str):
 
 def compute_fault_fingerprint(
     tool_version_major: str,
-    aek_rel_file: str,
+    bw_rel_file: str,
     func_name: str,
     exc_type: str,
     error_code: str,
 ) -> str:
-    """对 (tool_version_major, aek_rel_file, func_name, exc_type, error_code) 计算规范化 SHA-256 前 12 位指纹。"""
+    """对 (tool_version_major, bw_rel_file, func_name, exc_type, error_code) 计算规范化 SHA-256 前 12 位指纹。"""
     canonical = json.dumps(
         [
             str(tool_version_major).strip(),
-            str(aek_rel_file).strip(),
+            str(bw_rel_file).strip(),
             str(func_name).strip(),
             str(exc_type).strip(),
             str(error_code).strip(),
@@ -98,7 +98,7 @@ def compute_fault_fingerprint(
         ensure_ascii=False,
         separators=(',', ':'),
     ).encode('utf-8')
-    return 'aek-fault:' + hashlib.sha256(canonical).hexdigest()[:12]
+    return 'bw-fault:' + hashlib.sha256(canonical).hexdigest()[:12]
 
 
 def _check_exact_keys(obj, expected_keys: set, path: str, errors: list) -> bool:
@@ -115,8 +115,8 @@ def _check_exact_keys(obj, expected_keys: set, path: str, errors: list) -> bool:
     return not missing and not extra
 
 
-def is_safe_aek_rel_path(value) -> bool:
-    if not isinstance(value, str) or not AEK_REL_PATH_RE.match(value):
+def is_safe_bw_rel_path(value) -> bool:
+    if not isinstance(value, str) or not BW_REL_PATH_RE.match(value):
         return False
     if '//' in value or '\\' in value:
         return False
@@ -367,7 +367,7 @@ def _validate_topology(topology, errors: list[str]) -> None:
 
 
 def validate_repro_bundle(bundle, *, verify_fingerprint: bool = True) -> list[str]:
-    """严格白名单校验 aek-repro-v1 匿名最小拓扑复现包。返回错误列表（空列表表示通过）。"""
+    """严格白名单校验 bw-repro 匿名最小拓扑复现包。返回错误列表（空列表表示通过）。"""
     errors: list[str] = []
     top_keys = {'schema', 'contractVersion', 'fingerprint', 'fault', 'environment', 'topology'}
     if not _check_exact_keys(bundle, top_keys, 'repro', errors):
@@ -380,7 +380,7 @@ def validate_repro_bundle(bundle, *, verify_fingerprint: bool = True) -> list[st
 
     fp = bundle['fingerprint']
     if not isinstance(fp, str) or not FINGERPRINT_RE.match(fp):
-        errors.append(f'repro.fingerprint: 必须匹配 ^aek-fault:[0-9a-f]{{12}}$，实际为 {fp!r}')
+        errors.append(f'repro.fingerprint: 必须匹配 ^bw-fault:[0-9a-f]{{12}}$，实际为 {fp!r}')
 
     fault = bundle['fault']
     fault_keys = {'category', 'errorCode', 'entryRelPath', 'entryFunc', 'exceptionType', 'operator', 'frames'}
@@ -389,7 +389,7 @@ def validate_repro_bundle(bundle, *, verify_fingerprint: bool = True) -> list[st
             errors.append(f"repro.fault.category: 非法故障类别 {fault['category']!r}")
         if fault['errorCode'] not in ERROR_CODES:
             errors.append(f"repro.fault.errorCode: 非法错误码 {fault['errorCode']!r}")
-        if not is_safe_aek_rel_path(fault['entryRelPath']):
+        if not is_safe_bw_rel_path(fault['entryRelPath']):
             errors.append(f"repro.fault.entryRelPath: 必须为安全工具内部相对路径，实际为 {fault['entryRelPath']!r}")
         if not isinstance(fault['entryFunc'], str) or not SAFE_FUNC_RE.match(fault['entryFunc']):
             errors.append(f"repro.fault.entryFunc: 非法函数标识符 {fault['entryFunc']!r}")
@@ -406,7 +406,7 @@ def validate_repro_bundle(bundle, *, verify_fingerprint: bool = True) -> list[st
                 fp_path = f'repro.fault.frames[{idx}]'
                 if not _check_exact_keys(frame, {'relPath', 'line', 'func'}, fp_path, errors):
                     continue
-                if not is_safe_aek_rel_path(frame['relPath']):
+                if not is_safe_bw_rel_path(frame['relPath']):
                     errors.append(f"{fp_path}.relPath: 非法或越界栈帧路径 {frame['relPath']!r}")
                 if not _is_strict_int(frame['line']) or frame['line'] < 1 or frame['line'] > 1_000_000:
                     errors.append(f"{fp_path}.line: 行号必须为正整数，实际为 {frame['line']!r}")
@@ -462,7 +462,7 @@ def main(argv=None) -> int:
         '--kind',
         choices=('repro', 'consent'),
         default='repro',
-        help='契约对象种类（默认 repro 即 aek-repro-v1）',
+        help='契约对象种类（默认 repro 即 bw-repro）',
     )
     parser.add_argument(
         '--skip-fingerprint-match',

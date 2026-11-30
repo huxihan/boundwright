@@ -18,7 +18,7 @@ AI 先综合调查结果、仓库内文档和用户提供的资料，提交简�
 
 ## 工作记录与开放机制
 
-[工作记录契约](../../assets/system-understanding/contracts/understanding-work-v1.md)保存 project/session、调查包身份和对象来源、模块、条目版本、问题与决策、冻结、修订、影响和拆合映射。每个条目的实现、使用、规划各有范围和来源；review 与 validity 独立。confirmed 仅表示负责人认可限定含义，current 仅表示来源适用性，两者不等同实现已实测。
+[工作记录契约](../../assets/system-understanding/contracts/understanding-work.md)保存 project/session、调查包身份和对象来源、模块、条目版本、问题与决策、冻结、修订、影响和拆合映射。每个条目的实现、使用、规划各有范围和来源；review 与 validity 独立。confirmed 仅表示负责人认可限定含义，current 仅表示来源适用性，两者不等同实现已实测。
 
 普通认可不冻结。明确冻结只绑定已展示的精确条目版本、负责人来源、时间及限制；同模块现有规则可冻结，新功能仍开放。来源变化或负责人纠正时保留旧基准，建立新版本与显式影响；新草案不自动冻结。问题 open/deferred 均未解决，未知须有原因；沉默、未回答和本轮结束不确认任何内容。技术选型原因缺证据就未知，不补造历史。
 
@@ -37,7 +37,7 @@ python3 -m unittest discover -s tests/system-understanding
 
 ## 与模块 3–5 的边界
 
-本模块保存“正在如何理解和校对”的过程资料，不是模块 3 最终知识模型。[第三模块](understanding-model.md)只读映射这些语义，保留来源、实现/使用/规划差异、问题和冻结基准；按本模块确定的 N 个业务模块维护 N 个理解任务。模块划分、关联映射和项目阶段均有模型承接位置，见[3.0 模型契约](../../assets/understanding-model/contracts/understanding-model-v3.md)。
+本模块保存“正在如何理解和校对”的过程资料，不是模块 3 最终知识模型。[第三模块](understanding-model.md)只读映射这些语义，保留来源、实现/使用/规划差异、问题和冻结基准；按本模块确定的 N 个业务模块维护 N 个理解任务。模块划分、关联映射和项目阶段均有模型承接位置，见[理解模型契约](../../assets/understanding-model/contracts/understanding-model.md)。
 
 划分确定后，理解已对齐的模块可逐个进入[第四模块](document-expression.md)，跨模块关系核对其依赖；未就绪模块仍保留入口并继续完善。可保存不完整理解、局部冻结、调查 completed 或摘要可读均不构成正式文档生成许可。模块 4 提供 Statechart 蓝图与人类最小把关台（Git 文本轨 + 单文件离线 `inspector.html`）；模块 5 提供[仓库硬化与最小回归路由](repo-hardening.md)。
 

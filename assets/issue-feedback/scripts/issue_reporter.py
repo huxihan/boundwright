@@ -2,12 +2,12 @@
 """基于稳定故障指纹的 gh 查重限流、双挡门控与离线优雅降级上报器（issue_reporter.py）。
 
 100% Python 3 标准库实现：
-- 默认 off / 条款过期 / AEK_FEEDBACK_FORCE_OFF=1 时静默阻断外发，零网络调用、零磁盘副作用；
-- 确定性故障指纹 aek-fault:<12hex> 与本地冷却缓存（.aek/feedback/reported-cache.json，默认冷却 7 天）；
+- 默认 off / 条款过期 / BW_FEEDBACK_FORCE_OFF=1 时静默阻断外发，零网络调用、零磁盘副作用；
+- 确定性故障指纹 bw-fault:<12hex> 与本地冷却缓存（.boundwright/feedback/reported-cache.json，默认冷却 7 天）；
 - preview-confirm 模式下必须取得当次人工确认才允许调用远端提交，未确认或拒绝时零外发；
 - 提交前通过可注入 gh 执行器调用 `gh auth status` 与 `gh issue list --state open --search ...` 精确查重，
   命中已有同指纹开放 Issue 时直接复用单号并更新冷却表，严禁重复刷屏开单；
-- 宿主机未安装 gh、未登录或网络不可达时优雅降级落盘至 `.aek/feedback/outbox/fault-<12hex>.md`，主流程退出码保持 0。
+- 宿主机未安装 gh、未登录或网络不可达时优雅降级落盘至 `.boundwright/feedback/outbox/fault-<12hex>.md`，主流程退出码保持 0。
 """
 import argparse
 from datetime import datetime, timezone
@@ -20,7 +20,7 @@ import time
 from typing import Callable
 
 THIS_DIR = Path(__file__).resolve().parent
-DEFAULT_AEK_ROOT = THIS_DIR.parents[2]
+DEFAULT_BW_ROOT = THIS_DIR.parents[2]
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
@@ -164,7 +164,7 @@ def save_offline_outbox(
     fallback_reason: str,
     feedback_dir: Path | None = None,
 ) -> dict:
-    """将已通过阶段 B 反向熔断门禁的脱敏报告安全写入本地 .aek/feedback/outbox/。"""
+    """将已通过阶段 B 反向熔断门禁的脱敏报告安全写入本地 .boundwright/feedback/outbox/。"""
     hex12 = fingerprint.split(':', 1)[1]
     filename = f'fault-{hex12}.md'
     fdir = _feedback_dir_for(workspace_root, feedback_dir)
@@ -204,7 +204,7 @@ def report_fault(
     model_slice: dict | None = None,
     extra_sensitive_terms: set[str] | list[str] | None = None,
     environment: dict | None = None,
-    aek_root: Path | None = None,
+    bw_root: Path | None = None,
     stage: str | None = None,
     operator: str | None = None,
     user_confirmed: bool | None = None,
@@ -240,14 +240,14 @@ def report_fault(
         classified = classify_exception(
             fault_or_exc,
             tb=tb,
-            aek_root=aek_root,
+            bw_root=bw_root,
             stage=stage,
             operator=operator,
         )
     elif isinstance(fault_or_exc, dict) and 'classification' in fault_or_exc:
         classified = fault_or_exc
     else:
-        classified = classify_outcome(fault_or_exc, aek_root=aek_root)
+        classified = classify_outcome(fault_or_exc, bw_root=bw_root)
 
     if classified.get('classification') != CLASSIFICATION_INTERNAL or not classified.get('reportable'):
         return {
@@ -264,7 +264,7 @@ def report_fault(
             target_workspace=ws,
             extra_sensitive_terms=extra_sensitive_terms,
             environment=environment,
-            aek_root=aek_root,
+            bw_root=bw_root,
             env=env,
         )
     except ScrubbingBreachError as exc:
@@ -452,6 +452,7 @@ def main(argv=None) -> int:
     parser.add_argument('--model', help='可选的关联模型或状态机切片 JSON 文件路径')
     parser.add_argument('--confirm', choices=('yes', 'no'), help='preview-confirm 模式下的当次人工确认结果')
     parser.add_argument('--cooldown-seconds', type=float, default=DEFAULT_COOLDOWN_SECONDS)
+    parser.add_argument('--json', action='store_true', help='输出结构化 JSON')
     args = parser.parse_args(argv)
 
     fault_data = json.loads(Path(args.fault).read_text(encoding='utf-8'))

@@ -37,7 +37,7 @@ def _seed_fake_blueprint_slot(ws: Path, branch: str, *, label: str) -> Path:
     snap_dir = sdir / 'blueprint/snapshots/snapshot-00000001'
     snap_dir.mkdir(parents=True, exist_ok=True)
     ir = {
-        'contractVersion': '3.0',
+        'contractVersion': '1.0',
         'project': {'id': 'pg', 'name': label},
         'modules': [
             {

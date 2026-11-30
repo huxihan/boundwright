@@ -150,7 +150,7 @@ def _seed_playground_with_drift_and_orphan(ws: Path) -> str:
         'session': {'goal': '破冰建图', 'scope': scope, 'activeModuleIds': ['orders', 'coupons'], 'round': 1},
         'inputs': [{
             'id': 'inp-1',
-            'identity': {'contractVersion': '1.1', 'seriesId': 's-e2e', 'round': 1, 'bundleId': 'b-e2e', 'digest': 'd' * 64},
+            'identity': {'contractVersion': '1.0', 'seriesId': 's-e2e', 'round': 1, 'bundleId': 'b-e2e', 'digest': 'd' * 64},
             'locator': 'synthetic', 'access': 'accessible', 'validity': {'status': 'current', 'reason': ''},
             'goal': 'scan', 'scope': {'declared': ['r:orders'], 'peripheral': ['r:coupons'], 'excluded': [], 'focus': ['r:orders'], 'actual': ['r:orders']},
             'result': 'completed', 'seriesResult': 'completed', 'limitations': [],
@@ -408,7 +408,7 @@ def _seed_playground_with_drift_and_orphan(ws: Path) -> str:
         decision_for(draft_ir, 'coupons', 'L0', 'Owner', '外围黑盒保护模块'),
     ]
     bp_cfg = {
-        'contractVersion': '3.0',
+        'contractVersion': '1.0',
         'id': 'pg-e2e-bp',
         'title': 'Playground 交互式蓝图',
         'audience': '项目负责人与研发工程师',

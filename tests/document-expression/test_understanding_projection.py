@@ -50,7 +50,7 @@ class UnderstandingProjectionTests(unittest.TestCase):
         model, tasks = _load('snapshot-protocol')
         check_model(model, tasks)
         ir = build_ir(model)
-        self.assertEqual('3.0', ir['contractVersion'])
+        self.assertEqual('1.0', ir['contractVersion'])
         self.assertIn('understanding', ir)
         u = ir['understanding']
         self.assertTrue(u['defaultEntryView'])
@@ -137,7 +137,7 @@ class UnderstandingProjectionTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp).resolve()
-            w2_path = tmp_dir / 'work-v2.json'
+            w2_path = tmp_dir / 'work-rev2.json'
             w2_path.write_bytes(encode(work_v2))
             model, tasks = receive_work(base_model, base_tasks, w2_path)
             iid_v2 = model['inputs'][-1]['id']

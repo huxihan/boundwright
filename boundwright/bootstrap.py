@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import uuid
 
 from .git_watcher import branch_slot_dir, probe_git_state
@@ -127,6 +129,14 @@ def resolve_default_workspace(explicit: Path | str | None = None) -> Path:
     return cwd
 
 
+def is_self_checkout_workspace(ws: Path) -> bool:
+    """判断目标工作区是否为 Boundwright 源码仓检出根目录。"""
+    return (
+        (ws / 'boundwright/__init__.py').is_file()
+        and (ws / 'assets/repo-hardening/scripts/build_self_bootstrap.py').is_file()
+    )
+
+
 def run_bootstrap(
     workspace_root: Path | str = '.',
     *,
@@ -185,13 +195,46 @@ def run_bootstrap(
                 warnings.append(f'Antigravity 插件目录挂载跳过: {exc}')
                 host_mounts.append({'target': 'antigravity-plugin', 'root': str(ag_target), 'status': 'skipped', 'reason': str(exc)})
 
+    self_bootstrap_info = None
+    if is_self_checkout_workspace(ws) and (
+        locate_latest_blueprint(ws) is None
+        or not (ws / '.boundwright/hardening/CURRENT.json').is_file()
+    ):
+        script_path = ws / 'assets/repo-hardening/scripts/build_self_bootstrap.py'
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(script_path),
+                '--workspace',
+                str(ws),
+                '--skip-run',
+                '--no-mount-skill',
+            ],
+            cwd=ws,
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode == 0:
+            try:
+                self_bootstrap_info = json.loads(proc.stdout)
+            except ValueError:
+                self_bootstrap_info = {'status': 'completed'}
+        else:
+            warnings.append(f'本仓按需自举快照初始化告警: {(proc.stderr or proc.stdout).strip()[:240]}')
+
     branch_sync_info = None
-    if locate_latest_blueprint(ws) is not None and not (branch_slot_dir(ws) / 'BASELINE.json').is_file():
+    slot_baseline_file = branch_slot_dir(ws) / 'BASELINE.json'
+    if locate_latest_blueprint(ws) is not None and not slot_baseline_file.is_file():
         try:
             sync_res = sync_current_branch_slot(ws)
             branch_sync_info = sync_res.get('baseline')
         except OSError as exc:
             warnings.append(f'分支槽基准同步跳过: {exc}')
+    elif slot_baseline_file.is_file():
+        try:
+            branch_sync_info = json.loads(slot_baseline_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            branch_sync_info = None
 
     doctor = run_doctor(ws)
     server_info = None
@@ -207,6 +250,7 @@ def run_bootstrap(
         'workspace': ws_entry,
         'registryPath': str(workspaces_registry_path(explicit_home)),
         'hostMounts': host_mounts,
+        'selfBootstrap': self_bootstrap_info,
         'branchBaseline': branch_sync_info,
         'server': server_info,
         'warnings': warnings,

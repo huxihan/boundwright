@@ -1,6 +1,6 @@
 # 存量冷启动与新项目高可靠 AI 开发环境脚手架架构
 
-状态：2026-11-26。模块 1–5 确定性核心链路与顶层零门槛 CLI 分发层（`onboarding-and-distribution`）均已基于 **100% Python 3 标准库**落地，支持标准 Agent 沙箱与离线安装；模块 3 与模块 4 收敛为单轨 `3.0` 契约并建立显式公开导出入口；模块 5 `repo-hardening` 提供硬化总控、三层原生测试覆盖对账与最小回归路由；顶层全局命令 `bw`（及 `boundwright`）与阶段感知入口 `/bw` 打通了从首次试用到日常研发的渐进漏斗，且本仓库自身已围绕全部核心模块完成端到端自举硬化与 CI 门禁接入。
+状态：2026-11-26。模块 1–5 确定性核心链路与顶层零门槛 CLI 分发层（`onboarding-and-distribution`）均已基于 **100% Python 3 标准库**落地，支持标准 Agent 沙箱与离线安装；模块 3 与模块 4 收敛为单轨 `1.0` 契约并建立显式公开导出入口；模块 5 `repo-hardening` 提供硬化总控、三层原生测试覆盖对账与最小回归路由；顶层全局命令 `bw`（及 `boundwright`）与阶段感知入口 `/bw` 打通了从首次试用到日常研发的渐进漏斗，且本仓库自身已围绕全部核心模块完成端到端自举硬化与 CI 门禁接入。
 
 ## 四步渐进上手路径与顶层入口层
 
@@ -35,25 +35,25 @@
 | 模块 | 输入 | 职责与输出 | 边界 |
 | --- | --- | --- | --- |
 | 0 统一 CLI 分发与极速破冰 `onboarding-and-distribution` | 目标业务工作区、用户自然语言意图或聚焦子目录 | 零依赖包构建、`bw` 统一命令、`status`/`doctor` 探针、非破坏性技能/插件挂载、`quickstart` 外围黑盒切分与 `playground` 迷你靶场 | 仅经底层模块显式公开入口编排转发，不改写模块 1–5 核心校验语义 |
-| 1 仓库调查 | 用户目标、仓库、已有资料、允许范围 | 调查材料、技术画像、来源定位、线索、冲突与调查限制（`investigation-v1`） | 不决定最终功能模块，不撰写正式文档 |
-| 2 系统理解与用户校对 | 调查材料、用户背景、模型核查反馈 | 系统用途、候选/已确定模块边界、跨模块关联与项目阶段的版本化工作记录（`understanding-work-v1`） | 目录不自动等于模块；意图不等于实现；输出是过程记录 |
-| 3 标准化系统理解模型 | 模块 2 工作记录（只读承接）、补充依据 | 单轨 `contractVersion="3.0"` 标准模型：模块/概念/代码三桶归属、一等公民分层状态机、场景、规则与不变量、关系、四类架构病灶、依据与缺口；纯 JSON 知识视图与语义投影 | 按已确定的 N 个模块维护 N 个任务；拒绝旧版契约；不生成伪 Markdown 副本 |
+| 1 仓库调查 | 用户目标、仓库、已有资料、允许范围 | 调查材料、技术画像、来源定位、线索、冲突与调查限制（`investigation`） | 不决定最终功能模块，不撰写正式文档 |
+| 2 系统理解与用户校对 | 调查材料、用户背景、模型核查反馈 | 系统用途、候选/已确定模块边界、跨模块关联与项目阶段的版本化工作记录（`understanding-work`） | 目录不自动等于模块；意图不等于实现；输出是过程记录 |
+| 3 标准化系统理解模型 | 模块 2 工作记录（只读承接）、补充依据 | 单轨 `contractVersion="1.0"` 标准模型：模块/概念/代码三桶归属、一等公民分层状态机、场景、规则与不变量、关系、四类架构病灶、依据与缺口；纯 JSON 知识视图与语义投影 | 按已确定的 N 个模块维护 N 个任务；拒绝旧版契约；不生成伪 Markdown 副本 |
 | 4 Statechart 蓝图与人类最小把关台 | 单轨语义投影、就绪判断、负责人治理决策 | `statechart-ir.json`（四态诊断、完备性矩阵、Mini-TLC 反例、治理处方与挡位）；`index.md` / `blueprint.md` / `.mmd` / `.svg` 文本轨；单文件离线 `inspector.html`；`change-control-packet`；跨快照 `blueprint_diff` | 缺事实返回 2/3，不自行补造；不实现目标仓落盘 |
-| 5 仓库硬化总控与最小回归路由 `repo-hardening` | 模块 1 `technicalProfile` + 模块 4 获批 `statechart-ir` / `change-control-packet` | 绑定宿主技术栈的 `hardening-manifest`、三层原生测试双向覆盖账本、Default-Deny 范围与跨语言边界门禁、双粒度存量棘轮、最小回归命令路由与实跑盲审证据包（`hardening-v1`） | 不捆绑异构测试运行时；拒绝 `draft`/`needs-review` 模块；无实跑绿灯回执不放行验收 |
-| 6 开源脱敏诊断反馈 `issue-feedback` | 工具内部异常事件、用户显式同意条款授权或匿名复现 Issue | 默认关闭条款存储、内部故障分流、阶段 A 白名单重映射 + 阶段 B 二次反向词元硬熔断、`gh` 指纹查重提单/离线 `outbox` 与众包回归入库（`feedback-v1`） | 业务仓 `GAP`/`DRIFT` 绝不外发；残留 1 处私有词元立即硬熔断；仅经公开入口接受 `bw feedback` 调用 |
+| 5 仓库硬化总控与最小回归路由 `repo-hardening` | 模块 1 `technicalProfile` + 模块 4 获批 `statechart-ir` / `change-control-packet` | 绑定宿主技术栈的 `hardening-manifest`、三层原生测试双向覆盖账本、Default-Deny 范围与跨语言边界门禁、双粒度存量棘轮、最小回归命令路由与实跑盲审证据包（`hardening`） | 不捆绑异构测试运行时；拒绝 `draft`/`needs-review` 模块；无实跑绿灯回执不放行验收 |
+| 6 开源脱敏诊断反馈 `issue-feedback` | 工具内部异常事件、用户显式同意条款授权或匿名复现 Issue | 默认关闭条款存储、内部故障分流、阶段 A 白名单重映射 + 阶段 B 二次反向词元硬熔断、`gh` 指纹查重提单/离线 `outbox` 与众包回归入库（`feedback`） | 业务仓 `GAP`/`DRIFT` 绝不外发；残留 1 处私有词元立即硬熔断；仅经公开入口接受 `bw feedback` 调用 |
 
 主路径：0（状态探针与按需路由）→ 1 → 2 ↔ 3 → 4 → 5。2/3 与用户校对构成循环，新的调查缺口可以回到 1 补查。模块 4 只消费模块 3 当前单轨投影；模块 5 只消费模块 4 已绑定模型摘要且获批的硬化中间表示。单文件离线 `inspector.html` 与 Git 原生 `.mmd/.md` 覆盖本地审阅与 PR 协作场景，运行期不依赖 Node 构建链。
 
 ## 单轨交接说明
 
 - **模块 0 → 1/4/5**：`bw quickstart` 生成符合模块 1 `REQUEST` 契约的局部聚焦请求（兄弟业务目录归入 `scope.peripheral`）；`bw status` 与 `bw` 子命令仅经模块 4 `document_expression_api` 与模块 5 `hardening_cli` 公开接口读取与转发。
-- **模块 2 → 3**：模块 3 直接从模块 2 的 `understanding-work-v1` 工作记录只读承接，生成单轨 `3.0` 标准模型。候选划分下可无损承接模块草案、跨模块交接与项目阶段，但不为候选模块创建理解子任务，也不满足正式蓝图就绪条件。
-- **模块 3 → 4**：模块 4 只接收 `contractVersion="3.0"` 的语义投影，对其它版本立即拒绝。投影无损包含复合状态嵌套、正交分区、显式 `forbidden` 跃迁、不变量、代码三桶归属与四类病灶，不含任何布局坐标。
+- **模块 2 → 3**：模块 3 直接从模块 2 的 `understanding-work` 工作记录只读承接，生成单轨标准模型。候选划分下可无损承接模块草案、跨模块交接与项目阶段，但不为候选模块创建理解子任务，也不满足正式蓝图就绪条件。
+- **模块 3 → 4**：模块 4 只接收 `contractVersion="1.0"` 的语义投影，对其它版本立即拒绝。投影无损包含复合状态嵌套、正交分区、显式 `forbidden` 跃迁、不变量、代码三桶归属与四类病灶，不含任何布局坐标。
 - **模块 1 + 4 → 5**：`statechart-ir.json` 精确绑定模型摘要与各模块获批挡位（含 `allowedNewFileGlobs`、`forbiddenImports`、`contractTargets` 及 `modelMetrics`/`fileMetrics` 双粒度棘轮基线），结合模块 1 的 `technicalProfile` 与读取回执 SHA-256 共同驱动模块 5 对齐宿主技术栈；决策绑定的模块摘要过期（`needs-review`）或受控源码未登记漂移时，模块 5 立即阻断下发改造。
-- **单轨契约边界**：模块 3 与模块 4 严格只接受 `contractVersion="3.0"` 输入，不保留 `1.0/2.0` 旧版兼容或自动迁移分支。
+- **单轨契约边界**：模块 3 与模块 4 严格只接受 `contractVersion="1.0"` 输入，不保留任何旧版兼容或自动迁移分支。
 
 ## 当前进展与本仓自举入口
 
-1. **已完成五模块闭环基线与零门槛 CLI 分发**：模块 1 持久调查与跨进程补查；模块 2 三项业务交付保存与无聊天接续；模块 3/4 单轨 `3.0` 状态机模型、Mini-TLC、治理处方、受控施工包与双轨蓝图（见[模块 3](understanding-model.md)、[模块 4](document-expression.md)）；模块 5 硬化总控、覆盖对账与最小回归路由（见[模块 5](repo-hardening.md)）；以及统一 `bw` CLI、插件/技能安装器与极速破冰靶场（见[分发与上手设计](onboarding-and-distribution.md)）。
+1. **已完成五模块闭环基线与零门槛 CLI 分发**：模块 1 持久调查与跨进程补查；模块 2 三项业务交付保存与无聊天接续；模块 3/4 单轨状态机模型、Mini-TLC、治理处方、受控施工包与双轨蓝图（见[模块 3](understanding-model.md)、[模块 4](document-expression.md)）；模块 5 硬化总控、覆盖对账与最小回归路由（见[模块 5](repo-hardening.md)）；以及统一 `bw` CLI、插件/技能安装器与极速破冰靶场（见[分发与上手设计](onboarding-and-distribution.md)）。
 2. **已完成跨语言多栈硬化规划与路由验证**：覆盖 Python 标准库单仓与 TypeScript/NestJS/pnpm/Jest 多包仓库的宿主测试栈自动对齐、`L2` 微创纯核硬化与 `L0` 外围黑盒保护区并存、模型级棘轮基线及分级最小回归路由（见[多栈演练单测](../../tests/repo-hardening/test_ts_nestjs_drill.py)）。
-3. **已完成本仓库自身全量按需自举硬化（Self-Bootstrap）**：通过 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 按需确定性生成本仓八大受控模块（模块 1–5 + `ui-inspector` + `onboarding-and-distribution` + `issue-feedback` 及内置 `playground` 模板）与七台核心状态协议（`atomic-snapshot-commit`、`evidence-reanchor-lifecycle`、`governance-approval-sync`、`skill-mount-and-onboarding`、`action-intent-lifecycle`、`git-branch-slot-sync`、`sanitized-feedback-pipeline`）的单轨 `3.0` 双轨蓝图、无预设源码树防漏管盲扫对账及 `.boundwright/hardening/` 门禁（运行期产物默认列入 `.gitignore`，不污染源码树），全面接入 [run_all.py](../../tests/run_all.py) 与纯 Python 标准库零外部依赖 CI。
+3. **已完成本仓库自身全量按需自举硬化（Self-Bootstrap）**：通过 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 按需确定性生成本仓八大受控模块（模块 1–5 + `ui-inspector` + `onboarding-and-distribution` + `issue-feedback` 及内置 `playground` 模板）与七台核心状态协议（`atomic-snapshot-commit`、`evidence-reanchor-lifecycle`、`governance-approval-sync`、`skill-mount-and-onboarding`、`action-intent-lifecycle`、`git-branch-slot-sync`、`sanitized-feedback-pipeline`）的单轨双轨蓝图、无预设源码树防漏管盲扫对账及 `.boundwright/hardening/` 门禁（运行期产物默认列入 `.gitignore`，不污染源码树），全面接入 [run_all.py](../../tests/run_all.py) 与纯 Python 标准库零外部依赖 CI。

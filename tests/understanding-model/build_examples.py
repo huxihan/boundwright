@@ -1,4 +1,4 @@
-"""生成单轨 3.0 合成示例模型：快照提交协议与多模块社区业务；不是实际项目或负责人验收。
+"""生成单轨标准 合成示例模型：快照提交协议与多模块社区业务；不是实际项目或负责人验收。
 
 python3 tests/understanding-model/build_examples.py [输出目录]
 默认写入 assets/understanding-model/contracts/examples/。
@@ -54,7 +54,7 @@ def work_base(record_id, project_id, name, goal, scope, modules, codemap):
         contractVersion='1.0', recordId=record_id, snapshotVersion=1, previousVersion=None, savedAt=STAMP,
         synthetic=True,
         project=dict(id=project_id, name=name, goal=dict(value=goal, reason='', sourceRefs=['owner-report'], scope=scope, date=STAMP)),
-        session=dict(goal='3.0 状态机契约示例', scope=scope, activeModuleIds=[m[0] for m in modules], round=1),
+        session=dict(goal='状态机契约示例', scope=scope, activeModuleIds=[m[0] for m in modules], round=1),
         inputs=[inp], sources=[owner, inv],
         modules=[
             dict(
@@ -64,7 +64,7 @@ def work_base(record_id, project_id, name, goal, scope, modules, codemap):
             for mid, mname, purpose, boundary in modules
         ],
         entries=[], questions=[], decisions=[], freezes=[], revisions=[], impacts=[], moduleMappings=[], followups=[],
-        handoff=dict(scope=scope, next=['按模块深化单轨 3.0 理解'], limitations=['合成资料，非真实负责人或实现验收']),
+        handoff=dict(scope=scope, next=['按模块深化单轨标准 理解'], limitations=['合成资料，非真实负责人或实现验收']),
         checks={k: dict(check) for k in ('mechanical', 'host', 'independent')},
     )
 
@@ -427,7 +427,7 @@ def main():
         model, tasks = build(output)
         (output / (name + '.json')).write_bytes(encode(model))
         (output / (name + '-tasks.json')).write_bytes(encode(tasks))
-    print('3.0 合成示例生成且联合校验通过：快照提交协议、多模块社区业务。')
+    print('标准模型合成示例生成且联合校验通过：快照提交协议、多模块社区业务。')
 
 
 if __name__ == '__main__':

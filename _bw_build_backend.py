@@ -33,7 +33,7 @@ def _load_pyproject(root: Path) -> dict:
     if tomllib is not None:
         return tomllib.loads(raw.decode('utf-8'))
     text = raw.decode('utf-8')
-    meta: dict = {'name': 'boundwright', 'version': '0.3.0', 'description': '', 'requires-python': '>=3.10'}
+    meta: dict = {'name': 'boundwright', 'version': '1.0.0', 'description': '', 'requires-python': '>=3.10'}
     for line in text.splitlines():
         stripped = line.strip()
         for key in ('name', 'version', 'description', 'requires-python'):
@@ -54,7 +54,7 @@ def _dist_meta(root: Path) -> dict:
     proj = data.get('project') or {}
     name = str(proj.get('name') or 'boundwright')
     dist_name = name.replace('-', '_')
-    version = str(proj.get('version') or '0.3.0')
+    version = str(proj.get('version') or '1.0.0')
     summary = str(proj.get('description') or '')
     requires_python = str(proj.get('requires-python') or '>=3.10')
     scripts = proj.get('scripts') or data.get('project_scripts_fallback') or {

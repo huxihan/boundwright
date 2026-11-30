@@ -20,7 +20,7 @@
 | 对象 | 字段与类型 |
 | --- | --- |
 | 顶层 | investigation、request、roots、scope、materials、observations、leads、items、technicalProfile、context、gaps、discrepancies、coverage、diagnostics、handoff、idRegistry；tentativeInterpretations 可选 |
-| investigation | contractVersion（1.x）、seriesId、id、requestId、goal、startedAt、endedAt（字符串）；round（从 1 开始整数）；previous（未知值结构）；status（draft/finalized）；result（draft 时 null，finalized 时 completed/partial/failed）；resultReasons（非空字符串数组）；rootMappings 可选（rootId、previousPath、path 数组，显式搬迁轨迹） |
+| investigation | contractVersion（固定 "1.0"）、seriesId、id、requestId、goal、startedAt、endedAt（字符串）；round（从 1 开始整数）；previous（未知值结构）；status（draft/finalized）；result（draft 时 null，finalized 时 completed/partial/failed）；resultReasons（非空字符串数组）；rootMappings 可选（rootId、previousPath、path 数组，显式搬迁轨迹） |
 | material | id、rootId、path、discoveredBy（字符串）；type（code/config/schema/test-definition/runtime-record/documentation）；readState（unread/fragment/full/skipped/unknown）；reads（读取数组） |
 | read | readId；round（原读取轮次）；originRound（不可更改，等于 round）；requestedRange、visibleRange（起止行数组，一基闭区间；空文本用 []）；readAt；digest（SHA-256 十六进制，不能含秘密）；digestScope（fragment/full）；processedBytes、visibleBytes（未知值结构）；truncated、confirmedVisible（布尔）；validity（current/not-revalidated/stale/changed-during-read）；reason（字符串） |
 | observation | id、statement、scope（非空字符串）；readRefs（非空 readId 数组）；validity（current/not-revalidated/stale） |
@@ -73,9 +73,9 @@ python3 assets/repository-investigation/scripts/validate_investigation.py assets
 python3 -m unittest discover -s tests/repository-investigation
 ```
 
-## 1.1 修订：本轮、系列及持久会话
+## 本轮、系列结果与持久会话
 
-1.0 包保留原校验语义。新入口输出1.1：investigation 新增必填 seriesResult（draft=null，finalized=completed/partial/failed），result 只判本轮request目标；seriesResult 在本轮结果之外计入系列中所有未解决的阻断缺口。gap 可选 requestIds 字符串数组；当前请求显式引用的 followup.gapRefs、requestIds 包含当前请求或 goal 等于当前目标的阻断缺口，均影响当前结果。
+持久会话入口统一输出 `contractVersion="1.0"`：investigation 新增必填 seriesResult（draft=null，finalized=completed/partial/failed），result 只判本轮request目标；seriesResult 在本轮结果之外计入系列中所有未解决的阻断缺口。gap 可选 requestIds 字符串数组；当前请求显式引用的 followup.gapRefs、requestIds 包含当前请求或 goal 等于当前目标的阻断缺口，均影响当前结果。
 
 诊断及 technicalProfile.facets 新增必填 round，保留产生/调查轮次。旧轮诊断、旧轮未调查画像面和未用于当前交接的失效历史读取，不自动阻断当前 completed；当前限制、当前失效读取、未完成补查响应、当前阻断缺口仍会阻断。gapRefs 为追踪关系，不作为画像内容的证据依赖；真正的 readRefs、evidenceRefs、状态/版本来源及关联调查项仍传播有效性。产品 checks 独立记录，不由 result/seriesResult 自动升级。
 

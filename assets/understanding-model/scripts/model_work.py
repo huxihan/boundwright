@@ -1,4 +1,4 @@
-"""模块 2 的只读接入、任务恢复和 Agent 显式语义映射（单轨 3.0）。"""
+"""模块 2 的只读接入、任务恢复和 Agent 显式语义映射（单轨契约）。"""
 import argparse
 import copy
 import json

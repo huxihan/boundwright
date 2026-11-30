@@ -24,6 +24,7 @@ node_modules/
 .pnpm-store/
 *.tgz
 ui/inspector/dist/
+ui/inspector/dist-test/
 playwright-report/
 test-results/
 
@@ -36,7 +37,6 @@ test-results/
 
 # Workspace runtime outputs, local self-bootstrap snapshots & non-source dev artifacts
 .boundwright/
-.aek/
 .agents/
 evals/
 openspec/

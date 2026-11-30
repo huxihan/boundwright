@@ -360,7 +360,7 @@ def verify_intent_baseline(workspace_root: Path | str, intent: dict) -> dict:
             cur_ir = _read_json(Path(bp_info['statechartIr']))
             cur_digest = (cur_ir.get('model') or {}).get('digest') if isinstance(cur_ir, dict) else None
             if cur_digest and cur_digest != expected_model['digest']:
-                mismatches.append('当前活跃蓝图绑定的 3.0 模型摘要已变化，请先刷新意图单或重绑基准')
+                mismatches.append('当前活跃蓝图绑定的模型摘要已变化，请先刷新意图单或重绑基准')
 
     return {
         'matched': not mismatches,

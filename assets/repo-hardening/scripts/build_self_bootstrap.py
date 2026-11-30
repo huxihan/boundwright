@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""构建 boundwright 仓库自身的单轨 3.0 理解模型、离线把关台蓝图与 .boundwright/hardening/ 自举硬化快照。
+"""构建 boundwright 仓库自身的单轨理解模型、离线把关台蓝图与 .boundwright/hardening/ 自举硬化快照。
 
 仅经各模块显式公开导出入口（understanding_model_api / document_expression_api）组装：
 1. 生成 .boundwright/self-bootstrap/investigation-bundle.json（真实源码 SHA-256 锚定 + Python/TS/Playwright 双栈画像）；
@@ -11,6 +11,7 @@ import argparse
 import ast
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,7 @@ MODULE_OWNERSHIP = {
     ),
     'understanding-model': dict(
         name='标准化理解模型',
-        purpose='维护单轨 3.0 分层状态机、代码归属三桶、架构病灶、纯实现重锚定与原子快照存储',
+        purpose='维护单轨分层状态机、代码归属三桶、架构病灶、纯实现重锚定与原子快照存储',
         boundary='只经 understanding_model_api 与 validate_model 暴露跨模块公开能力，禁止下游直引内部脚本',
         owned=[
             'assets/understanding-model/scripts/understanding_model_api.py',
@@ -151,6 +152,7 @@ MODULE_OWNERSHIP = {
             'ui/inspector/index.html',
             'ui/inspector/package.json',
             'ui/inspector/tsconfig.json',
+            'ui/inspector/tsconfig.test.json',
             'ui/inspector/vite.config.ts',
             'ui/inspector/src/App.tsx',
             'ui/inspector/src/main.tsx',
@@ -262,11 +264,12 @@ UI_CONFIG_FILES = (
     'ui/inspector/index.html',
     'ui/inspector/package.json',
     'ui/inspector/tsconfig.json',
+    'ui/inspector/tsconfig.test.json',
     'ui/inspector/vite.config.ts',
 )
 UI_SOURCE_SUFFIXES = ('.ts', '.tsx', '.js', '.jsx', '.css')
 BLIND_SCAN_EXCLUDED_PARTS = frozenset({
-    '.git', '__pycache__', '.boundwright', '.aek', 'node_modules', 'dist', '.pnpm-store',
+    '.git', '__pycache__', '.boundwright', 'node_modules', 'dist', 'dist-test', '.pnpm-store',
 })
 
 
@@ -377,6 +380,118 @@ def verify_repo_blind_scan_coverage(workspace: Path = ROOT, *, ownership: dict |
     )
 
 
+def verify_clean_naming_and_versions(workspace: Path = ROOT) -> dict:
+    """静态净室门禁：扫描本仓活跃后端/前端源码、契约文档、设计说明与主规格，阻断任何历史旧命名、废弃参数或内部多代版本后缀回潮。"""
+    ws = Path(workspace).resolve()
+    legacy_abbr = 'a' + 'ek'
+    legacy_flag = '--' + 'profile'
+    iter_suf = '-' + 'v[1-4]'
+
+    abbr_re = re.compile(rf'(?<![A-Za-z0-9])\.?{legacy_abbr}(?:_[A-Za-z0-9_]+|-[A-Za-z0-9_-]+)?(?![A-Za-z0-9])', re.I)
+    flag_re = re.compile(rf'{legacy_flag}\b')
+    legacy_contract_ver_re = re.compile(
+        r'(?:"contractVersion"\s*:\s*"(?:3\.0|1\.1|2\.0)"'
+        r'|contractVersion\s*=\s*[\'"](?:3\.0|1\.1|2\.0)[\'"]'
+        r'|CONTRACT_VERSION\s*=\s*[\'"](?:3\.0|1\.1|2\.0)[\'"])'
+    )
+    legacy_pkg_ver_re = re.compile(
+        r'(?:"version"\s*:\s*"(?:0\.2\.0|0\.3\.0|3\.0\.0)"'
+        r'|__version__\s*=\s*[\'"](?:0\.2\.0|0\.3\.0|3\.0\.0)[\'"])'
+    )
+    iter_suffix_re = re.compile(rf'{iter_suf}\b', re.I)
+    versioned_contract_doc_re = re.compile(rf'.*{iter_suf}\.md$', re.I)
+
+    targets: list[Path] = []
+    for top_rel in (
+        '_bw_build_backend.py',
+        'pyproject.toml',
+        'plugin.json',
+        'mcp_config.json',
+        'hooks.json',
+        'README.md',
+        'ui/inspector/index.html',
+        'ui/inspector/package.json',
+        'ui/inspector/tsconfig.json',
+        'ui/inspector/tsconfig.test.json',
+        'ui/inspector/vite.config.ts',
+    ):
+        cand = ws / top_rel
+        if cand.is_file():
+            targets.append(cand)
+
+    for folder_rel in ('boundwright', 'scripts', 'assets', 'skills', 'docs/design', 'ui/inspector/src', 'ui/inspector/tests'):
+        folder = ws / folder_rel
+        if not folder.is_dir():
+            continue
+        for p in sorted(folder.rglob('*')):
+            if not p.is_file() or p.name.startswith('.'):
+                continue
+            if any(part in BLIND_SCAN_EXCLUDED_PARTS for part in p.relative_to(ws).parts):
+                continue
+            if p.name == 'inspector-template.html':
+                continue
+            targets.append(p)
+
+    # 扫描主规格（若某 capability 存在尚未归档的活跃 delta spec，则核验其待合并 delta spec；归档后直接核验全量 openspec/specs/）
+    specs_dir = ws / 'openspec/specs'
+    if specs_dir.is_dir():
+        active_deltas: dict[str, Path] = {}
+        changes_dir = ws / 'openspec/changes'
+        if changes_dir.is_dir():
+            for ch_dir in sorted(changes_dir.iterdir()):
+                if not ch_dir.is_dir() or ch_dir.name == 'archive' or ch_dir.name.startswith('.'):
+                    continue
+                ch_specs = ch_dir / 'specs'
+                if ch_specs.is_dir():
+                    for d_spec in sorted(ch_specs.rglob('spec.md')):
+                        cap_rel = d_spec.relative_to(ch_specs).as_posix()
+                        active_deltas[cap_rel] = d_spec
+        for m_spec in sorted(specs_dir.rglob('spec.md')):
+            cap_rel = m_spec.relative_to(specs_dir).as_posix()
+            targets.append(active_deltas.get(cap_rel, m_spec))
+
+    violations: list[str] = []
+
+    for c_doc in sorted((ws / 'assets').glob('*/contracts/*.md')) if (ws / 'assets').is_dir() else ():
+        if versioned_contract_doc_re.match(c_doc.name):
+            violations.append(f'{c_doc.relative_to(ws).as_posix()}: 契约文档文件名禁止带历史迭代后缀')
+
+    tpl_path = ws / 'assets/document-expression/templates/inspector-template.html'
+    if tpl_path.is_file():
+        tpl_txt = tpl_path.read_text(encoding='utf-8', errors='replace')
+        if abbr_re.search(tpl_txt):
+            violations.append('assets/document-expression/templates/inspector-template.html: 预编译模板残留历史旧命名标识')
+
+    seen_paths: set[Path] = set()
+    for fpath in targets:
+        if fpath in seen_paths or not fpath.is_file():
+            continue
+        seen_paths.add(fpath)
+        rel_posix = fpath.relative_to(ws).as_posix()
+        is_spec_doc = rel_posix.startswith('openspec/')
+        text = fpath.read_text(encoding='utf-8', errors='replace')
+        for lineno, raw_line in enumerate(text.splitlines(), 1):
+            is_negative_spec_clause = is_spec_doc and any(
+                kw in raw_line for kw in ('移除', '废弃', '阻断', '禁止', '避免混用')
+            )
+            if abbr_re.search(raw_line) and not is_negative_spec_clause:
+                violations.append(f'{rel_posix}:{lineno}: 残留历史旧命名标识 -> {raw_line.strip()[:100]}')
+            if flag_re.search(raw_line) and not is_negative_spec_clause:
+                violations.append(f'{rel_posix}:{lineno}: 残留已废弃参数别名 -> {raw_line.strip()[:100]}')
+            if legacy_contract_ver_re.search(raw_line) and not is_negative_spec_clause:
+                violations.append(f'{rel_posix}:{lineno}: 残留非 1.0 历史契约版本号 -> {raw_line.strip()[:100]}')
+            if legacy_pkg_ver_re.search(raw_line):
+                violations.append(f'{rel_posix}:{lineno}: 残留旧组件版本号 -> {raw_line.strip()[:100]}')
+            sanitized_line = raw_line.replace('stateDiagram-v2', '')
+            if iter_suffix_re.search(sanitized_line) and not is_negative_spec_clause:
+                violations.append(f'{rel_posix}:{lineno}: 残留内部多代迭代后缀 -> {raw_line.strip()[:100]}')
+
+    if violations:
+        raise RuntimeError('本仓静态净室门禁拦截历史包袱回潮:\n  - ' + '\n  - '.join(violations[:25]))
+
+    return dict(passed=True, scannedFiles=len(seen_paths), violations=[])
+
+
 def build_investigation_bundle(workspace: Path) -> dict:
     """生成锚定本仓库真实源码 SHA-256 与 Python+TS/Playwright 双栈画像的模块 1 调查包。"""
     all_controlled = sorted({p for cfg in MODULE_OWNERSHIP.values() for p in cfg['owned']})
@@ -410,7 +525,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
         mtype = 'test-definition' if rel.startswith('tests/') else ('config' if rel.endswith(('.json', '.md', '.toml')) else 'code')
         materials.append(dict(
             id=mid,
-            rootId='aek-root',
+            rootId='bw-root',
             path=rel,
             type=mtype,
             discoveredBy='self-bootstrap-scan',
@@ -439,7 +554,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
             id=eid,
             category=cat,
             name=name,
-            rootId='aek-root',
+            rootId='bw-root',
             project=proj,
             environment=dict(value='development+ci', reason='', refs=['read-1']),
             versions=dict(declaredConstraint=[], lockedVersions=[], runtimeVersions=[]),
@@ -451,7 +566,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
             )],
             evidenceRefs=['read-1'],
             usage=dict(value='本仓生产与 CI 全量启用', reason='', refs=['read-1']),
-            planning=dict(value='持续演进单轨 3.0 与自举门禁', reason='', refs=['read-1']),
+            planning=dict(value='持续演进单轨契约与自举门禁', reason='', refs=['read-1']),
             rationale=dict(value='零第三方 pip 依赖后端 + 单文件离线前端把关台', reason='', refs=['read-1']),
             dependency=dict(depth='direct', role=role, selectionReason='核心双栈底座', omissions='无'),
             itemRefs=[],
@@ -461,7 +576,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
         )
 
     facets = [
-        dict(rootId='aek-root', project=proj, category=cat, status='investigated',
+        dict(rootId='bw-root', project=proj, category=cat, status='investigated',
              scope='仓库根目录与 ui/inspector 子工程', refs=['read-1'], reason='已完成双栈画像提取', round=1)
         for proj in ('.', 'ui/inspector')
         for cat in ('environment', 'dependency', 'selection', 'middleware')
@@ -474,8 +589,8 @@ def build_investigation_bundle(workspace: Path) -> dict:
     id_reg.append('obs-self-1')
     return dict(
         investigation=dict(
-            contractVersion='1.1',
-            seriesId='aek-self-bootstrap',
+            contractVersion='1.0',
+            seriesId='bw-self-bootstrap',
             id='investigation-self-1',
             requestId='req-self-1',
             round=1,
@@ -493,9 +608,9 @@ def build_investigation_bundle(workspace: Path) -> dict:
             requestId='req-self-1',
             goal='提取 boundwright 核心模块与 ui/inspector 技术画像及源码摘要锚点',
             goalSource='user',
-            roots=[dict(rootId='aek-root', path=str(workspace), projects=['.', 'ui/inspector'],
+            roots=[dict(rootId='bw-root', path=str(workspace), projects=['.', 'ui/inspector'],
                         git=dict(value=None, reason='沙箱内不绑定固定 commit id', refs=[]))],
-            scope=dict(declared=['aek-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
+            scope=dict(declared=['bw-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
             context=[],
             policy=dict(
                 outputRoot=str(workspace / '.boundwright/self-bootstrap'),
@@ -510,13 +625,13 @@ def build_investigation_bundle(workspace: Path) -> dict:
             previous=dict(value=None, reason='首轮', refs=[]),
             followup=[],
         ),
-        roots=[dict(rootId='aek-root', path=str(workspace), projects=['.', 'ui/inspector'],
+        roots=[dict(rootId='bw-root', path=str(workspace), projects=['.', 'ui/inspector'],
                     git=dict(value=None, reason='沙箱内不绑定固定 commit id', refs=[]))],
-        scope=dict(declared=['aek-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
+        scope=dict(declared=['bw-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
         technicalProfile=dict(facets=facets, entries=entries),
         materials=materials,
         observations=[dict(id='obs-self-1', statement='模块 1–5 后端脚本全部基于 Python 3 标准库，ui/inspector 编译为单文件模板。',
-                           scope='aek-root:.', readRefs=['read-1'], validity='current')],
+                           scope='bw-root:.', readRefs=['read-1'], validity='current')],
         leads=[],
         items=[],
         context=[],
@@ -540,7 +655,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
             itemRefs=[],
             blockingGapRefs=[],
             nonBlockingGapRefs=[],
-            next=['承接至模块 2/3 构建本仓单轨 3.0 模型'],
+            next=['承接至模块 2/3 构建本仓单轨标准理解模型'],
             responses=[],
             checks={k: dict(status='passed', source='self-bootstrap', date=STAMP, reason='本仓自检') for k in ('mechanical', 'host', 'independent')},
         ),
@@ -549,16 +664,16 @@ def build_investigation_bundle(workspace: Path) -> dict:
 
 
 def build_self_model(out_dir: Path, inv_bundle: dict):
-    """构建覆盖本仓 8 个模块与 7 条核心状态协议的单轨 3.0 标准理解模型。"""
+    """构建覆盖本仓 8 个模块与 7 条核心状态协议的单轨标准理解模型。"""
     scope = 'boundwright 仓库自身（模块 0–5、issue-feedback 与 ui/inspector 双栈工具链）'
     owner = dict(
-        id='owner-aek', kind='owner', actor='Boundwright 维护负责人', date=STAMP, scope=scope,
+        id='owner-bw', kind='owner', actor='Boundwright 维护负责人', date=STAMP, scope=scope,
         statement='确认各模块单向链路、显式公开导出入口、前端离线模板新鲜度约束及核心状态协议。',
         representation='summary', synthetic=False, intent='confirm',
         validity=dict(status='current', reason=''), inputRef=None, sourceRefs=[],
     )
     inv_src = dict(
-        id='inv-aek-code', kind='investigation', actor='模块 1 本仓自举调查包', date=STAMP, scope=scope,
+        id='inv-bw-code', kind='investigation', actor='模块 1 本仓自举调查包', date=STAMP, scope=scope,
         statement='本仓模块 Python 脚本与 ui/inspector TypeScript 源码全文读取核对。',
         representation='summary', synthetic=False, intent='report',
         validity=dict(status='current', reason=''),
@@ -567,8 +682,8 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     inp = dict(
         id='inv-self',
         identity=dict(
-            contractVersion='1.1',
-            seriesId='aek-self-bootstrap',
+            contractVersion='1.0',
+            seriesId='bw-self-bootstrap',
             round=1,
             bundleId='investigation-self-1',
             digest=digest(inv_bundle),
@@ -577,7 +692,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         access='accessible',
         validity=dict(status='current', reason=''),
         goal='本仓自举调查',
-        scope=dict(declared=['aek-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
+        scope=dict(declared=['bw-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
         result='completed',
         seriesResult='completed',
         limitations=['仅覆盖本仓核心工具链与把关台源码，不含本地临时缓存产物'],
@@ -587,7 +702,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     chk = dict(status='passed', source='build_self_bootstrap.py', date=STAMP, reason='本仓机械自检通过')
     work = dict(
         contractVersion='1.0',
-        recordId='aek-self-bootstrap-work',
+        recordId='bw-self-bootstrap-work',
         snapshotVersion=1,
         previousVersion=None,
         savedAt=STAMP,
@@ -596,7 +711,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
             id='boundwright',
             name='Boundwright',
             goal=dict(value='把存量与新项目代码转化为可秒验的 Statechart 蓝图、原生技术栈最小回归网与可控治理闭环',
-                      reason='', sourceRefs=['owner-aek'], scope=scope, date=STAMP),
+                      reason='', sourceRefs=['owner-bw'], scope=scope, date=STAMP),
         ),
         session=dict(goal='本仓库五模块 + ui/inspector 自举定标', scope=scope, activeModuleIds=list(MODULE_OWNERSHIP), round=1),
         inputs=[inp],
@@ -609,7 +724,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
                 boundary=cfg['boundary'],
                 basis='按五模块单向制品交接与离线前端独立构建边界划分',
                 status='agreed',
-                sourceRefs=['owner-aek', 'inv-aek-code'],
+                sourceRefs=['owner-bw', 'inv-bw-code'],
                 codeMapping=list(cfg['owned']),
                 relatedModuleIds=[],
             )
@@ -623,18 +738,18 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         impacts=[],
         moduleMappings=[],
         followups=[],
-        handoff=dict(scope=scope, next=['生成单轨 3.0 理解模型、双轨蓝图与 .boundwright/hardening 自举清单'], limitations=['运行期缓存与自举快照列入 .gitignore，按需确定性生成']),
+        handoff=dict(scope=scope, next=['生成单轨理解模型、双轨蓝图与 .boundwright/hardening 自举清单'], limitations=['运行期缓存与自举快照列入 .gitignore，按需确定性生成']),
         checks={k: dict(chk) for k in ('mechanical', 'host', 'independent')},
     )
 
     def add_e(eid, mid, kind, statement, related=()):
         work['entries'].append(dict(
             id=eid, version=1, moduleId=mid, kind=kind, statement=statement, scope=scope,
-            sourceRefs=['owner-aek', 'inv-aek-code'],
-            implementation=dict(value='本仓源码已实现并通过单测验证：' + statement, reason='', sourceRefs=['inv-aek-code'], scope=scope, date=STAMP),
-            usage=dict(value='本仓日常开发与 CI 全量运行', reason='', sourceRefs=['owner-aek'], scope=scope, date=STAMP),
+            sourceRefs=['owner-bw', 'inv-bw-code'],
+            implementation=dict(value='本仓源码已实现并通过单测验证：' + statement, reason='', sourceRefs=['inv-bw-code'], scope=scope, date=STAMP),
+            usage=dict(value='本仓日常开发与 CI 全量运行', reason='', sourceRefs=['owner-bw'], scope=scope, date=STAMP),
             planning=dict(value=None, reason='已落地生效', sourceRefs=[], scope=scope, date=STAMP),
-            review=dict(status='confirmed', sourceRefs=['owner-aek']),
+            review=dict(status='confirmed', sourceRefs=['owner-bw']),
             validity=dict(status='current', reason=''),
             freezeRefs=[], relatedEntryRefs=[], relatedModuleIds=list(related),
         ))
@@ -656,7 +771,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     add_e('h-m0-fb', 'onboarding-and-distribution', 'connection', '统一 CLI 经 consent_store 与 issue_reporter 公开接口委托脱敏诊断反馈条款管理与故障上报。', related=['issue-feedback'])
     add_e('h-m1-m2', 'repository-investigation', 'connection', '模块 1 将调查回执与技术画像只读交接给模块 2 承接理解。', related=['system-understanding'])
     add_e('h-m2-m3', 'system-understanding', 'connection', '模块 2 将已对齐工作记录与安全目录原子写原语交接给模块 3。', related=['understanding-model'])
-    add_e('h-m3-m4', 'understanding-model', 'connection', '模块 3 经 understanding_model_api 向模块 4 提供单轨 3.0 语义投影与存储接口。', related=['document-expression'])
+    add_e('h-m3-m4', 'understanding-model', 'connection', '模块 3 经 understanding_model_api 向模块 4 提供单轨语义投影与存储接口。', related=['document-expression'])
     add_e('h-ui-m4', 'ui-inspector', 'connection', 'ui/inspector 编译单文件零外部请求 inspector-template.html 交接给模块 4 注入 IR。', related=['document-expression'])
     add_e('h-m4-m5', 'document-expression', 'connection', '模块 4 经 document_expression_api 向模块 5 交接获批 statechart-ir 与受控变更施工包。', related=['repo-hardening'])
     add_e('h-m1-m5', 'repository-investigation', 'connection', '模块 1 向模块 5 提供宿主 technicalProfile 与受控源码读取 SHA-256 锚点。', related=['repo-hardening'])
@@ -700,7 +815,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     model['savedAt'] = STAMP
     model['inputs'][0]['locator'] = '.boundwright/self-bootstrap/work.json'
     iid = model['inputs'][0]['id']
-    inv_ref = iid + '#inv-aek-code'
+    inv_ref = iid + '#inv-bw-code'
 
     for entry in work['entries']:
         model['claims'].append(claim_from_entry(model, iid, ref(entry), 'c-' + entry['id'], kind='observed'))
@@ -762,12 +877,12 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     handoff_specs = [
         ('rel-m0-to-m1', 'onboarding-and-distribution', 'repository-investigation', 'h-m0-m1', '生成聚焦与外围切分的 quickstart 请求', '按公开入口校验并执行受控调查'),
         ('rel-m0-to-m2', 'onboarding-and-distribution', 'system-understanding', 'h-m0-m2', '经意图单回传无主实现澄清决策', '经 orphan_clustering 沉淀正式需求或清理计划'),
-        ('rel-m0-to-m3', 'onboarding-and-distribution', 'understanding-model', 'h-m0-m3', '经 understanding_model_api 同步澄清与模型存储', '维护不可变 3.0 标准理解模型快照'),
-        ('rel-m0-to-m4', 'onboarding-and-distribution', 'document-expression', 'h-m0-m4', '经 document_expression_api 读取治理摘要、渲染蓝图与 diff', '输出单轨 3.0 状态图 IR 与演进账单'),
+        ('rel-m0-to-m3', 'onboarding-and-distribution', 'understanding-model', 'h-m0-m3', '经 understanding_model_api 同步澄清与模型存储', '维护不可变标准理解模型快照'),
+        ('rel-m0-to-m4', 'onboarding-and-distribution', 'document-expression', 'h-m0-m4', '经 document_expression_api 读取治理摘要、渲染蓝图与 diff', '输出单轨状态图 IR 与演进账单'),
         ('rel-m0-to-m5', 'onboarding-and-distribution', 'repo-hardening', 'h-m0-m5', '经 hardening_cli 统一转发验真与回归路由', '执行范围守卫、覆盖对账与实跑封存'),
         ('rel-m0-to-fb', 'onboarding-and-distribution', 'issue-feedback', 'h-m0-fb', '转发 bw feedback 授权管理与故障上报子命令', '执行条款核查、双阶段白名单脱敏与查重提单'),
         ('rel-m1-to-m2', 'repository-investigation', 'system-understanding', 'h-m1-m2', '输出调查包与技术画像', '只读承接证据并组织校对'),
-        ('rel-m2-to-m3', 'system-understanding', 'understanding-model', 'h-m2-m3', '输出工作记录与安全目录原语', '生成单轨 3.0 标准理解模型'),
+        ('rel-m2-to-m3', 'system-understanding', 'understanding-model', 'h-m2-m3', '输出工作记录与安全目录原语', '生成单轨标准理解模型'),
         ('rel-m3-to-m4', 'understanding-model', 'document-expression', 'h-m3-m4', '经 understanding_model_api 暴露投影与存储', '构建 statechart-ir 与双轨蓝图'),
         ('rel-ui-to-m4', 'ui-inspector', 'document-expression', 'h-ui-m4', '编译导出单文件 inspector-template.html', '注入 statechart-ir 生成离线把关台'),
         ('rel-m4-to-m5', 'document-expression', 'repo-hardening', 'h-m4-m5', '经 document_expression_api 输出获批 IR 与施工包', '对账三层原生测试并路由最小回归'),
@@ -1234,7 +1349,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         executor=dict(kind='author', id='boundwright-self-bootstrap'),
         status='passed',
         checks={k: 'passed' for k in REVIEW_CHECKS},
-        source_refs=[iid + '#owner-aek', inv_ref],
+        source_refs=[iid + '#owner-bw', inv_ref],
         reason='逐项核对本仓各模块归属、公开导出入口与核心状态协议',
         unmeasured=['外部业务仓库联调'],
     )
@@ -1244,6 +1359,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
 
 def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = True):
     blind_scan = verify_repo_blind_scan_coverage(workspace)
+    clean_room = verify_clean_naming_and_versions(workspace)
     bootstrap_dir = workspace / '.boundwright/self-bootstrap'
     hardening_dir = workspace / '.boundwright/hardening'
     cur_slot_dir = branch_slot_dir(workspace)
@@ -1260,7 +1376,7 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
     inv_path = bootstrap_dir / 'investigation-bundle.json'
     inv_path.write_bytes(encode(inv_bundle))
 
-    # 2. 模块 3 单轨 3.0 理解模型
+    # 2. 模块 3 单轨理解模型
     model, tasks = build_self_model(bootstrap_dir, inv_bundle)
     saved_model, saved_tasks = save_model(workspace, bootstrap_dir / 'model', model, tasks, 0)
 
@@ -1292,7 +1408,7 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
         decision_for(draft_ir, 'issue-feedback', 'L2', 'Boundwright 负责人', '锁死默认关闭授权、双阶段白名单脱敏反向硬熔断、查重上报与众包回归入库单测'),
     ]
     bp_config = dict(
-        contractVersion='3.0',
+        contractVersion='1.0',
         id='boundwright-self-bootstrap-blueprint',
         title='Boundwright（筑界）自举架构与核心状态协议蓝图',
         audience='项目维护者、贡献者与独立 AI 审阅代理',
@@ -1343,6 +1459,7 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
             'tests/repo-hardening/test_store_and_precheck.py '
             'tests/repo-hardening/test_diff_scope.py '
             'tests/repo-hardening/test_static_gates.py '
+            'tests/repo-hardening/test_polyglot_static_gates.py '
             'tests/repo-hardening/test_ratchet.py '
             'tests/repo-hardening/test_coverage_ledger.py '
             'tests/repo-hardening/test_router_and_cli.py'
@@ -1538,6 +1655,7 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
         bootstrapDir=str(bootstrap_dir),
         hardeningDir=str(hardening_dir),
         blindScan=blind_scan,
+        cleanRoom=clean_room,
         workspaceSkillMount=skill_mount,
         branchSlot=branch_sync,
     )

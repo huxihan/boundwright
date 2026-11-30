@@ -1,6 +1,6 @@
 # 第一模块：仓库调查
 
-状态：1.1 持久调查入口、契约及工具已实现，初查、定向补查及无聊天跨轮接续已纳入标准回归套件验证。本文保留语义边界，具体字段和工具以[实现契约](../../assets/repository-investigation/contracts/investigation-v1.md)为准。
+状态：持久调查入口、契约及工具已实现，初查、定向补查及无聊天跨轮接续已纳入标准回归套件验证。本文保留语义边界，具体字段和工具以[实现契约](../../assets/repository-investigation/contracts/investigation.md)为准。
 
 ## 责任
 

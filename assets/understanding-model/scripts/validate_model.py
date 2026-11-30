@@ -1,4 +1,4 @@
-"""只读校验单轨 3.0 标准模型和 N 对 N 任务；不证明自然语言正确。"""
+"""只读校验单轨标准模型和 N 对 N 任务；不证明自然语言正确。"""
 import argparse
 import copy
 import json

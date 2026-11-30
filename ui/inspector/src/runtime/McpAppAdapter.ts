@@ -83,7 +83,7 @@ export class McpAppAdapter implements BlueprintRuntime {
 
   async connect(): Promise<RuntimeStateBundle> {
     const app = new McpApp(
-      { name: 'Boundwright Blueprint', version: '0.2.0' },
+      { name: 'Boundwright Blueprint', version: '1.0.0' },
       {},
       { autoResize: true },
     );

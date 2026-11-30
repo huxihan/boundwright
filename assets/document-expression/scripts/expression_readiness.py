@@ -27,8 +27,8 @@ def check_config(config, model):
     shape(config, CONFIG, 'config', errors)
     if errors:
         return errors
-    if config['contractVersion'] != '3.0':
-        errors.append('config: 不支持的契约版本；只接受 3.0 单轨蓝图配置')
+    if config['contractVersion'] != '1.0':
+        errors.append('config: 不支持的契约版本；只接受 1.0 单轨蓝图配置')
     if not config['id'].strip() or not config['title'].strip() or not config['audience'].strip() or not config['readerGoals']:
         errors.append('config: 标识、标题、读者及阅读任务不能为空')
     module_ids = {m['id'] for m in current(model['modules'])}
@@ -157,14 +157,14 @@ def evaluate(model, request):
     reviewed = covered(model)
     for key in sorted(selected & latest - reviewed):
         errors.append(key + ': 缺少当前适用的 semanticReviews')
-    return dict(contractVersion='3.0', id='ready-' + filename(digest(model) + digest(request)),
+    return dict(contractVersion='1.0', id='ready-' + filename(digest(model) + digest(request)),
                 model=binding(model), request=copy.deepcopy(request), status='blocked' if errors else 'eligible',
                 includedRefs=sorted(selected), coreRefs=sorted(core), excluded=copy.deepcopy(request['excluded']),
                 limitations=sorted(set(limitations)), blockers=sorted(set(errors)))
 
 
 def verify_readiness(model, readiness):
-    if not isinstance(readiness, dict) or readiness.get('contractVersion') != '3.0' or readiness.get('model') != binding(model):
+    if not isinstance(readiness, dict) or readiness.get('contractVersion') != '1.0' or readiness.get('model') != binding(model):
         raise ModelError('outdated: 就绪记录与模型版本、摘要或契约不匹配')
     expected = evaluate(model, readiness.get('request'))
     if expected != readiness:

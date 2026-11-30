@@ -12,6 +12,11 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10 纯标准库回退解析
+    tomllib = None  # type: ignore[assignment]
+
 SCRIPTS_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCRIPTS_ROOT / 'understanding-model/scripts'))
 from understanding_model_api import digest, now, relative_path  # noqa: E402
@@ -161,7 +166,6 @@ def _extract_scope_whitelist(scope_spec, module_ids=None, allow_hardening_dir=Tr
 
     if allow_hardening_dir:
         new_globs.add('.boundwright/hardening/**')
-        new_globs.add('.aek/hardening/**')
     return sorted(owned), sorted(new_globs), sorted(filter(None, set(black_box_modules)))
 
 
@@ -398,6 +402,59 @@ def analyze_js_ts_file(source: str):
     )
 
 
+def _split_top_level_commas(expr: str) -> list[str]:
+    parts = []
+    cur = []
+    depth = 0
+    for ch in expr:
+        if ch == '{':
+            depth += 1
+            cur.append(ch)
+        elif ch == '}':
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif ch == ',' and depth == 0:
+            item = ''.join(cur).strip()
+            if item:
+                parts.append(item)
+            cur = []
+        else:
+            cur.append(ch)
+    tail = ''.join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _expand_rust_use_tree(raw_expr: str) -> list[str]:
+    """展开 Rust 分组嵌套 `use a::{b, c::{d, self}, e as alias}` 为扁平路径列表。"""
+    cleaned = re.sub(r'\s+', ' ', raw_expr.strip())
+    if not cleaned:
+        return []
+    brace_idx = cleaned.find('{')
+    if brace_idx < 0:
+        no_alias = re.split(r'\s+as\s+', cleaned, maxsplit=1)[0].strip()
+        no_lead = no_alias.lstrip(':')
+        return [no_lead] if no_lead else []
+
+    close_idx = cleaned.rfind('}')
+    if close_idx < brace_idx:
+        return []
+    prefix = cleaned[:brace_idx].strip().rstrip(':').lstrip(':')
+    inner = cleaned[brace_idx + 1:close_idx]
+    expanded = []
+    for sub in _split_top_level_commas(inner):
+        for leaf in _expand_rust_use_tree(sub):
+            if leaf == 'self':
+                if prefix:
+                    expanded.append(prefix)
+            elif prefix:
+                expanded.append(f'{prefix}::{leaf}')
+            else:
+                expanded.append(leaf)
+    return expanded
+
+
 def analyze_compiled_file(source: str, suffix: str):
     """剥离注释与字符串后提取 Go / Java / Kotlin / Rust / C# 声明式 import / use / using。"""
     cleaned_with_strings = strip_comments_and_strings(source, keep_strings=True)
@@ -413,10 +470,15 @@ def analyze_compiled_file(source: str, suffix: str):
         for m in re.finditer(r'^\s*import\s+(?:static\s+)?([A-Za-z0-9_.*]+)', cleaned_no_strings, flags=re.M):
             imports.append(dict(specifier=m.group(1), level=0, symbols=[]))
     elif suffix == '.rs':
-        for m in re.finditer(r'\buse\s+([A-Za-z0-9_:*{} ,]+);', cleaned_no_strings):
-            imports.append(dict(specifier=m.group(1).strip(), level=0, symbols=[]))
+        for m in re.finditer(r'\buse\s+([^;]+);', cleaned_no_strings):
+            for expanded in _expand_rust_use_tree(m.group(1)):
+                imports.append(dict(specifier=expanded, level=0, symbols=[]))
     elif suffix == '.cs':
-        for m in re.finditer(r'^\s*using\s+([A-Za-z0-9_.]+)\s*;', cleaned_no_strings, flags=re.M):
+        for m in re.finditer(
+            r'^\s*using\s+(?:static\s+)?(?:[A-Za-z0-9_]+\s*=\s*)?([A-Za-z0-9_.]+)\s*;',
+            cleaned_no_strings,
+            flags=re.M,
+        ):
             imports.append(dict(specifier=m.group(1), level=0, symbols=[]))
     branch_points = len(re.findall(r'\b(?:if|switch|case|for|while|catch|match)\b', cleaned_no_strings))
     return dict(imports=imports, dynamicPrimitives=[], sysPathDirs=[], branchPoints=branch_points)
@@ -441,16 +503,309 @@ def _matches_forbidden_specifier(specifier: str, forbidden_patterns) -> str | No
             if match_glob(specifier, pat):
                 return pat
         else:
-            if specifier == pat or specifier.startswith(pat + '.') or specifier.startswith(pat + '/'):
+            if (
+                specifier == pat
+                or specifier.startswith(pat + '.')
+                or specifier.startswith(pat + '/')
+                or specifier.startswith(pat + '::')
+            ):
                 return pat
     return None
 
 
-def _resolve_workspace_target(rel_path: str, imp: dict, workspace_root: Path, aliases, known_files: set) -> str | None:
-    """将源码中的相对/包名/tsconfig 别名导入解析为工作区内真实相对路径（外部第三方包返回 None）。"""
+def _strip_toml_line_comment(line: str) -> str:
+    in_quote = ''
+    escaped = False
+    for idx, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if ch == '\\' and in_quote == '"':
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if not in_quote:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = ''
+            continue
+        if ch == '#' and not in_quote:
+            return line[:idx]
+    return line
+
+
+def _parse_cargo_toml_fallback(text: str) -> dict:
+    """兼容 Python 3.10 的零依赖最小 Cargo.toml 段落键值解析器（覆盖 [package].name 与 [workspace].members）。"""
+    result: dict = {}
+    section = ''
+    lines = [_strip_toml_line_comment(raw).strip() for raw in text.splitlines()]
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        idx += 1
+        if not line:
+            continue
+        if line.startswith('[') and line.endswith(']'):
+            section = line.strip('[]').strip()
+            result.setdefault(section, {})
+            continue
+        if '=' not in line or section not in ('package', 'workspace'):
+            continue
+        key, rhs = [x.strip() for x in line.split('=', 1)]
+        if rhs.startswith('['):
+            buf = [rhs]
+            while ']' not in buf[-1] and idx < len(lines):
+                buf.append(lines[idx])
+                idx += 1
+            joined = ' '.join(buf)
+            items = [m.group(1) or m.group(2) for m in re.finditer(r'"([^"]*)"|\'([^\']*)\'', joined)]
+            result.setdefault(section, {})[key] = items
+        else:
+            m = re.match(r'^["\']([^"\']*)["\']', rhs)
+            if m:
+                result.setdefault(section, {})[key] = m.group(1)
+    return result
+
+
+def _parse_cargo_toml(text: str) -> dict:
+    if tomllib is not None:
+        try:
+            return tomllib.loads(text)
+        except Exception:
+            return _parse_cargo_toml_fallback(text)
+    return _parse_cargo_toml_fallback(text)
+
+
+def _norm_rel_dir(raw_dir: str) -> str:
+    cleaned = posixpath.normpath(raw_dir.strip() or '.')
+    return '' if cleaned == '.' else cleaned
+
+
+def build_polyglot_workspace_index(workspace_root: Path, known_files: set | None = None) -> dict:
+    """基于仓库原生工程配置（go.mod/go.work、Cargo.toml、Java/Kotlin package、C# namespace）构建确定性路径索引。"""
+    root = Path(workspace_root).resolve()
+    excluded = {'.git', 'node_modules', '__pycache__', '.boundwright', 'dist', 'dist-test', 'target', 'bin', 'obj'}
+    files_set = set(known_files or ())
+    if root.is_dir():
+        for p in root.rglob('*'):
+            if p.is_file() and not any(part in excluded for part in p.relative_to(root).parts):
+                files_set.add(p.relative_to(root).as_posix())
+
+    # 1. Go: go.work + go.mod 模块路径与目录内非测试 .go 源文件索引
+    go_mod_files = {f for f in files_set if posixpath.basename(f) == 'go.mod'}
+    for gw in sorted(f for f in files_set if posixpath.basename(f) == 'go.work'):
+        gw_disk = root / gw
+        if not gw_disk.is_file():
+            continue
+        gw_base = posixpath.dirname(gw)
+        gw_txt = strip_comments_and_strings(gw_disk.read_text(encoding='utf-8', errors='replace'), keep_strings=True)
+        use_dirs = []
+        for blk in re.finditer(r'\buse\s*\((.*?)\)', gw_txt, flags=re.S):
+            for tok in blk.group(1).splitlines():
+                t = tok.strip().strip('"')
+                if t:
+                    use_dirs.append(t)
+        for single in re.finditer(r'^\s*use\s+([^\s()]+)', gw_txt, flags=re.M):
+            use_dirs.append(single.group(1).strip().strip('"'))
+        for udir in use_dirs:
+            cand = posixpath.normpath(posixpath.join(gw_base, udir, 'go.mod')) if gw_base else posixpath.normpath(posixpath.join(udir, 'go.mod'))
+            if not cand.startswith('..') and (root / cand).is_file():
+                go_mod_files.add(cand)
+
+    go_modules = []
+    for gm in sorted(go_mod_files):
+        gm_disk = root / gm
+        if not gm_disk.is_file():
+            continue
+        gm_txt = strip_comments_and_strings(gm_disk.read_text(encoding='utf-8', errors='replace'), keep_strings=True)
+        m = re.search(r'^\s*module\s+([^\s]+)', gm_txt, flags=re.M)
+        if m:
+            mod_path = m.group(1).strip().strip('"')
+            go_modules.append((mod_path, _norm_rel_dir(posixpath.dirname(gm))))
+    go_modules.sort(key=lambda item: (-len(item[0]), item[0]))
+
+    go_pkg_files: dict[str, list[str]] = {}
+    for f in sorted(files_set):
+        if f.endswith('.go') and not f.endswith('_test.go'):
+            pkg_dir = _norm_rel_dir(posixpath.dirname(f))
+            go_pkg_files.setdefault(pkg_dir, []).append(f)
+
+    # 2. Rust: Cargo.toml [package].name 与 [workspace].members
+    cargo_files = {f for f in files_set if posixpath.basename(f) == 'Cargo.toml'}
+    rust_crates: dict[str, str] = {}
+    for cf in sorted(list(cargo_files)):
+        cf_disk = root / cf
+        if not cf_disk.is_file():
+            continue
+        parsed_toml = _parse_cargo_toml(cf_disk.read_text(encoding='utf-8', errors='replace'))
+        cf_dir = _norm_rel_dir(posixpath.dirname(cf))
+        ws_sec = parsed_toml.get('workspace')
+        if isinstance(ws_sec, dict) and isinstance(ws_sec.get('members'), list):
+            for mem_pat in ws_sec['members']:
+                if not isinstance(mem_pat, str):
+                    continue
+                full_pat = f'{cf_dir}/{mem_pat}/Cargo.toml' if cf_dir else f'{mem_pat}/Cargo.toml'
+                for f in files_set:
+                    if posixpath.basename(f) == 'Cargo.toml' and match_glob(f, full_pat):
+                        cargo_files.add(f)
+
+    for cf in sorted(cargo_files):
+        cf_disk = root / cf
+        if not cf_disk.is_file():
+            continue
+        parsed_toml = _parse_cargo_toml(cf_disk.read_text(encoding='utf-8', errors='replace'))
+        pkg_sec = parsed_toml.get('package')
+        if isinstance(pkg_sec, dict) and isinstance(pkg_sec.get('name'), str) and pkg_sec['name'].strip():
+            crate_ident = pkg_sec['name'].strip().replace('-', '_')
+            rust_crates[crate_ident] = _norm_rel_dir(posixpath.dirname(cf))
+
+    rust_files = {f for f in files_set if f.endswith('.rs')}
+
+    # 3. Java / Kotlin / C#: 基于真实源码头部 package / namespace 与类型声明建立索引
+    jvm_types: dict[str, str] = {}
+    jvm_packages: dict[str, list[str]] = {}
+    cs_types: dict[str, str] = {}
+    cs_namespaces: dict[str, list[str]] = {}
+
+    for f in sorted(files_set):
+        suf = PurePosixPath(f).suffix.lower()
+        if suf not in ('.java', '.kt', '.cs'):
+            continue
+        disk = root / f
+        if not disk.is_file():
+            continue
+        cleaned = strip_comments_and_strings(disk.read_text(encoding='utf-8', errors='replace'), keep_strings=False)
+        stem = PurePosixPath(f).stem
+        if suf in ('.java', '.kt'):
+            pm = re.search(r'^\s*package\s+([A-Za-z0-9_.]+)', cleaned, flags=re.M)
+            pkg = pm.group(1) if pm else ''
+            if pkg:
+                jvm_packages.setdefault(pkg, []).append(f)
+                jvm_types.setdefault(f'{pkg}.{stem}', f)
+            for tm in re.finditer(r'\b(?:class|interface|enum|record|object)\s+([A-Za-z0-9_]+)', cleaned):
+                tname = tm.group(1)
+                fq = f'{pkg}.{tname}' if pkg else tname
+                jvm_types.setdefault(fq, f)
+        elif suf == '.cs':
+            nm = re.search(r'\bnamespace\s+([A-Za-z0-9_.]+)', cleaned)
+            ns = nm.group(1) if nm else ''
+            if ns:
+                cs_namespaces.setdefault(ns, []).append(f)
+                cs_types.setdefault(f'{ns}.{stem}', f)
+            for tm in re.finditer(r'\b(?:class|interface|struct|enum|record)\s+([A-Za-z0-9_]+)', cleaned):
+                tname = tm.group(1)
+                fq = f'{ns}.{tname}' if ns else tname
+                cs_types.setdefault(fq, f)
+
+    return dict(
+        goModules=go_modules,
+        goPkgFiles=go_pkg_files,
+        rustCrates=rust_crates,
+        rustFiles=rust_files,
+        jvmTypes=jvm_types,
+        jvmPackages=jvm_packages,
+        csharpTypes=cs_types,
+        csharpNamespaces=cs_namespaces,
+    )
+
+
+def _pick_representative_file(candidates: list[str], public_all: set) -> str | None:
+    if not candidates:
+        return None
+    for c in candidates:
+        if c in public_all:
+            return c
+    return candidates[0]
+
+
+def _resolve_rust_target(rel_path: str, spec: str, poly: dict, workspace_root: Path) -> str | None:
+    rust_crates: dict[str, str] = poly.get('rustCrates', {})
+    rust_files: set[str] = poly.get('rustFiles', set())
+    parts = [p for p in spec.split('::') if p and p != '*']
+    if not parts:
+        return None
+
+    def _exists_rs(cand: str) -> bool:
+        norm = posixpath.normpath(cand)
+        return not norm.startswith('..') and (norm in rust_files or (workspace_root / norm).is_file())
+
+    def _owning_crate_src(rpath: str) -> str | None:
+        cur = _norm_rel_dir(posixpath.dirname(rpath))
+        best = None
+        for cdir in rust_crates.values():
+            if not cdir:
+                best = best if best is not None else ''
+            elif rpath.startswith(cdir + '/'):
+                if best is None or len(cdir) > len(best):
+                    best = cdir
+        if best is not None:
+            return f'{best}/src' if best else 'src'
+        if '/src/' in rpath:
+            return rpath.split('/src/', 1)[0] + '/src'
+        if rpath.startswith('src/'):
+            return 'src'
+        return cur or '.'
+
+    head = parts[0]
+    fallback_entry = None
+    if head == 'crate':
+        base_dir = _owning_crate_src(rel_path)
+        if base_dir is None:
+            return None
+        segs = parts[1:]
+        for root_cand in (f'{base_dir}/lib.rs', f'{base_dir}/main.rs'):
+            if _exists_rs(root_cand):
+                fallback_entry = posixpath.normpath(root_cand)
+                break
+    elif head == 'self':
+        stem = PurePosixPath(rel_path).stem
+        cur_d = posixpath.dirname(rel_path) or '.'
+        base_dir = cur_d if stem in ('lib', 'main', 'mod') else f'{cur_d}/{stem}'
+        segs = parts[1:]
+    elif head == 'super':
+        stem = PurePosixPath(rel_path).stem
+        cur_d = posixpath.dirname(rel_path) or '.'
+        mod_dir = cur_d if stem in ('lib', 'main', 'mod') else f'{cur_d}/{stem}'
+        idx = 0
+        while idx < len(parts) and parts[idx] == 'super':
+            mod_dir = posixpath.dirname(mod_dir) or '.'
+            idx += 1
+        base_dir = mod_dir
+        segs = parts[idx:]
+    elif head in rust_crates:
+        cdir = rust_crates[head]
+        base_dir = f'{cdir}/src' if cdir else 'src'
+        segs = parts[1:]
+        for root_cand in (f'{base_dir}/lib.rs', f'{base_dir}/main.rs'):
+            if _exists_rs(root_cand):
+                fallback_entry = posixpath.normpath(root_cand)
+                break
+    else:
+        return None
+
+    for end in range(len(segs), 0, -1):
+        sub = '/'.join(segs[:end])
+        for cand in (f'{base_dir}/{sub}.rs', f'{base_dir}/{sub}/mod.rs'):
+            if _exists_rs(cand):
+                return posixpath.normpath(cand)
+    return fallback_entry
+
+
+def _resolve_workspace_target(
+    rel_path: str,
+    imp: dict,
+    workspace_root: Path,
+    aliases,
+    known_files: set,
+    *,
+    polyglot_index: dict | None = None,
+    public_all: set | None = None,
+) -> str | None:
+    """将源码中的相对/包名/工程清单导入解析为工作区内真实相对路径（外部第三方包返回 None）。"""
     spec = imp['specifier']
     suffix = PurePosixPath(rel_path).suffix.lower()
     cur_dir = posixpath.dirname(rel_path) or '.'
+    pub_set = public_all or set()
 
     if suffix == '.py':
         candidates = []
@@ -506,16 +861,64 @@ def _resolve_workspace_target(rel_path: str, imp: dict, workspace_root: Path, al
                     return cand
         return None
 
+    poly = polyglot_index if polyglot_index is not None else build_polyglot_workspace_index(workspace_root, known_files)
+
     if suffix == '.go' and spec:
+        go_mods = poly.get('goModules', ())
+        go_pkgs = poly.get('goPkgFiles', {})
+        if go_mods:
+            for mod_path, mod_dir in go_mods:
+                if spec == mod_path or spec.startswith(mod_path + '/'):
+                    sub_rel = spec[len(mod_path):].lstrip('/')
+                    pkg_dir = _norm_rel_dir(posixpath.join(mod_dir, sub_rel) if mod_dir else sub_rel)
+                    hit = _pick_representative_file(go_pkgs.get(pkg_dir, []), pub_set)
+                    if hit:
+                        return hit
+            return None
         for known in sorted(known_files):
-            if known.endswith('.go') and (posixpath.dirname(known) == spec or posixpath.dirname(known).endswith('/' + spec)):
-                return known
-    elif suffix in ('.java', '.kt', '.cs', '.rs') and spec:
-        norm = spec.replace('::', '/').replace('.', '/').rstrip('/*')
+            if known.endswith('.go') and not known.endswith('_test.go'):
+                if posixpath.dirname(known) == spec:
+                    return known
+        return None
+
+    if suffix == '.rs' and spec:
+        if poly.get('rustCrates'):
+            return _resolve_rust_target(rel_path, spec, poly, workspace_root)
+        norm = spec.replace('::', '/').rstrip('/*')
         for known in sorted(known_files):
-            no_ext = posixpath.splitext(known)[0]
-            if no_ext == norm or no_ext.endswith('/' + norm):
+            if known.endswith('.rs') and posixpath.splitext(known)[0] == norm:
                 return known
+        return None
+
+    if suffix in ('.java', '.kt') and spec:
+        jvm_types = poly.get('jvmTypes', {})
+        jvm_pkgs = poly.get('jvmPackages', {})
+        if spec.endswith('.*'):
+            pkg_name = spec[:-2]
+            files_in_pkg = jvm_pkgs.get(pkg_name, [])
+            for f in files_in_pkg:
+                if f not in pub_set:
+                    return f
+            return files_in_pkg[0] if files_in_pkg else None
+        if spec in jvm_types:
+            return jvm_types[spec]
+        if '.' in spec:
+            parent_spec = spec.rsplit('.', 1)[0]
+            if parent_spec in jvm_types:
+                return jvm_types[parent_spec]
+            if spec in jvm_pkgs:
+                return _pick_representative_file(jvm_pkgs[spec], pub_set)
+        return None
+
+    if suffix == '.cs' and spec:
+        cs_types = poly.get('csharpTypes', {})
+        cs_ns = poly.get('csharpNamespaces', {})
+        if spec in cs_types:
+            return cs_types[spec]
+        if spec in cs_ns:
+            return _pick_representative_file(cs_ns[spec], pub_set)
+        return None
+
     return None
 
 
@@ -569,7 +972,7 @@ def _build_ownership_lookup(manifest, workspace_root: Path):
             p.relative_to(workspace_root).as_posix()
             for p in workspace_root.rglob('*')
             if p.is_file() and '.git' not in p.parts and 'node_modules' not in p.parts
-            and '__pycache__' not in p.parts and '.boundwright' not in p.parts and '.aek' not in p.parts and 'dist' not in p.parts
+            and '__pycache__' not in p.parts and '.boundwright' not in p.parts and 'dist' not in p.parts
         ]
         for rel in all_disk_files:
             known_files.add(rel)
@@ -598,6 +1001,8 @@ def measure_file_metrics_for_manifest(manifest, workspace_root: Path):
     tsconfig_paths = manifest.get('hostStack', {}).get('tsconfigPaths', ())
     aliases = load_tsconfig_aliases(root, tsconfig_paths)
     module_map, file_to_module, public_entries, infra_files, known_files = _build_ownership_lookup(manifest, root)
+    polyglot_index = build_polyglot_workspace_index(root, known_files)
+    public_all = {p for s in public_entries.values() for p in s}
 
     infra_reverse_by_mod = {mid: 0 for mid in module_map}
     for inf_path in sorted(infra_files):
@@ -607,7 +1012,15 @@ def measure_file_metrics_for_manifest(manifest, workspace_root: Path):
         parsed = analyze_source_file(inf_path, disk.read_text(encoding='utf-8', errors='replace'))
         for imp in parsed['imports']:
             resolved = (
-                _resolve_workspace_target(inf_path, imp, root, aliases, known_files)
+                _resolve_workspace_target(
+                    inf_path,
+                    imp,
+                    root,
+                    aliases,
+                    known_files,
+                    polyglot_index=polyglot_index,
+                    public_all=public_all,
+                )
                 or _resolve_python_syspath_import(imp, parsed['sysPathDirs'], root, known_files)
             )
             if resolved and resolved in file_to_module:
@@ -633,7 +1046,15 @@ def measure_file_metrics_for_manifest(manifest, workspace_root: Path):
                 if _matches_forbidden_specifier(imp['specifier'], banned):
                     heavy_cnt += 1
                 resolved = (
-                    _resolve_workspace_target(rel, imp, root, aliases, known_files)
+                    _resolve_workspace_target(
+                        rel,
+                        imp,
+                        root,
+                        aliases,
+                        known_files,
+                        polyglot_index=polyglot_index,
+                        public_all=public_all,
+                    )
                     or _resolve_python_syspath_import(imp, parsed['sysPathDirs'], root, known_files)
                 )
                 if resolved and resolved in file_to_module:
@@ -661,6 +1082,8 @@ def check_static_boundaries(manifest, workspace_root: Path, *, baseline_branch_c
     tsconfig_paths = manifest.get('hostStack', {}).get('tsconfigPaths', ())
     aliases = load_tsconfig_aliases(root, tsconfig_paths)
     module_map, file_to_module, public_entries, infra_files, known_files = _build_ownership_lookup(manifest, root)
+    polyglot_index = build_polyglot_workspace_index(root, known_files)
+    public_all = {p for s in public_entries.values() for p in s}
     baseline_branches = baseline_branch_counts or {}
     violations = []
 
@@ -672,7 +1095,15 @@ def check_static_boundaries(manifest, workspace_root: Path, *, baseline_branch_c
         parsed = analyze_source_file(inf_path, disk.read_text(encoding='utf-8', errors='replace'))
         for imp in parsed['imports']:
             resolved = (
-                _resolve_workspace_target(inf_path, imp, root, aliases, known_files)
+                _resolve_workspace_target(
+                    inf_path,
+                    imp,
+                    root,
+                    aliases,
+                    known_files,
+                    polyglot_index=polyglot_index,
+                    public_all=public_all,
+                )
                 or _resolve_python_syspath_import(imp, parsed['sysPathDirs'], root, known_files)
             )
             if resolved and resolved in file_to_module:
@@ -723,7 +1154,15 @@ def check_static_boundaries(manifest, workspace_root: Path, *, baseline_branch_c
                         ))
 
                 resolved = (
-                    _resolve_workspace_target(rel, imp, root, aliases, known_files)
+                    _resolve_workspace_target(
+                        rel,
+                        imp,
+                        root,
+                        aliases,
+                        known_files,
+                        polyglot_index=polyglot_index,
+                        public_all=public_all,
+                    )
                     or _resolve_python_syspath_import(imp, parsed['sysPathDirs'], root, known_files)
                 )
                 if resolved and resolved in file_to_module:

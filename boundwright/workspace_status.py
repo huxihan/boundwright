@@ -27,7 +27,7 @@ STAGE_LABELS = {
     'quickstart-ready': '单模块破冰已就绪（quickstart-ready）',
     'investigated': '已完成仓库取证（investigated）',
     'understanding-draft': '系统理解校对中（understanding-draft）',
-    'modeled-v3': '已生成单轨 3.0 模型（modeled-v3）',
+    'modeled': '已生成标准理解模型（modeled）',
     'blueprint-pending-approval': '蓝图待负责人拍板（blueprint-pending-approval）',
     'approved-pending-hardening': '治理已拍板待硬化落盘（approved-pending-hardening）',
     'hardened-clean': '已硬化且验证通过（hardened-clean）',
@@ -451,8 +451,8 @@ def inspect_workspace_status(
     if model_snap is not None:
         return {
             'workspace': str(ws),
-            'stage': 'modeled-v3',
-            'stageLabel': STAGE_LABELS['modeled-v3'],
+            'stage': 'modeled',
+            'stageLabel': STAGE_LABELS['modeled'],
             'activeModuleCount': 0,
             'activeModules': [],
             'blackBoxModuleCount': 0,
@@ -466,9 +466,9 @@ def inspect_workspace_status(
             'modelSnapshot': str(model_snap),
             'recommendedNext': {
                 'action': 'generate-blueprint',
-                'summary': '已建立单轨 3.0 标准理解模型，下一步生成双轨 Statechart 蓝图与单文件离线 inspector.html。',
+                'summary': '已建立单轨标准理解模型，下一步生成双轨 Statechart 蓝图与单文件离线 inspector.html。',
                 'command': '/bw',
-                'agentPrompt': '使用 /bw 基于当前 3.0 模型生成离线把关台 inspector.html 与治理处方',
+                'agentPrompt': '使用 /bw 基于当前标准理解模型生成离线把关台 inspector.html 与治理处方',
             },
         }
 
@@ -490,10 +490,10 @@ def inspect_workspace_status(
             'staleModules': [],
             'understandingRecord': str(work_path),
             'recommendedNext': {
-                'action': 'advance-to-model-v3',
-                'summary': '已存在模块 2 系统理解记录，下一步完成边界确认并构建单轨 3.0 分层状态机模型。',
+                'action': 'advance-to-model',
+                'summary': '已存在模块 2 系统理解记录，下一步完成边界确认并构建单轨分层状态机模型。',
                 'command': '/bw',
-                'agentPrompt': '使用 /bw 接续当前系统理解记录，深化构建单轨 3.0 理解模型',
+                'agentPrompt': '使用 /bw 接续当前系统理解记录，深化构建单轨标准理解模型',
             },
         }
 
@@ -581,7 +581,7 @@ def inspect_workspace_status(
                 'id': 'full-cold-start',
                 'title': '全仓冷启动调查',
                 'command': 'bw install --workspace .  # 随后在 Agent 中输入 /bw',
-                'description': '面向架构全局盘点：按模块 1→5 完整执行全仓取证、负责人边界校对、单轨 3.0 建模与分层硬化。',
+                'description': '面向架构全局盘点：按模块 1→5 完整执行全仓取证、负责人边界校对、单轨状态机建模与分层硬化。',
             },
         ],
     }

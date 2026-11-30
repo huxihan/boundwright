@@ -8,7 +8,7 @@ from test_io import io
 
 class ScopeResultTests(unittest.TestCase):
     def test_unrelated_history_does_not_block_new_goal(self):
-        b=example('followup-round-2');b['investigation'].update(contractVersion='1.1',seriesResult='partial')
+        b=example('followup-round-2');b['investigation'].update(contractVersion='1.0',seriesResult='partial')
         b['request']['goal']=b['investigation']['goal']='本轮定向目标'
         g=dict(id='gap-old',question='历史未查范围',goal='上一轮全貌初查',requestIds=['request-1'],impact='只影响旧目标',next='单独补查',itemRefs=[],refs=[],resolutionRefs=[],status='open',blocking=True)
         b['gaps'].append(g);b['idRegistry'].append(g['id']);b['diagnostics'].append(dict(id='diagnostic-old',code='budget',reason='历史预算耗尽',severity='limitation',affectedGoal='上一轮全貌初查',round=1));b['idRegistry'].append('diagnostic-old')
@@ -91,7 +91,7 @@ run._perform('read',interrupted)
         self.assertFalse((self.root/'outside').exists())
 
     def test_current_error_still_blocks_completed(self):
-        b=example('followup-round-2');b['investigation'].update(contractVersion='1.1',seriesResult='completed')
+        b=example('followup-round-2');b['investigation'].update(contractVersion='1.0',seriesResult='completed')
         for f in b['technicalProfile']['facets']:f['round']=1
         b['diagnostics']=[dict(id='diagnostic-new',code='read',reason='当前读取失败',severity='error',affectedGoal=b['investigation']['goal'],round=2)];b['idRegistry'].append('diagnostic-new')
         self.assertTrue(any('当前读取失败' in e for e in validator.validate(b)))

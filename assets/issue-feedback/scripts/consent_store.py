@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """条款版本绑定的默认关闭（Opt-in）双挡授权存储（consent_store.py）。
 
-100% Python 3 标准库实现；在 <workspace>/.aek/feedback/consent.json 中使用 dir_fd + O_NOFOLLOW
+100% Python 3 标准库实现；在 <workspace>/.boundwright/feedback/consent.json 中使用 dir_fd + O_NOFOLLOW
 沙箱兼容原子写维护授权状态，支持：
 - 未配置默认严格 off（绝不静默创建文件或外发）；
 - 显式同意条款（绑定 termsVersion 与 termsSha256）后切换 preview-confirm / auto-submit；
 - 随时一键撤回至 off；
 - 条款主版本升级（stored major < REQUIRED_TERMS_MAJOR）自动失效；
-- 环境变量 AEK_FEEDBACK_FORCE_OFF=1 最高优先级全局硬锁关闭。
+- 环境变量 BW_FEEDBACK_FORCE_OFF=1 最高优先级全局硬锁关闭。
 """
 import argparse
 from contextlib import contextmanager
@@ -38,8 +38,7 @@ CURRENT_TERMS_VERSION = '1.0'
 REQUIRED_TERMS_MAJOR = 1
 DEFAULT_TARGET_REPO = 'huxihan/boundwright'
 FORCE_OFF_ENV_VAR = 'BW_FEEDBACK_FORCE_OFF'
-LEGACY_FORCE_OFF_ENV_VAR = 'AEK_FEEDBACK_FORCE_OFF'
-TERMS_TEMPLATE_PATH = THIS_DIR.parent / 'contracts/terms-v1.md'
+TERMS_TEMPLATE_PATH = THIS_DIR.parent / 'contracts/terms.md'
 CONSENT_REL_DIR = '.boundwright/feedback'
 CONSENT_FILENAME = 'consent.json'
 
@@ -175,11 +174,8 @@ def atomic_write_in_dir(dir_fd: int, name: str, data: bytes) -> None:
 
 def is_force_off_enabled(env: dict | None = None) -> bool:
     source = os.environ if env is None else env
-    for key in (FORCE_OFF_ENV_VAR, LEGACY_FORCE_OFF_ENV_VAR):
-        raw = str(source.get(key, '')).strip().lower()
-        if raw in ('1', 'true', 'yes'):
-            return True
-    return False
+    raw = str(source.get(FORCE_OFF_ENV_VAR, '')).strip().lower()
+    return raw in ('1', 'true', 'yes')
 
 
 def _parse_terms_major(terms_version: str | None) -> int | None:
@@ -415,6 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_status = sub.add_parser('status', help='查询当前工作区的有效授权状态')
     p_status.add_argument('--workspace', default='.', help='目标工作区根目录')
+    p_status.add_argument('--json', action='store_true', help='输出结构化 JSON')
 
     p_grant = sub.add_parser('grant', help='显式同意条款并启用 preview-confirm 或 auto-submit 模式')
     p_grant.add_argument('--workspace', default='.', help='目标工作区根目录')
@@ -422,9 +419,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_grant.add_argument('--agree-terms', action='store_true', help='确认用户已审阅并显式勾选同意当前条款')
     p_grant.add_argument('--terms-version', default=CURRENT_TERMS_VERSION, help='勾选的条款版本号')
     p_grant.add_argument('--target-repo', default=DEFAULT_TARGET_REPO, help='上游开源仓库 <owner>/<repo>')
+    p_grant.add_argument('--json', action='store_true', help='输出结构化 JSON')
 
     p_revoke = sub.add_parser('revoke', help='一键撤回授权并恢复为默认关闭（off）')
     p_revoke.add_argument('--workspace', default='.', help='目标工作区根目录')
+    p_revoke.add_argument('--json', action='store_true', help='输出结构化 JSON')
     return parser
 
 

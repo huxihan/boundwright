@@ -5,7 +5,7 @@ description: 根据已授权的本地仓库和目标调查实际材料、技术�
 
 # 仓库调查
 
-先读 [workflow.md](references/workflow.md) 核对请求、范围、能力及预算；使用 [契约](contracts/investigation-v1.md) 和本模块 scripts/investigation_run.py 持久入口；读取、确认和预算逐步保存，整理只提交JSON，不拼装临时执行驱动。当前仓库与授权明确时默认系统全貌初查并记录默认来源，已有授权不重复询问。范围不明只暂停依赖部分。
+先读 [workflow.md](references/workflow.md) 核对请求、范围、能力及预算；使用 [契约](contracts/investigation.md) 和本模块 scripts/investigation_run.py 持久入口；读取、确认和预算逐步保存，整理只提交JSON，不拼装临时执行驱动。当前仓库与授权明确时默认系统全貌初查并记录默认来源，已有授权不重复询问。范围不明只暂停依赖部分。
 
 - 整理观察前读 [evidence.md](references/evidence.md)：发现不是读取，README 声明不是实现事实。
 - 主动开展四类基础调查时读 [technical-profile.md](references/technical-profile.md)。

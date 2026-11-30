@@ -126,6 +126,36 @@ class PackageTests(unittest.TestCase):
         stub_fallback['modules/posts/blueprint.md'] = b'# Stub\n\n![only image](post-lifecycle.svg)\n'
         self.assertTrue(any('静态兜底残缺' in e for e in validate(stub_fallback)))
 
+        unreplaced_token = copy.deepcopy(files)
+        unreplaced_token['inspector.html'] += b'<!-- __BW_TITLE__ __AEK_DATA__ -->'
+        manifest2 = json.loads(unreplaced_token['manifest.json'])
+        d2 = digest(unreplaced_token['inspector.html'])
+        manifest2['inspector']['digest'] = d2
+        for a in manifest2['assets']:
+            if a['path'] == 'inspector.html':
+                a['digest'] = d2
+        unreplaced_token['manifest.json'] = json.dumps(manifest2).encode()
+        self.assertTrue(any('未替换' in e for e in validate(unreplaced_token)))
+
+    def test_legacy_profile_cli_flag_rejected(self):
+        import subprocess
+        for extra in (['--profile', 'c.json'], ['--config', 'c.json', '--profile', 'c.json']):
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / 'assets/document-expression/scripts/expression_package.py'),
+                    '--model', 'm.json',
+                    *extra,
+                    '--readiness', 'r.json',
+                    '--root', '.',
+                    '--directory', 'out',
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(0, proc.returncode)
+        self.assertIn('unrecognized arguments: --profile', proc.stderr)
+
     def test_atomic_export_and_handwritten_conflict_preserved(self):
         _, files = build_community_package()
         with tempfile.TemporaryDirectory() as tmp:

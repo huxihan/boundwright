@@ -1,4 +1,4 @@
-"""合成多栈演练：基于 TypeScript/NestJS/pnpm/Jest 技术画像与单轨 3.0 statechart-ir，
+"""合成多栈演练：基于 TypeScript/NestJS/pnpm/Jest 技术画像与单轨 statechart-ir，
 在隔离临时目录执行 hardening_cli.py plan 与 route，验证宿主测试栈对齐、三层覆盖账本生成、
 模型级棘轮基线与最小回归路由（Radius 1 / Radius 2 / Radius 0 / 前置阻断施工包拦截）。
 """
@@ -48,10 +48,10 @@ def _u(val=None, reason='合成案例未调查', refs=None):
 
 
 def _build_synthetic_ts_nestjs_inputs(tmp_dir: Path):
-    """构造 100% 合成的 TypeScript/NestJS/pnpm Monorepo 调查包、单轨 3.0 状态图 IR 与阻断施工包。"""
+    """构造 100% 合成的 TypeScript/NestJS/pnpm Monorepo 调查包、单轨 状态图 IR 与阻断施工包。"""
     inv_bundle = dict(
         investigation=dict(
-            contractVersion='1.1',
+            contractVersion='1.0',
             seriesId='synthetic-ts-nestjs-series',
             id='inv-ts-1',
             requestId='req-ts-1',
@@ -193,7 +193,7 @@ def _build_synthetic_ts_nestjs_inputs(tmp_dir: Path):
         contractVersion='1.0', recordId='work-ts-nestjs', snapshotVersion=1, previousVersion=None, savedAt=STAMP,
         synthetic=True,
         project=dict(id='commerce-mono', name='合成电商服务', goal=dict(value='验证多栈硬化规划与路由', reason='', sourceRefs=['owner-ts'], scope=scope, date=STAMP)),
-        session=dict(goal='合成多栈 3.0 建模', scope=scope, activeModuleIds=[m[0] for m in modules_spec], round=1),
+        session=dict(goal='合成多栈系统理解建模', scope=scope, activeModuleIds=[m[0] for m in modules_spec], round=1),
         inputs=[dict(
             id='in-inv', identity=dict(contractVersion='1.0', seriesId='s-ts', round=1, bundleId='b-ts', digest='a' * 64),
             locator='synthetic/inv', access='accessible', validity=dict(status='current', reason=''), goal='合成',
@@ -208,7 +208,7 @@ def _build_synthetic_ts_nestjs_inputs(tmp_dir: Path):
             for mid, mname, purp, bnd in modules_spec
         ],
         entries=[], questions=[], decisions=[], freezes=[], revisions=[], impacts=[], moduleMappings=[], followups=[],
-        handoff=dict(scope=scope, next=['构建 3.0 模型'], limitations=['合成测试']),
+        handoff=dict(scope=scope, next=['构建理解模型'], limitations=['合成测试']),
         checks={k: dict(status='not-run', source='合成', date=STAMP, reason='单测') for k in ('mechanical', 'host', 'independent')},
     )
 

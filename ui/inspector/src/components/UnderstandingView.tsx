@@ -58,7 +58,7 @@ const ROLE_META: Array<{ role: ImplRole; title: string; subtitle: string }> = [
 
 /**
  * 为尚未携带 `ir.understanding` 的历史快照生成确定性前端兜底投影，
- * 确保任意 `3.0` 契约快照打开首屏均能完整呈现「先需求、后实现」。
+ * 确保任意 `1.0` 契约快照打开首屏均能完整呈现「先需求、后实现」。
  */
 export function ensureUnderstandingProjection(ir: StatechartIR): IrUnderstanding {
   if (ir.understanding && Array.isArray(ir.understanding.modules)) {
@@ -263,48 +263,48 @@ export function UnderstandingView({
     const peripheral = allModIds.filter((id) => id !== focus);
 
     return (
-      <div className="aek-view-stack" id="understanding-view">
-        <div className="aek-bootstrap-wizard-card">
-          <div className="aek-wizard-head">
-            <span className="aek-step-num is-accent">01</span>
+      <div className="bw-view-stack" id="understanding-view">
+        <div className="bw-bootstrap-wizard-card">
+          <div className="bw-wizard-head">
+            <span className="bw-step-num is-accent">01</span>
             <div>
               <h2>欢迎接入交互式蓝图 · 选择首个极速破冰模块</h2>
-              <p className="aek-section-desc">
+              <p className="bw-section-desc">
                 当前工作区尚未建立理解快照。无需全量通读仓库：请先勾选 1 个核心业务目录深入建立「需求 ↔ 实现」双向蓝图，其余目录自动划为黑盒保护边界。
               </p>
             </div>
           </div>
 
           {ir.modules.length > 0 ? (
-            <div className="aek-wizard-dir-grid">
+            <div className="bw-wizard-dir-grid">
               {ir.modules.map((m) => {
                 const isPicked = focus === m.id;
                 return (
                   <button
                     key={m.id}
                     type="button"
-                    className={`aek-wizard-dir-card ${isPicked ? 'is-selected' : ''}`}
+                    className={`bw-wizard-dir-card ${isPicked ? 'is-selected' : ''}`}
                     onClick={() => setSelectedFocusDir(m.id)}
                   >
-                    <div className="aek-wizard-dir-top">
+                    <div className="bw-wizard-dir-top">
                       <strong>{m.name}</strong>
-                      <span className={`aek-tier-origin ${isPicked ? 'is-approved' : 'is-rec'}`}>
+                      <span className={`bw-tier-origin ${isPicked ? 'is-approved' : 'is-rec'}`}>
                         {isPicked ? '本期破冰焦点' : '自动黑盒保护'}
                       </span>
                     </div>
-                    <p className="aek-muted-note">{m.purpose}</p>
+                    <p className="bw-muted-note">{m.purpose}</p>
                   </button>
                 );
               })}
             </div>
           ) : (
-            <p className="aek-muted-note">当前仓库根目录将作为首个聚焦范围启动极速破冰。</p>
+            <p className="bw-muted-note">当前仓库根目录将作为首个聚焦范围启动极速破冰。</p>
           )}
 
-          <div className="aek-wizard-footer">
+          <div className="bw-wizard-footer">
             <button
               type="button"
-              className="aek-export-btn is-primary"
+              className="bw-export-btn is-primary"
               disabled={submittingQuickstart}
               onClick={() => onSubmitQuickstartScope(focus || '.', peripheral)}
             >
@@ -317,13 +317,13 @@ export function UnderstandingView({
   }
 
   return (
-    <div className="aek-view-stack" id="understanding-view">
+    <div className="bw-view-stack" id="understanding-view">
       {/* 顶部项目使命、业务角色与对齐度总览卡 */}
-      <section className="aek-mission-banner" aria-label="项目使命与需求对齐总览">
-        <div className="aek-mission-main">
-          <div className="aek-mission-title-row">
+      <section className="bw-mission-banner" aria-label="项目使命与需求对齐总览">
+        <div className="bw-mission-main">
+          <div className="bw-mission-title-row">
             <svg
-              className="aek-mission-icon"
+              className="bw-mission-icon"
               width="20"
               height="20"
               viewBox="0 0 24 24"
@@ -345,19 +345,19 @@ export function UnderstandingView({
             </h2>
           </div>
 
-          <p className="aek-mission-desc">
+          <p className="bw-mission-desc">
             {activeModule
               ? `${activeModule.purpose}（职责边界：${activeModule.boundary || '已定界'}）`
               : understanding.projectGoal.statement || ir.scope}
           </p>
 
           {understanding.actors.length > 0 && (
-            <div className="aek-actor-row">
-              <span className="aek-actor-kicker">核心参与方：</span>
+            <div className="bw-actor-row">
+              <span className="bw-actor-kicker">核心参与方：</span>
               {understanding.actors.map((actor) => (
                 <span
                   key={actor.id}
-                  className="aek-actor-chip"
+                  className="bw-actor-chip"
                   title={actor.description || actor.statement || actor.name}
                 >
                   {actor.name}
@@ -367,16 +367,16 @@ export function UnderstandingView({
           )}
         </div>
 
-        <div className="aek-mission-stats">
-          <div className="aek-mission-stat">
+        <div className="bw-mission-stats">
+          <div className="bw-mission-stat">
             <span>已对齐需求</span>
             <strong className="tone-aligned">{understanding.summary.alignedRequirementCount}</strong>
           </div>
-          <div className="aek-mission-stat">
+          <div className="bw-mission-stat">
             <span>实现单元</span>
             <strong>{understanding.summary.totalImplementations}</strong>
           </div>
-          <div className="aek-mission-stat">
+          <div className="bw-mission-stat">
             <span>待澄清无主实现</span>
             <strong className={understanding.summary.orphanTodoCount > 0 ? 'tone-orphan' : ''}>
               {understanding.summary.orphanTodoCount}
@@ -386,13 +386,13 @@ export function UnderstandingView({
       </section>
 
       {copiedPathToast && (
-        <div className="aek-inline-toast" role="status">
+        <div className="bw-inline-toast" role="status">
           ✓ 已复制源码路径：<code>{copiedPathToast}</code>
         </div>
       )}
 
       {(selectedReqId || selectedUnitId) && (
-        <div className="aek-link-filter-bar">
+        <div className="bw-link-filter-bar">
           <span>
             当前双向锚定高亮：
             <strong>
@@ -403,7 +403,7 @@ export function UnderstandingView({
           </span>
           <button
             type="button"
-            className="aek-ghost-btn is-active"
+            className="bw-ghost-btn is-active"
             onClick={() => {
               setSelectedReqId(null);
               setSelectedUnitId(null);
@@ -416,19 +416,19 @@ export function UnderstandingView({
 
       {/* 存量无主实现（ORPHAN_IMPL）候选推断与三选一澄清区 */}
       {scopedOrphanTodos.length > 0 && (
-        <section className="aek-orphan-section" id="orphan-clarify-panel" aria-label="存量无主实现待澄清">
-          <div className="aek-subblock-head">
+        <section className="bw-orphan-section" id="orphan-clarify-panel" aria-label="存量无主实现待澄清">
+          <div className="bw-subblock-head">
             <div>
               <h3>
                 待您拍板：存量无主实现候选意图澄清（{scopedOrphanTodos.length} 项）
               </h3>
-              <p className="aek-muted-note">
+              <p className="bw-muted-note">
                 系统在源码中发现了尚未挂靠确认需求的存量逻辑，并按调用链归并为基础推断。请直接采纳、一句话修正或标记清理：
               </p>
             </div>
           </div>
 
-          <div className="aek-orphan-grid">
+          <div className="bw-orphan-grid">
             {[...pinnedOrphans, ...(overflowDrawerOpen ? overflowOrphans : [])].map((todo) => {
               const isRefining = activeRefineCluster === todo.clusterId;
               const draftVal =
@@ -438,27 +438,27 @@ export function UnderstandingView({
               return (
                 <div
                   key={todo.clusterId}
-                  className="aek-orphan-card"
+                  className="bw-orphan-card"
                   data-cluster-id={todo.clusterId}
                 >
-                  <div className="aek-orphan-card-top">
-                    <span className="aek-align-badge tone-orphan">无主实现待澄清</span>
-                    <span className="aek-issue-scope-tag">{todo.moduleName}</span>
+                  <div className="bw-orphan-card-top">
+                    <span className="bw-align-badge tone-orphan">无主实现待澄清</span>
+                    <span className="bw-issue-scope-tag">{todo.moduleName}</span>
                     {engineerMode && <code>{todo.clusterId}</code>}
                   </div>
 
-                  <strong className="aek-orphan-title">
+                  <strong className="bw-orphan-title">
                     候选推断：{todo.hypothesis.inferredPurpose}
                   </strong>
-                  <p className="aek-orphan-evidence">{todo.hypothesis.evidenceSummary}</p>
+                  <p className="bw-orphan-evidence">{todo.hypothesis.evidenceSummary}</p>
 
                   {todo.paths.length > 0 && (
-                    <div className="aek-path-chips">
+                    <div className="bw-path-chips">
                       {todo.paths.map((p) => (
                         <button
                           key={p}
                           type="button"
-                          className="aek-file-link-chip"
+                          className="bw-file-link-chip"
                           onClick={(e) => handlePathClick(e, p)}
                           title={
                             capabilities.canOpenWorkspaceFile
@@ -473,10 +473,10 @@ export function UnderstandingView({
                   )}
 
                   {isRefining && (
-                    <div className="aek-orphan-refine-box">
+                    <div className="bw-orphan-refine-box">
                       <input
                         type="text"
-                        className="aek-orphan-input"
+                        className="bw-orphan-input"
                         value={draftVal}
                         placeholder="请输入准确的真实业务规则表述…"
                         onChange={(e) =>
@@ -488,7 +488,7 @@ export function UnderstandingView({
                       />
                       <button
                         type="button"
-                        className="aek-export-btn is-primary"
+                        className="bw-export-btn is-primary"
                         disabled={busy || !draftVal.trim()}
                         onClick={() => {
                           onClarifyOrphan(todo, 'refine', draftVal.trim());
@@ -500,10 +500,10 @@ export function UnderstandingView({
                     </div>
                   )}
 
-                  <div className="aek-orphan-actions">
+                  <div className="bw-orphan-actions">
                     <button
                       type="button"
-                      className="aek-orphan-btn is-adopt"
+                      className="bw-orphan-btn is-adopt"
                       disabled={busy}
                       onClick={() => onClarifyOrphan(todo, 'adopt')}
                     >
@@ -511,7 +511,7 @@ export function UnderstandingView({
                     </button>
                     <button
                       type="button"
-                      className="aek-orphan-btn"
+                      className="bw-orphan-btn"
                       disabled={busy}
                       onClick={() =>
                         setActiveRefineCluster((cur) =>
@@ -523,7 +523,7 @@ export function UnderstandingView({
                     </button>
                     <button
                       type="button"
-                      className="aek-orphan-btn is-cleanup"
+                      className="bw-orphan-btn is-cleanup"
                       disabled={busy}
                       onClick={() => onClarifyOrphan(todo, 'cleanup-planned')}
                     >
@@ -538,7 +538,7 @@ export function UnderstandingView({
           {overflowOrphans.length > 0 && (
             <button
               type="button"
-              className="aek-deferred-toggle"
+              className="bw-deferred-toggle"
               onClick={() => setOverflowDrawerOpen((v) => !v)}
             >
               <span>
@@ -546,7 +546,7 @@ export function UnderstandingView({
                   ? '▾ 收起次要无主实现条目'
                   : `▸ 展开其余 ${overflowOrphans.length} 项待澄清无主实现`}
               </span>
-              <span className="aek-muted-tag">单模块默认置顶展示前 3 簇核心待办</span>
+              <span className="bw-muted-tag">单模块默认置顶展示前 3 簇核心待办</span>
             </button>
           )}
         </section>
@@ -558,34 +558,34 @@ export function UnderstandingView({
         return (
           <section
             key={mp.moduleId}
-            className="aek-understanding-module-card"
+            className="bw-understanding-module-card"
             data-understanding-module={mp.moduleId}
           >
-            <div className="aek-umod-header">
+            <div className="bw-umod-header">
               <div>
-                <div className="aek-umod-title-line">
+                <div className="bw-umod-title-line">
                   <h3>{mp.moduleName}</h3>
                   {!mp.hasStateMachine ? (
-                    <span className="aek-pure-rule-badge">
+                    <span className="bw-pure-rule-badge">
                       纯规则与计算模块（无跨步骤状态机）
                     </span>
                   ) : (
-                    <span className="aek-sm-count-badge">
+                    <span className="bw-sm-count-badge">
                       含 {mp.stateMachineIds.length} 张状态流转图
                     </span>
                   )}
-                  {!mp.ready && <span className="aek-muted-tag">外围黑盒保护模块</span>}
+                  {!mp.ready && <span className="bw-muted-tag">外围黑盒保护模块</span>}
                 </div>
-                <p className="aek-muted-note">
+                <p className="bw-muted-note">
                   {mp.purpose} · 边界：{mp.boundary || '已定界'}
                 </p>
               </div>
 
-              <div className="aek-umod-actions">
+              <div className="bw-umod-actions">
                 {!activeModule && (
                   <button
                     type="button"
-                    className="aek-ghost-btn"
+                    className="bw-ghost-btn"
                     onClick={() => onSelectModuleScope(`mod:${mp.moduleId}`)}
                   >
                     聚焦本模块
@@ -594,7 +594,7 @@ export function UnderstandingView({
                 {mp.hasStateMachine && (
                   <button
                     type="button"
-                    className="aek-primary-link-btn"
+                    className="bw-primary-link-btn"
                     onClick={() => onJumpToFlowMachine(mp.moduleId, mp.stateMachineIds[0])}
                   >
                     查看状态流转验证图 →
@@ -603,20 +603,20 @@ export function UnderstandingView({
               </div>
             </div>
 
-            <div className="aek-dual-projection-grid">
+            <div className="bw-dual-projection-grid">
               {/* 左栏/上区：业务需求侧（使命 / 场景推进步骤 / 守卫规则与例外） */}
-              <div className="aek-projection-col">
-                <div className="aek-col-kicker">
+              <div className="bw-projection-col">
+                <div className="bw-col-kicker">
                   <span>① 业务需求与规则规格（{mp.requirements.length} 项）</span>
-                  <span className="aek-muted-tag">点击卡片高亮右侧承接代码</span>
+                  <span className="bw-muted-tag">点击卡片高亮右侧承接代码</span>
                 </div>
 
                 {mp.requirements.length === 0 ? (
-                  <div className="aek-empty-projection">
+                  <div className="bw-empty-projection">
                     暂未展开内部需求断言（当前作为外围保护边界管理）。
                   </div>
                 ) : (
-                  <div className="aek-req-list">
+                  <div className="bw-req-list">
                     {mp.requirements.map((req) => {
                       const badge = ALIGNMENT_BADGE[req.alignmentStatus];
                       const isSelected = selectedReqId === req.id;
@@ -629,7 +629,7 @@ export function UnderstandingView({
                           role="button"
                           tabIndex={0}
                           data-req-id={req.id}
-                          className={`aek-req-card ${isSelected ? 'is-selected' : ''} ${
+                          className={`bw-req-card ${isSelected ? 'is-selected' : ''} ${
                             isLinked ? 'is-linked' : ''
                           } ${isDimmed ? 'is-dimmed' : ''}`}
                           onClick={() => {
@@ -644,22 +644,22 @@ export function UnderstandingView({
                             }
                           }}
                         >
-                          <div className="aek-req-top">
-                            <span className={`aek-req-kind kind-${req.kind}`}>
+                          <div className="bw-req-top">
+                            <span className={`bw-req-kind kind-${req.kind}`}>
                               {REQ_KIND_LABEL[req.kind]}
                             </span>
-                            <span className={`aek-align-badge tone-${badge.tone}`}>
+                            <span className={`bw-align-badge tone-${badge.tone}`}>
                               {badge.label}
                             </span>
                           </div>
 
-                          <strong className="aek-req-title">{req.title}</strong>
+                          <strong className="bw-req-title">{req.title}</strong>
                           {req.statement && req.statement !== req.title && (
-                            <p className="aek-req-stmt">{req.statement}</p>
+                            <p className="bw-req-stmt">{req.statement}</p>
                           )}
 
                           {req.steps.length > 0 && (
-                            <ol className="aek-req-steps">
+                            <ol className="bw-req-steps">
                               {req.steps.map((st, idx) => (
                                 <li key={typeof st === 'string' ? idx : st.id || idx}>
                                   {typeof st === 'string'
@@ -673,21 +673,21 @@ export function UnderstandingView({
                           )}
 
                           {req.guardsAndExceptions.length > 0 && (
-                            <ul className="aek-req-guards">
+                            <ul className="bw-req-guards">
                               {req.guardsAndExceptions.map((g, idx) => (
                                 <li key={idx}>{g}</li>
                               ))}
                             </ul>
                           )}
 
-                          <div className="aek-req-foot">
-                            <span className="aek-muted-tag">
+                          <div className="bw-req-foot">
+                            <span className="bw-muted-tag">
                               承接代码单元：{req.implementedByUnitIds.length} 个
                             </span>
                             {req.stateMachineRefs.length > 0 && (
                               <button
                                 type="button"
-                                className="aek-text-btn"
+                                className="bw-text-btn"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   onJumpToFlowMachine(mp.moduleId, req.stateMachineRefs[0]);
@@ -705,30 +705,30 @@ export function UnderstandingView({
               </div>
 
               {/* 右栏/下区：代码实现侧（按四层职责角色展示调用流向与源码归属） */}
-              <div className="aek-projection-col">
-                <div className="aek-col-kicker">
+              <div className="bw-projection-col">
+                <div className="bw-col-kicker">
                   <span>② 代码实现分层与调用归属（{mp.implementations.length} 个单元）</span>
-                  <span className="aek-muted-tag">点击代码单元反查支撑需求</span>
+                  <span className="bw-muted-tag">点击代码单元反查支撑需求</span>
                 </div>
 
                 {mp.implementations.length === 0 ? (
-                  <div className="aek-empty-projection">
+                  <div className="bw-empty-projection">
                     当前模块尚未登记代码实现单元。
                   </div>
                 ) : (
-                  <div className="aek-impl-lanes">
+                  <div className="bw-impl-lanes">
                     {ROLE_META.map((lane) => {
                       const units = mp.implementations.filter((im) => im.role === lane.role);
                       if (units.length === 0) return null;
 
                       return (
-                        <div key={lane.role} className="aek-impl-lane" data-impl-role={lane.role}>
-                          <div className="aek-impl-lane-head">
+                        <div key={lane.role} className="bw-impl-lane" data-impl-role={lane.role}>
+                          <div className="bw-impl-lane-head">
                             <strong>{lane.title}</strong>
                             <span>{lane.subtitle}</span>
                           </div>
 
-                          <div className="aek-impl-unit-list">
+                          <div className="bw-impl-unit-list">
                             {units.map((im) => {
                               const badge = ALIGNMENT_BADGE[im.alignmentStatus];
                               const isSelected = selectedUnitId === im.id;
@@ -741,7 +741,7 @@ export function UnderstandingView({
                                   role="button"
                                   tabIndex={0}
                                   data-unit-id={im.id}
-                                  className={`aek-impl-card ${isSelected ? 'is-selected' : ''} ${
+                                  className={`bw-impl-card ${isSelected ? 'is-selected' : ''} ${
                                     isLinked ? 'is-linked' : ''
                                   } ${isDimmed ? 'is-dimmed' : ''}`}
                                   onClick={() => {
@@ -756,22 +756,22 @@ export function UnderstandingView({
                                     }
                                   }}
                                 >
-                                  <div className="aek-impl-top">
+                                  <div className="bw-impl-top">
                                     <strong>{im.name}</strong>
-                                    <span className={`aek-align-badge tone-${badge.tone}`}>
+                                    <span className={`bw-align-badge tone-${badge.tone}`}>
                                       {badge.label}
                                     </span>
                                   </div>
 
-                                  <p className="aek-impl-summary">{im.summary}</p>
+                                  <p className="bw-impl-summary">{im.summary}</p>
 
                                   {im.paths.length > 0 && (
-                                    <div className="aek-path-chips">
+                                    <div className="bw-path-chips">
                                       {im.paths.map((p) => (
                                         <button
                                           key={p}
                                           type="button"
-                                          className="aek-file-link-chip"
+                                          className="bw-file-link-chip"
                                           onClick={(e) => handlePathClick(e, p)}
                                           title={
                                             capabilities.canOpenWorkspaceFile
@@ -786,7 +786,7 @@ export function UnderstandingView({
                                   )}
 
                                   {(im.callsUnitIds.length > 0 || engineerMode) && (
-                                    <div className="aek-impl-calls">
+                                    <div className="bw-impl-calls">
                                       {im.callsUnitIds.length > 0 && (
                                         <span>
                                           调用下游：{im.callsUnitIds.join(' → ')}

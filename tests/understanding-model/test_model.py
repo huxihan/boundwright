@@ -45,7 +45,7 @@ class ContractTests(Base):
         self.assertEqual([], validate(*example('community')))
 
     def test_legacy_versions_and_fields_rejected(self):
-        for version in ('1.0', '2.0', None, '3.1'):
+        for version in ('0.9', '2.0', '3.0', None, '3.1'):
             m = copy.deepcopy(self.m)
             m['contractVersion'] = version
             errors = validate(m)
@@ -257,7 +257,7 @@ class WorkTests(unittest.TestCase):
         before = path.read_bytes()
         m, t = start(path, 'fresh')
         self.assertEqual(before, path.read_bytes())
-        self.assertEqual('3.0', m['contractVersion'])
+        self.assertEqual('1.0', m['contractVersion'])
         self.assertEqual(1, len(t['tasks']))
         self.assertEqual((m, t), receive(m, t, path))
         module = m['modules'][0]
@@ -267,7 +267,7 @@ class WorkTests(unittest.TestCase):
         self.assertEqual('confirmed', c['review']['status'])
         m, t = contribute(m, t, t['tasks'][0]['id'], {'claims': [c]}, digest(m))
         self.assertEqual([], validate(m, t))
-        self.assertEqual('3.0', feedback(m, [])['contractVersion'] and m['contractVersion'])
+        self.assertEqual('1.0', feedback(m, [])['contractVersion'] and m['contractVersion'])
 
     def test_candidate_partition_handoff_draft_without_fake_tasks(self):
         base = ROOT / 'assets/system-understanding/contracts/examples/minimal.json'

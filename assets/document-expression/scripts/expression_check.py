@@ -18,9 +18,14 @@ REQUIRED_JSON = ('model.json', 'config.json', 'readiness.json', 'decisions.json'
 
 
 def check_offline_html(text, path, errors):
-    """机械检查单文件 HTML 不含外部 CDN、远程样式/脚本或运行时网络请求。"""
+    """机械检查单文件 HTML 不含外部 CDN、远程样式/脚本、运行时网络请求或未替换的模板占位符。"""
+    legacy_ns = 'A' + 'EK'
+    if re.search(rf'<script[^>]*id="statechart-ir-data"[^>]*>\s*__(?:BW|{legacy_ns})_[A-Z0-9_]+__\s*</script>', text, flags=re.I):
+        errors.append(path + ': 离线检查器存在未替换的数据占位符')
     stripped = re.sub(r'<script[^>]*type="application/json"[^>]*>.*?</script>', '', text, flags=re.S | re.I)
     stripped = stripped.replace('http://www.w3.org/2000/svg', '')
+    if re.search(rf'__(?:BW_(?!RUNTIME__)[A-Z0-9_]+|{legacy_ns}_[A-Z0-9_]+)__', stripped):
+        errors.append(path + ': 离线检查器存在未替换的模板占位符')
     if re.search(r'(?:src|href)\s*=\s*["\']\s*(?:https?:|//)', stripped, flags=re.I):
         errors.append(path + ': 离线检查器禁止引用外部网络资源')
     if re.search(r'@import\s+url\(|url\(\s*["\']?\s*(?:https?:|//)', stripped, flags=re.I):
@@ -39,8 +44,8 @@ def validate(files):
             return ['缺少核心交付文件: ' + ', '.join(missing_core)]
         model, config, readiness, decisions, ir, manifest = [json.loads(files[name]) for name in REQUIRED_JSON]
         for label, obj in [('model', model), ('config', config), ('statechart-ir', ir), ('manifest', manifest)]:
-            if not isinstance(obj, dict) or obj.get('contractVersion') != '3.0':
-                errors.append(f'{label}: 不支持的契约版本；第四模块只接受 3.0 单轨契约')
+            if not isinstance(obj, dict) or obj.get('contractVersion') != '1.0':
+                errors.append(f'{label}: 不支持的契约版本；第四模块只接受 1.0 单轨契约')
         if errors:
             return errors
 
@@ -146,7 +151,7 @@ def verify(files):
 
 
 def _check_ir(ir, label):
-    if not isinstance(ir, dict) or ir.get('contractVersion') != '3.0' or 'stateMachines' not in ir or 'governance' not in ir:
+    if not isinstance(ir, dict) or ir.get('contractVersion') != '1.0' or 'stateMachines' not in ir or 'governance' not in ir:
         raise ModelError(f'{label}: 无效或不支持的 statechart-ir 版本')
 
 

@@ -7,11 +7,11 @@ description: 结合第一模块技术画像与第四模块获批 Statechart 蓝�
 
 本模块不是替代用户项目测试框架的外挂运行时，而是**「硬化总控规程 + 契约覆盖对账账本 + 最小回归路由器 + 零依赖监理检查器」**。所有落入目标仓库的纯逻辑接缝、单测、契约测试、定向 E2E 与静态边界配置 **100% 采用目标项目自身的语言与测试技术栈**；本模块 Python 3 标准库脚本负责对齐技术栈、拦截越界修改、对账覆盖完整性并核验宿主运行器的真实绿灯回执。
 
-契约定义见 [hardening-v1.md](contracts/hardening-v1.md)，最小清单示例见 [minimal-manifest.json](contracts/examples/minimal-manifest.json)，架构设计见 [repo-hardening.md](../../docs/design/repo-hardening.md)。
+契约定义见 [hardening.md](contracts/hardening.md)，最小清单示例见 [minimal-manifest.json](contracts/examples/minimal-manifest.json)，架构设计见 [repo-hardening.md](../../docs/design/repo-hardening.md)。
 
 ## 前置准入纪律（严禁跳过）
 
-1. **双源齐备**：必须同时获取模块 1 调查包中的 `technicalProfile`（语言、包管理器、原生测试框架、Linter）与模块 4 经负责人拍板的单轨 `3.0` `statechart-ir.json`。
+1. **双源齐备**：必须同时获取模块 1 调查包中的 `technicalProfile`（语言、包管理器、原生测试框架、Linter）与模块 4 经负责人拍板的单轨 `statechart-ir.json`。
 2. **审批与源码哈希核验**：
    - 处于 `draft`（未拍板）或 `needs-review`（模型改动导致 `approvedDigest` 失配）的模块严禁下发强制硬化改造，必须先退回模块 4 由负责人复核；
    - 处于 `L0`（`deferred`）的模块仅登记为外围黑盒保护禁区（`black-box-protected-zone`），严禁触碰其目录；

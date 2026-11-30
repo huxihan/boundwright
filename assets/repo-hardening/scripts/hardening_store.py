@@ -1,6 +1,6 @@
 """模块 5 仓库硬化清单规划、技术栈画像对齐、写前源码锚定、手写资产保护与原子快照存储。
 
-100% Python 3 标准库实现；消费模块 1 technicalProfile 与模块 4 单轨 3.0 statechart-ir，
+100% Python 3 标准库实现；消费模块 1 technicalProfile 与模块 4 单轨 statechart-ir，
 采用与模块 3/4 同源的 CURRENT.json + snapshots/snapshot-NNNNNNNN/ 原子指针存储。
 """
 import argparse
@@ -264,8 +264,8 @@ def infer_host_stack(investigations, ir, workspace_root: Path | None = None):
 
 def verify_governance_approvals(ir, target_modules=None):
     """校验 statechart-ir 版本及各模块治理拍板状态，阻断 draft 或摘要失配（needs-review）模块。"""
-    if not isinstance(ir, dict) or ir.get('contractVersion') != '3.0' or 'governance' not in ir or 'modules' not in ir:
-        raise HardeningError('statechart-ir 必须为模块 4 导出的单轨 3.0 格式')
+    if not isinstance(ir, dict) or ir.get('contractVersion') != '1.0' or 'governance' not in ir or 'modules' not in ir:
+        raise HardeningError('statechart-ir 必须为模块 4 导出的单轨 1.0 格式')
     ir_modules = {m['id']: m for m in ir['modules']}
     gov_modules = {g['moduleId']: g for g in ir['governance']['modules']}
     items_by_id = {i['id']: i for i in ir['governance']['items']}
@@ -495,7 +495,7 @@ def check_non_destructive_writes(workspace_root: Path, proposed_writes, *, manag
     conflicts = []
     for rel in sorted(set(proposed_writes)):
         relative_path(rel)
-        if rel.startswith(('.boundwright/hardening/', '.aek/hardening/')):
+        if rel.startswith('.boundwright/hardening/'):
             continue
         target = workspace_root / rel
         if target.exists() and rel not in managed:
@@ -992,8 +992,8 @@ def validate_manifest(manifest):
 
     up = manifest['upstream']
     ir_meta = up.get('statechartIr', {}) if isinstance(up, dict) else {}
-    if ir_meta.get('contractVersion') != '3.0' or not _is_hex64(ir_meta.get('digest')):
-        errors.append('upstream.statechartIr: 必须绑定单轨 3.0 statechart-ir 的 64 位 SHA-256 摘要')
+    if ir_meta.get('contractVersion') != '1.0' or not _is_hex64(ir_meta.get('digest')):
+        errors.append('upstream.statechartIr: 必须绑定单轨 1.0 statechart-ir 的 64 位 SHA-256 摘要')
     invs = up.get('investigations') if isinstance(up, dict) else None
     if not isinstance(invs, list) or not invs:
         errors.append('upstream.investigations: 必须绑定至少一份模块 1 调查摘要记录')
@@ -1125,7 +1125,7 @@ def verify_package_files(files):
 
 
 def save_hardening(root, directory, files, expected_revision=0, *, check_workspace=True, before_publish=None):
-    """在核验源码未漂移后，将硬化文件集原子提交至 .aek/hardening/。"""
+    """在核验源码未漂移后，将硬化文件集原子提交至 .boundwright/hardening/。"""
     verify_package_files(files)
     root_path = Path(root).resolve()
     manifest = json.loads(files['hardening-manifest.json'])
@@ -1145,7 +1145,7 @@ def save_hardening(root, directory, files, expected_revision=0, *, check_workspa
 
 
 def load_hardening(root, directory):
-    """从 .aek/hardening/ 原子指针加载当前快照并核验全部文件 SHA-256 摘要。"""
+    """从 .boundwright/hardening/ 原子指针加载当前快照并核验全部文件 SHA-256 摘要。"""
     files, commit_manifest = load_files(Path(root).resolve(), directory, STORE_KIND)
     verify_package_files(files)
     return files, commit_manifest

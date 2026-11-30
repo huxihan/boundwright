@@ -12,7 +12,11 @@ from hardening_store import load_hardening  # noqa: E402
 from hardening_gates import check_freshness_gates, check_static_boundaries  # noqa: E402
 from regression_router import compute_minimal_route  # noqa: E402
 from hardening_cli import run_verification  # noqa: E402
-from build_self_bootstrap import MODULE_OWNERSHIP, verify_repo_blind_scan_coverage  # noqa: E402
+from build_self_bootstrap import (  # noqa: E402
+    MODULE_OWNERSHIP,
+    verify_clean_naming_and_versions,
+    verify_repo_blind_scan_coverage,
+)
 
 EXPECTED_MODULES = {
     'repository-investigation',
@@ -253,6 +257,49 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
             res = check_static_boundaries(self.manifest, overlay)
             self.assertFalse(res['passed'])
             self.assertTrue(any(v['kind'] == 'cross-module-private-import' for v in res['violations']))
+
+    def test_clean_naming_and_versions_gate_blocks_legacy_identifiers_flags_and_suffixes(self):
+        clean_res = verify_clean_naming_and_versions(ROOT)
+        self.assertTrue(clean_res['passed'])
+        self.assertGreater(clean_res['scannedFiles'], 80)
+
+        legacy_tok = 'a' + 'ek'
+        legacy_opt = '--' + 'profile'
+        legacy_suf = 'modeled-' + 'v3'
+        versioned_doc = 'investigation-' + 'v1.md'
+
+        with tempfile.TemporaryDirectory() as tmp:
+            overlay = Path(tmp).resolve()
+            (overlay / 'boundwright').mkdir(parents=True)
+            sample_py = overlay / 'boundwright/sample.py'
+            sample_py.write_text('CONTRACT_VERSION = "1.0"\n', encoding='utf-8')
+            self.assertTrue(verify_clean_naming_and_versions(overlay)['passed'])
+
+            for bad_snippet, expected_msg in (
+                (f'x = "{legacy_tok}_root"\n', '残留历史旧命名标识'),
+                (f'parser.add_argument("{legacy_opt}")\n', '残留已废弃参数别名'),
+                ('CONTRACT_VERSION = "3.0"\n', '残留非 1.0 历史契约版本号'),
+                (f'STAGE = "{legacy_suf}"\n', '残留内部多代迭代后缀'),
+            ):
+                sample_py.write_text(bad_snippet, encoding='utf-8')
+                with self.assertRaisesRegex(RuntimeError, expected_msg):
+                    verify_clean_naming_and_versions(overlay)
+            sample_py.write_text('CONTRACT_VERSION = "1.0"\n', encoding='utf-8')
+
+            # 契约文件名带迭代后缀立即拦截
+            bad_contract = overlay / 'assets/demo/contracts' / versioned_doc
+            bad_contract.parent.mkdir(parents=True, exist_ok=True)
+            bad_contract.write_text('# Demo\n', encoding='utf-8')
+            with self.assertRaisesRegex(RuntimeError, '契约文档文件名禁止带历史迭代后缀'):
+                verify_clean_naming_and_versions(overlay)
+            bad_contract.unlink()
+
+            # 主规格（openspec/specs/）出现旧命令名立即拦截
+            spec_file = overlay / 'openspec/specs/demo/spec.md'
+            spec_file.parent.mkdir(parents=True, exist_ok=True)
+            spec_file.write_text(f'- **WHEN** 用户运行 `{legacy_tok} status`\n', encoding='utf-8')
+            with self.assertRaisesRegex(RuntimeError, '残留历史旧命名标识'):
+                verify_clean_naming_and_versions(overlay)
 
 
 if __name__ == '__main__':

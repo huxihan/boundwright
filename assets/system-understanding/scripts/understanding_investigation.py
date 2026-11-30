@@ -15,7 +15,7 @@ module1=importlib.util.module_from_spec(spec);spec.loader.exec_module(module1)
 def read_bundle(path):
     data=Path(path).read_bytes();bundle=json.loads(data)
     version=bundle.get('investigation',{}).get('contractVersion') if isinstance(bundle,dict) else None
-    if version not in ['1.0','1.1']: raise StoreError('不支持的调查包版本；不得将不兼容包解释为空实现')
+    if version != '1.0': raise StoreError('不支持的调查包版本；不得将不兼容包解释为空实现')
     errors=module1.validate(bundle)
     if errors: raise StoreError('输入调查包无效：\n'+'\n'.join(errors))
     if bundle['investigation']['status']!='finalized': raise StoreError('草稿未终结；只能作为缺口线索，不能接收为正式输入')

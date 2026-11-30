@@ -136,7 +136,7 @@ class ReadinessTests(unittest.TestCase):
         cfg = default_config()
         self.assertEqual([], check_config(cfg, self.m))
         old_cfg = dict(cfg, contractVersion='2.0')
-        self.assertTrue(any('3.0' in e for e in check_config(old_cfg, self.m)))
+        self.assertTrue(any('1.0' in e for e in check_config(old_cfg, self.m)))
         bad_group = dict(cfg, groups=[dict(label='不存在模块组', moduleIds=['ghost'])])
         self.assertTrue(any('已有模块' in e for e in check_config(bad_group, self.m)))
 

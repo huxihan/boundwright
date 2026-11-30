@@ -7,7 +7,7 @@ description: 在严格遵守默认关闭（Opt-in）、显式勾选同意条款�
 
 本模块是横切五模块脚手架的可选诊断反馈与社区众包硬化组件。由于 `boundwright` 直接分析用户私有业务源码与架构规则，Agent 在调用本模块任何能力时必须无条件遵守**默认静默关闭、显式展示同意条款、零大模型本地物理脱敏、二次反向词元硬熔断与指纹查重防刷屏**五条铁律。
 
-契约定义见 [feedback-v1.md](contracts/feedback-v1.md)，同意条款全文见 [terms-v1.md](contracts/terms-v1.md)，匿名复现包示例见 [minimal-repro.json](contracts/examples/minimal-repro.json)，架构设计见 [issue-feedback.md](../../docs/design/issue-feedback.md)。
+契约定义见 [feedback.md](contracts/feedback.md)，同意条款全文见 [terms.md](contracts/terms.md)，匿名复现包示例见 [minimal-repro.json](contracts/examples/minimal-repro.json)，架构设计见 [issue-feedback.md](../../docs/design/issue-feedback.md)。
 
 ## Agent 交互与隐私铁律（严禁违反）
 
@@ -17,10 +17,10 @@ description: 在严格遵守默认关闭（Opt-in）、显式勾选同意条款�
 2. **严禁将业务治理结论误报为工具 Bug**：
    - 目标业务仓库检出的 `GAP`、`DRIFT`、Mini-TLC 反例、双粒度棘轮超标、Default-Deny 改动越界以及用户输入参数错误（`ModelError` / `HardeningError`）属于正常治理输出，`fault_classifier.py` 会机械判定为 `USER_OR_DOMAIN_OUTCOME`，**严禁进入反馈流程**。
 3. **启用前必须完整展示《开源脱敏诊断反馈同意条款》**：
-   - 当用户主动要求开启诊断反馈时，先运行 `consent_store.py terms` 向用户逐字展示 [terms-v1.md](contracts/terms-v1.md) 当前版本条款及双挡差异（推荐默认选择 `preview-confirm`）；
+   - 当用户主动要求开启诊断反馈时，先运行 `consent_store.py terms` 向用户逐字展示 [terms.md](contracts/terms.md) 当前版本条款及双挡差异（推荐默认选择 `preview-confirm`）；
    - 唯有收到用户当轮明确同意与模式选择后，才允许携带 `--agree-terms` 写入 `.boundwright/feedback/consent.json`。
 4. **严禁使用大模型改写报错做软脱敏**：
-   - 所有待发标题、正文与 `aek-repro-v1` 载荷 **100% 由 `feedback_scrubber.py` 本地确定性生成**，物理丢弃 `str(exc)` 原始消息并将状态机单向重映射为 `M1/S1/E1/G1/I1`；Agent 严禁在生成的脱敏草稿上手工补充任何业务背景、仓库名或代码片段。
+   - 所有待发标题、正文与 `bw-repro` 载荷 **100% 由 `feedback_scrubber.py` 本地确定性生成**，物理丢弃 `str(exc)` 原始消息并将状态机单向重映射为 `M1/S1/E1/G1/I1`；Agent 严禁在生成的脱敏草稿上手工补充任何业务背景、仓库名或代码片段。
 5. **双挡确认与零打扰离线降级**：
    - **`preview-confirm` 模式**：先运行不带 `--confirm` 的 `issue_reporter.py` 获取脱敏预览，将完整标题与正文原样展示给用户审阅；收到用户当次明确同意后再传 `--confirm yes` 提交，用户拒绝或未表态则传 `--confirm no` 立即终止外发；
    - **`auto-submit` 模式**：通过阶段 A 白名单构造与阶段 B 二次反向熔断门禁后自动执行本地冷却检查与 `gh issue list` 查重提单；
@@ -56,7 +56,7 @@ python3 assets/issue-feedback/scripts/issue_reporter.py --workspace . --fault <f
 ### 3. 维护者导入社区匿名复现包固化为永久回归单测
 
 ```sh
-# 从社区 Issue Markdown 提取 aek-repro-v1 代码块，防投毒校验通过后写入 tests/crowdsourced-regressions/cases/
+# 从社区 Issue Markdown 提取 bw-repro 代码块，防投毒校验通过后写入 tests/crowdsourced-regressions/cases/
 python3 assets/issue-feedback/scripts/ingest_regression.py --from-file <issue.md> --id <issue-number>
 
 # 运行众包回归测试集与模块单测

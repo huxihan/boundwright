@@ -18,7 +18,7 @@ from validate_feedback import validate_repro_bundle  # noqa: E402
 class ScrubberStageATests(unittest.TestCase):
     def _sample_private_model(self) -> dict:
         return {
-            'contractVersion': '3.0',
+            'contractVersion': '1.0',
             'modules': [
                 {
                     'id': 'cross-border-clearing',
@@ -97,8 +97,8 @@ class ScrubberStageATests(unittest.TestCase):
 
     def test_stage_a_strips_exception_message_paths_and_remaps_topology(self):
         with tempfile.TemporaryDirectory() as tmp:
-            fake_aek = Path(tmp).resolve()
-            internal_script = fake_aek / 'assets/document-expression/scripts/statechart_checker.py'
+            fake_bw = Path(tmp).resolve()
+            internal_script = fake_bw / 'assets/document-expression/scripts/statechart_checker.py'
             internal_script.parent.mkdir(parents=True, exist_ok=True)
             internal_script.write_text(
                 "def analyze_machine():\n"
@@ -110,7 +110,7 @@ class ScrubberStageATests(unittest.TestCase):
             try:
                 ns['analyze_machine']()
             except KeyError as exc:
-                classified = classify_exception(exc, aek_root=fake_aek, operator='statechart_checker.analyze_machine')
+                classified = classify_exception(exc, bw_root=fake_bw, operator='statechart_checker.analyze_machine')
 
             repro, extracted_private = build_stage_a_payload(
                 classified,

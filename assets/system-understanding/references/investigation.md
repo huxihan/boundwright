@@ -1,6 +1,6 @@
 # 调查材料与定向补查
 
-只接收用户或宿主明确给出的 JSON 路径；格式校验器不读 roots。`receive(record, path, input_id)` 先用模块 1 原校验器检查正式 1.0/1.1 包，记录文件摘要、series/round/bundleId、目标、范围、原 result/seriesResult、限制、对象索引和对象有效性。partial 可用部分进入草案，不升级为理解认可。不兼容版本和无效包报错，不能解释为空实现。
+只接收用户或宿主明确给出的 JSON 路径；格式校验器不读 roots。`receive(record, path, input_id)` 先用模块 1 原校验器检查正式 1.0 调查包，记录文件摘要、series/round/bundleId、目标、范围、原 result/seriesResult、限制、对象索引和对象有效性。partial 可用部分进入草案，不升级为理解认可。不兼容版本和无效包报错，不能解释为空实现。
 
 默认 validity=not-revalidated，说明重用历史材料而未重验原仓库。若显式采用 current，只能限定为调查当时已核对的范围及版本，不能表示现在的生产状态。`investigation_source` 对输入和对象取保守状态，引用包含 inputId 和 objectId；两包同名 observation-1 不会混用。找不到包内对象则拒绝建立依据；`unavailable` 可从已知历史元数据保留 inaccessible，不探测新根。输入元数据、来源与摘要历史不可覆盖，后续变化新分配 id 并建立 impact；原包文件不改动。
 

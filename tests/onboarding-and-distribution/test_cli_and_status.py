@@ -13,13 +13,13 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from boundwright import cli as aek_cli  # noqa: E402
+from boundwright import cli as bw_cli  # noqa: E402
 from boundwright.paths import ensure_module_scripts_on_path  # noqa: E402
 from boundwright.workspace_status import inspect_workspace_status, run_doctor  # noqa: E402
 
 
 def _build_mini_hardened_workspace(ws: Path) -> None:
-    """在临时目录构造具备真实源码、单轨 3.0 蓝图与绿灯硬化回执的迷你工作区。"""
+    """在临时目录构造具备真实源码、单轨 蓝图与绿灯硬化回执的迷你工作区。"""
     ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
     from understanding_model_api import (
         REVIEW_CHECKS,
@@ -82,7 +82,7 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
 
     inv_bundle = {
         'investigation': {
-            'contractVersion': '1.1',
+            'contractVersion': '1.0',
             'seriesId': 'mini-series',
             'id': 'inv-mini-1',
             'requestId': 'req-mini-1',
@@ -154,9 +154,9 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
         ],
         'observations': [{'id': 'obs-1', 'statement': 'pay_order checks created state', 'scope': 'r1:.', 'readRefs': ['read-1'], 'validity': 'current'}],
     }
-    aek_dir = ws / '.boundwright'
-    (aek_dir / 'investigation').mkdir(parents=True, exist_ok=True)
-    inv_path = aek_dir / 'investigation/investigation-bundle.json'
+    bw_dir = ws / '.boundwright'
+    (bw_dir / 'investigation').mkdir(parents=True, exist_ok=True)
+    inv_path = bw_dir / 'investigation/investigation-bundle.json'
     inv_path.write_bytes(encode(inv_bundle))
 
     scope = 'mini orders workspace'
@@ -183,7 +183,7 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
         'session': {'goal': 'Quickstart', 'scope': scope, 'activeModuleIds': ['orders', 'billing'], 'round': 1},
         'inputs': [{
             'id': 'inp-1',
-            'identity': {'contractVersion': '1.1', 'seriesId': 'mini-series', 'round': 1, 'bundleId': 'inv-mini-1', 'digest': digest(inv_bundle)},
+            'identity': {'contractVersion': '1.0', 'seriesId': 'mini-series', 'round': 1, 'bundleId': 'inv-mini-1', 'digest': digest(inv_bundle)},
             'locator': '.boundwright/investigation/investigation-bundle.json',
             'access': 'accessible',
             'validity': {'status': 'current', 'reason': ''},
@@ -233,7 +233,7 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
                 'freezeRefs': [], 'relatedEntryRefs': [], 'relatedModuleIds': [],
             })
 
-    work_path = aek_dir / 'work.json'
+    work_path = bw_dir / 'work.json'
     work_path.write_bytes(encode(work))
     model, tasks = start_model_from_work(work_path, 'model-mini')
     model['savedAt'] = stamp
@@ -318,7 +318,7 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
         unmeasured=[],
     )
     checked(model, tasks)
-    saved_model, _ = save_model(ws, aek_dir / 'model', model, tasks, 0)
+    saved_model, _ = save_model(ws, bw_dir / 'model', model, tasks, 0)
 
     readiness = [evaluate_readiness(saved_model, request_for(saved_model, ['orders', 'billing'], mode='current', source='test', reason='ok'))]
     draft_ir = build_ir(saved_model, module_ids=['orders', 'billing'])
@@ -327,21 +327,21 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
         decision_for(draft_ir, 'billing', 'L0', 'Owner', 'Defer billing as L0 black-box'),
     ]
     bp_cfg = {
-        'contractVersion': '3.0', 'id': 'bp-mini', 'title': 'Mini Blueprint',
+        'contractVersion': '1.0', 'id': 'bp-mini', 'title': 'Mini Blueprint',
         'audience': 'devs', 'readerGoals': ['verify orders'], 'defaultFilter': 'all',
         'groups': [{'label': 'Core', 'moduleIds': ['orders', 'billing']}],
     }
     bp_files = generate(saved_model, bp_cfg, readiness, decisions)
-    save_blueprint(ws, aek_dir / 'blueprint', bp_files, 0)
-    ir_path = aek_dir / 'blueprint/snapshots/snapshot-00000001/statechart-ir.json'
+    save_blueprint(ws, bw_dir / 'blueprint', bp_files, 0)
+    ir_path = bw_dir / 'blueprint/snapshots/snapshot-00000001/statechart-ir.json'
 
     import contextlib
     import io
 
     with contextlib.redirect_stdout(io.StringIO()):
-        assert aek_cli.main(['plan', '--workspace', str(ws), '--ir', str(ir_path), '--investigation', str(inv_path)]) == 0
+        assert bw_cli.main(['plan', '--workspace', str(ws), '--ir', str(ir_path), '--investigation', str(inv_path)]) == 0
     # 绑定测试靶点并执行 record-run 产出绿灯回执
-    h_snap = aek_dir / 'hardening/snapshots/snapshot-00000001/hardening-manifest.json'
+    h_snap = bw_dir / 'hardening/snapshots/snapshot-00000001/hardening-manifest.json'
     manifest = json.loads(h_snap.read_text(encoding='utf-8'))
     for item in manifest['coverageLedger']['tier1UnitMatrix']:
         item['boundTestFile'] = 'tests/test_orders.py'
@@ -352,15 +352,15 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
         if mod['moduleId'] == 'orders':
             mod['testSuites']['tier1Unit'] = ['python3 -m unittest tests/test_orders.py']
     from hardening_store import load_hardening, save_hardening  # 测试辅助构造快照
-    h_files, cmeta = load_hardening(ws, aek_dir / 'hardening')
+    h_files, cmeta = load_hardening(ws, bw_dir / 'hardening')
     h_files['hardening-manifest.json'] = encode(manifest)
-    save_hardening(ws, aek_dir / 'hardening', h_files, expected_revision=cmeta['revision'], check_workspace=False)
+    save_hardening(ws, bw_dir / 'hardening', h_files, expected_revision=cmeta['revision'], check_workspace=False)
     with contextlib.redirect_stdout(io.StringIO()):
-        assert aek_cli.main(['record-run', '--workspace', str(ws), '--all-tiers']) == 0
+        assert bw_cli.main(['record-run', '--workspace', str(ws), '--all-tiers']) == 0
 
 
 class CliAndWorkspaceStatusTests(unittest.TestCase):
-    def test_uninitialized_workspace_status_and_python_m_aek(self):
+    def test_uninitialized_workspace_status_and_python_m_boundwright(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp).resolve()
             (ws / 'src').mkdir()
@@ -446,14 +446,14 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
             self.assertFalse(clean_st['hasSourceDrift'])
 
             # 验证转发子命令：verify / route / diff / feedback
-            self.assertEqual(0, aek_cli.main(['verify', '--workspace', str(ws), '--require-runtime']))
+            self.assertEqual(0, bw_cli.main(['verify', '--workspace', str(ws), '--require-runtime']))
             self.assertEqual(
                 0,
-                aek_cli.main(['route', '--workspace', str(ws), '--changed', 'orders/service.py']),
+                bw_cli.main(['route', '--workspace', str(ws), '--changed', 'orders/service.py']),
             )
             ir_path = ws / '.boundwright/blueprint/snapshots/snapshot-00000001/statechart-ir.json'
-            self.assertEqual(0, aek_cli.main(['diff', '--old-ir', str(ir_path), '--new-ir', str(ir_path)]))
-            self.assertEqual(0, aek_cli.main(['feedback', 'status', '--workspace', str(ws)]))
+            self.assertEqual(0, bw_cli.main(['diff', '--old-ir', str(ir_path), '--new-ir', str(ir_path)]))
+            self.assertEqual(0, bw_cli.main(['feedback', 'status', '--workspace', str(ws)]))
 
             # 2. 模拟受控模块源码未登记修改 -> 精准诊断出 orders 模块漂移并推荐 bw route
             (ws / 'orders/service.py').write_text(
@@ -473,6 +473,80 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
 
             # 恢复源码但清理过期的回执时 verify --require-runtime 返回非零
             shutil.rmtree(ws, ignore_errors=True)
+
+    def test_unified_cli_json_flags_feedback_workspace_and_serve_mutex(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            _build_mini_hardened_workspace(ws)
+            ir_path = ws / '.boundwright/blueprint/snapshots/snapshot-00000001/statechart-ir.json'
+
+            # 1. 顶层 bw 直接暴露 verify/route/plan 帮助与 --json 标志
+            p_help = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'verify', '--help'],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, p_help.returncode)
+            self.assertIn('usage: bw verify', p_help.stdout)
+            self.assertIn('--json', p_help.stdout)
+
+            for sub_args in (
+                ['verify', '--workspace', str(ws), '--require-runtime', '--json'],
+                ['route', '--workspace', str(ws), '--changed', 'orders/service.py', '--json'],
+                ['diff', '--old-ir', str(ir_path), '--new-ir', str(ir_path), '--json'],
+                ['feedback', '--workspace', str(ws), 'grant', '--mode', 'preview-confirm', '--agree-terms', '--json'],
+                ['feedback', '--workspace', str(ws), 'status', '--json'],
+                ['feedback', '--workspace', str(ws), 'revoke', '--json'],
+            ):
+                proc = subprocess.run(
+                    [sys.executable, '-m', 'boundwright', *sub_args],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(0, proc.returncode, f'{sub_args} failed: {proc.stderr or proc.stdout}')
+                parsed = json.loads(proc.stdout)
+                self.assertIsInstance(parsed, dict)
+
+            # 2. 验证父级 `bw feedback --workspace <ws> status` 不被子解析器默认 '.' 覆盖
+            subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'feedback', '--workspace', str(ws), 'grant', '--mode', 'auto-submit', '--agree-terms', '--json'],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+            )
+            p_fb = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'feedback', '--workspace', str(ws), 'status', '--json'],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual('auto-submit', json.loads(p_fb.stdout)['effectiveMode'])
+
+            # 3. 验证 `bw serve` 互斥模式组立即报错拒绝冲突组合
+            for bad_serve in (
+                ['serve', '--foreground', '--stop'],
+                ['serve', '--daemon', '--sync-branch'],
+            ):
+                p_bad = subprocess.run(
+                    [sys.executable, '-m', 'boundwright', *bad_serve],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertNotEqual(0, p_bad.returncode)
+
+            # 4. 验证无后缀 `modeled` 阶段标识与 `advance-to-model` 推荐动作
+            shutil.rmtree(ws / '.boundwright/hardening')
+            shutil.rmtree(ws / '.boundwright/blueprint')
+            st_modeled = inspect_workspace_status(ws)
+            self.assertEqual('modeled', st_modeled['stage'])
+            shutil.rmtree(ws / '.boundwright/model')
+            st_under = inspect_workspace_status(ws)
+            self.assertEqual('understanding-draft', st_under['stage'])
+            self.assertEqual('advance-to-model', st_under['recommendedNext']['action'])
 
 
 if __name__ == '__main__':

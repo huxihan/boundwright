@@ -106,7 +106,7 @@ def child(fd,path,directory_only=False):
     finally: os.close(cur)
 
 
-EXCLUDED={'.git','.hg','.svn','node_modules','.venv','venv','vendor','__pycache__','.cache','dist','build','target','.boundwright','.aek','.aws','.ssh','.gnupg','.azure','.kube'}
+EXCLUDED={'.git','.hg','.svn','node_modules','.venv','venv','vendor','__pycache__','.cache','dist','build','target','.boundwright','.aws','.ssh','.gnupg','.azure','.kube'}
 SECRET_NAMES={'.env','.npmrc','.pypirc','.netrc','credentials','id_rsa','id_ed25519','authorized_keys','secrets.json'}
 SECRET_CONTENT=re.compile(rb'-----BEGIN (?:[A-Z ]*PRIVATE KEY)|(?:api[_-]?key|password|secret|token)[\"\']?\s*[=:]\s*["\']?[^\s"\'<>]{8,}|[a-z]+://[^\s/:]+:[^\s/@]+@',re.I)
 
@@ -392,7 +392,7 @@ def resume_bundle(previous, request, mappings=None):
     if old_id not in b['idRegistry']: b['idRegistry'].append(old_id)
     inv['rootMappings']=[dict(rootId=rid,previousPath=old[rid]['path'],path=new[rid]['path']) for rid in mappings if rid in old and rid in new]
     inv.update(id=allocate_id(b,'investigation'),round=inv['round']+1,previous=known(old_id),requestId=request['requestId'],goal=request['goal'],startedAt=now(),endedAt=now(),status='draft',result=None,resultReasons=['补查尚未终结'])
-    if inv['contractVersion']!='1.0': inv['seriesResult']=None
+    if 'seriesResult' in inv: inv['seriesResult']=None
     for m in b['materials']:
         for r in m['reads']:
             if r['validity']=='current': r['validity']='not-revalidated'

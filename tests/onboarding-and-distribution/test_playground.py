@@ -1,4 +1,4 @@
-"""测试 aek/playground.py 与内置迷你存量靶场夹具：沙箱 Git 初始化、非空目录拒写与零依赖实跑。"""
+"""测试 boundwright/playground.py 与内置迷你存量靶场夹具：沙箱 Git 初始化、非空目录拒写与零依赖实跑。"""
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from boundwright import cli as aek_cli  # noqa: E402
+from boundwright import cli as bw_cli  # noqa: E402
 from boundwright.playground import PlaygroundError, initialize_playground  # noqa: E402
 from boundwright.quickstart import initialize_quickstart  # noqa: E402
 from boundwright.workspace_status import inspect_workspace_status  # noqa: E402
@@ -28,7 +28,7 @@ class PlaygroundFixtureTests(unittest.TestCase):
 
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = aek_cli.main(['playground', '--output', str(empty_target), '--json'])
+                rc = bw_cli.main(['playground', '--output', str(empty_target), '--json'])
             self.assertEqual(0, rc)
             res = json.loads(buf.getvalue())
             self.assertEqual('playground-ready', res['status'])
@@ -54,7 +54,7 @@ class PlaygroundFixtureTests(unittest.TestCase):
             self.assertGreaterEqual(demo_out['availableCouponsAfterDriftCancel'], 1)
             self.assertTrue(demo_out['gapStuckInRefundPendingAfterTimeout'])
 
-            # 2. 立即可在靶场上运行 aek status 与 aek quickstart --focus orders
+            # 2. 立即可在靶场上运行 bw status 与 bw quickstart --focus orders
             st = inspect_workspace_status(empty_target)
             self.assertEqual('uninitialized', st['stage'])
 
@@ -73,7 +73,7 @@ class PlaygroundFixtureTests(unittest.TestCase):
                 initialize_playground(output=non_empty)
 
             # CLI 同样报错退出且绝不新增或改动任何文件
-            rc = aek_cli.main(['playground', '--output', str(non_empty), '--json'])
+            rc = bw_cli.main(['playground', '--output', str(non_empty), '--json'])
             self.assertEqual(1, rc)
             self.assertEqual(['important.py'], [p.name for p in non_empty.iterdir()])
             self.assertEqual('PRODUCTION_CODE = True\n', sentinel.read_text(encoding='utf-8'))

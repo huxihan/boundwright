@@ -173,6 +173,48 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
             finally:
                 os.chmod(readonly_root, 0o755)
 
+    def test_fresh_self_checkout_without_boundwright_dir_auto_initializes_snapshots(self):
+        import shutil
+        import subprocess
+        from boundwright.git_watcher import branch_slot_dir
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            clone_ws = base / 'boundwright-fresh-clone'
+            clone_ws.mkdir()
+
+            for item in ROOT.iterdir():
+                if item.name in {'.git', '.boundwright', '.agents', 'openspec', 'evals', 'docs', '__pycache__'}:
+                    continue
+                dst = clone_ws / item.name
+                if item.is_dir():
+                    shutil.copytree(
+                        item,
+                        dst,
+                        ignore=shutil.ignore_patterns('node_modules', 'dist', 'dist-test', '__pycache__', '*.pyc'),
+                    )
+                elif item.is_file():
+                    shutil.copy2(item, dst)
+
+            git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null')
+            subprocess.run(['git', 'init', '-b', 'main'], cwd=clone_ws, env=git_env, check=True, capture_output=True)
+            subprocess.run(['git', 'config', 'user.email', 'test@example.com'], cwd=clone_ws, env=git_env, check=True, capture_output=True)
+            subprocess.run(['git', 'config', 'user.name', 'Test'], cwd=clone_ws, env=git_env, check=True, capture_output=True)
+            subprocess.run(['git', 'add', '-A'], cwd=clone_ws, env=git_env, check=True, capture_output=True)
+            subprocess.run(['git', 'commit', '-m', 'fresh clone'], cwd=clone_ws, env=git_env, check=True, capture_output=True)
+
+            self.assertFalse((clone_ws / '.boundwright').exists())
+            with mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False):
+                res = run_bootstrap(clone_ws, auto_host=False, start_server=False)
+
+            self.assertEqual('bootstrapped', res['status'])
+            self.assertTrue((clone_ws / '.boundwright/self-bootstrap/blueprint/CURRENT.json').is_file())
+            self.assertTrue((clone_ws / '.boundwright/hardening/CURRENT.json').is_file())
+            self.assertTrue((branch_slot_dir(clone_ws) / 'BASELINE.json').is_file())
+            self.assertIsNotNone(res['selfBootstrap'])
+            self.assertIsNotNone(res['branchBaseline'])
+
 
 if __name__ == '__main__':
     unittest.main()

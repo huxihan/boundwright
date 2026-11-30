@@ -1,5 +1,5 @@
 {
-  "contractVersion": "3.0",
+  "contractVersion": "1.0",
   "id": "blueprint-default",
   "title": "系统 Statechart 蓝图",
   "audience": "接手维护者与项目负责人",

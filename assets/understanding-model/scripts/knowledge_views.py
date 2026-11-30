@@ -35,7 +35,7 @@ def classify(obj):
 
 
 def projection(model, refs):
-    """单轨 3.0 投影：完整承载状态机、代码三桶、四类病灶与缺口；消费方须拒绝其它契约版本。"""
+    """单轨语义投影：完整承载状态机、代码三桶、四类病灶与缺口；消费方须拒绝其它契约版本。"""
     require_contract(model)
     context = make(model, '第四模块语义消费', refs, expand_modules=False)
     payload = context['payload'] or dict(objects=[], codeOwnership=dict(owned=[], sharedInfra=[], entangledDrift=[]),
@@ -57,6 +57,6 @@ def projection(model, refs):
 
 def require_projection(value):
     """第四模块消费入口：只接受当前单轨契约投影。"""
-    if not isinstance(value, dict) or value.get('contractVersion') != '3.0' or value.get('projectionVersion') != RULE_VERSION:
-        raise ModelError('不支持的语义投影契约版本；第四模块只消费 3.0 单轨投影')
+    if not isinstance(value, dict) or value.get('contractVersion') != '1.0' or value.get('projectionVersion') != RULE_VERSION:
+        raise ModelError('不支持的语义投影契约版本；第四模块只消费 1.0 单轨投影')
     return value

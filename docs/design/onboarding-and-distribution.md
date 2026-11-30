@@ -25,7 +25,7 @@
 | 分组 | 子命令 | 职责与底层编排接口 |
 | --- | --- | --- |
 | 诊断与上手 | `bw doctor` | 核验 Python 版本、内置规程与单文件 `inspector-template.html` 可读性、沙箱兼容 Git（`GIT_CONFIG_GLOBAL=/dev/null`）、`.agents/skills/` 挂载完整性及可选 `gh`/`node` 状态 |
-| 诊断与上手 | `bw status` | 扫描 `.boundwright/` 下极速破冰请求、调查包、理解记录、3.0 模型、蓝图与硬化清单，输出生命周期阶段、激活模块与 `L0` 黑盒计数、受控源码漂移列表及**唯一推荐下一步** |
+| 诊断与上手 | `bw status` | 扫描 `.boundwright/` 下极速破冰请求、调查包、理解记录、标准理解模型、蓝图与硬化清单，输出生命周期阶段、激活模块与 `L0` 黑盒计数、受控源码漂移列表及**唯一推荐下一步** |
 | 诊断与上手 | `bw playground` | 在新建临时目录或指定空目录释放内置纯标准库迷你存量靶场并完成沙箱本地 Git 初始提交 |
 | 诊断与上手 | `bw quickstart` | 校验 `--focus <subpath>` 聚焦子目录，自动将其余兄弟业务目录切入 `scope.peripheral`，落盘紧凑预算调查配置 `.boundwright/quickstart/request.json` |
 | 诊断与上手 | `bw open` | 定位（或加 `--browser` 打开）最新快照的离线把关台 `inspector.html` 与 `index.md` |
@@ -36,7 +36,7 @@
 | 硬化与演进 | `plan` / `route` / `record-run` / `verify` / `tighten` / `audit-packet` / `diff` | 直接委托调用模块 5 公开入口 [hardening_cli.py](../../assets/repo-hardening/scripts/hardening_cli.py) 与模块 4 公开入口 [document_expression_api.py](../../assets/document-expression/scripts/document_expression_api.py) |
 | 脱敏反馈 | `bw feedback` | 委托调用 [consent_store.py](../../assets/issue-feedback/scripts/consent_store.py) 与 [issue_reporter.py](../../assets/issue-feedback/scripts/issue_reporter.py)（`status` / `terms` / `grant` / `revoke` / `report`） |
 
-`bw status` 确定性判定九个工作区阶段：`uninitialized` → `quickstart-ready` → `investigated` → `understanding-draft` → `modeled-v3` → `blueprint-pending-approval` → `approved-pending-hardening` → `hardened-clean` / `hardened-needs-route` / `stale-needs-review`。
+`bw status` 确定性判定九个工作区阶段：`uninitialized` → `quickstart-ready` → `investigated` → `understanding-draft` → `modeled` → `blueprint-pending-approval` → `approved-pending-hardening` → `hardened-clean` / `hardened-needs-route` / `stale-needs-review`。
 
 ### 2.3 非破坏性 `.agents/skills` 挂载与原生插件包
 
@@ -55,4 +55,4 @@
 
 ## 3. 本仓自举与验证覆盖
 
-本模块作为 `onboarding-and-distribution` 纳入 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 自举 `3.0` 蓝图与 `.boundwright/hardening/` 门禁，仅通过模块 1/4/5 显式公开入口交互，配套单测位于 `tests/onboarding-and-distribution/` 并在 CI 中执行离线 wheel 构建安装冒烟核验。
+本模块作为 `onboarding-and-distribution` 纳入 [build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 自举蓝图与 `.boundwright/hardening/` 门禁，仅通过模块 1/4/5 显式公开入口交互，配套单测位于 `tests/onboarding-and-distribution/` 并在 CI 中执行离线 wheel 构建安装冒烟核验。

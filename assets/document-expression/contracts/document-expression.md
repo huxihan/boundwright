@@ -1,12 +1,12 @@
-# 文档表达契约 3.0：Statechart 蓝图与人类最小把关台（单轨）
+# 文档表达契约：Statechart 蓝图与人类最小把关台（单轨 1.0）
 
-第四模块只消费模块 3 的单轨 `contractVersion="3.0"` 语义投影，对其它版本立即拒绝；不再维护 `1.0` 竖排框图/Canvas、`2.0` 临时结构表或多套读者散文配置。所有生成、检验与打包脚本为 100% Python 3 标准库；交互检查器为单文件、零外部网络请求的离线 HTML。
+第四模块只消费模块 3 的单轨 `contractVersion="1.0"` 语义投影，对其它版本立即拒绝；采用统一单轨结构，不再维护多套受众散文配置。所有生成、检验与打包脚本为 100% Python 3 标准库；交互检查器为单文件、零外部网络请求的离线 HTML。
 
 ## 输入
 
 | 文件 | 说明 |
 | --- | --- |
-| `model.json` | 模块 3 单轨 3.0 标准模型（唯一事实来源） |
+| `model.json` | 模块 3 单轨标准模型（唯一事实来源） |
 | `config.json` | 单轨蓝图配置（见下） |
 | `readiness.json` | `expression_readiness.evaluate` 的就绪结果数组；只有 `eligible` 范围的模块展开 L1/L2 |
 | `decisions.json` | 负责人治理决策数组 `[{moduleId, level: L0–L3, owner, reason, bindingDigest}]`，可为空 |
@@ -14,7 +14,7 @@
 单轨配置 `config.json`：
 
 ```json
-{"contractVersion": "3.0", "id": "blueprint-default", "title": "系统 Statechart 蓝图", "audience": "接手维护者与项目负责人",
+{"contractVersion": "1.0", "id": "blueprint-default", "title": "系统 Statechart 蓝图", "audience": "接手维护者与项目负责人",
  "readerGoals": ["…"], "defaultFilter": "all | risk | compare", "groups": [{"label": "阅读分组", "moduleIds": ["…"]}]}
 ```
 
@@ -87,7 +87,7 @@ model.json  config.json  readiness.json  decisions.json  manifest.json
 
 ## 检验与演进
 
-- `expression_check.validate(files)`：拒绝非 3.0 输入；核对配置、就绪记录、manifest 绑定、资源摘要、Markdown 链接与锚点、离线页无外部请求；以同一输入重新生成并逐字节比较，手改或缺失资源逐项报告。
+- `expression_check.validate(files)`：拒绝非 1.0 输入；核对配置、就绪记录、manifest 绑定、资源摘要、Markdown 链接与锚点、离线页无外部请求；以同一输入重新生成并逐字节比较，手改或缺失资源逐项报告。
 - `expression_check.blueprint_diff(old_ir, new_ir)`：按稳定标识（状态机 id、迁移 id、边界 id、模块 id）输出 `progress`（`PLAN→VERIFIED`、`DRIFT` 清除、`GAP`/`UNHANDLED_GAP` 闭合、反例/死锁消除、治理升挡）与 `regressions`（`VERIFIED→DRIFT|GAP`、新增 DRIFT 迁移或越界、新增 UNHANDLED_GAP、死锁、不可达或反例），`hasRegression` 为布尔门禁。
 - `expression_store.save/load`：`CURRENT.json` + SHA-256 原子提交；旧包始终绑定原模型，手改文件保留并报告冲突。
 - `change_scope.export(ir, request)`：导出 `change-control-packet.json/.md`（含 `allowedOwned`、受限纠缠单元、保护禁区，并同步透传 `allowedNewFileGlobs`、`forbiddenImports`、`contractTargets`、`testTargets` 及 `modelMetrics` / `fileMetrics` 双粒度棘轮基线供模块 5 执行范围守卫与最小回归路由）。

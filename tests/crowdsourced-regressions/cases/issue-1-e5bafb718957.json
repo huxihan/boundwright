@@ -11,7 +11,7 @@
     "category": "uncaught-runtime-exception",
     "entryFunc": "analyze_machine",
     "entryRelPath": "assets/document-expression/scripts/statechart_checker.py",
-    "errorCode": "AEK_INTERNAL_EXCEPTION",
+    "errorCode": "BW_INTERNAL_EXCEPTION",
     "exceptionType": "KeyError",
     "frames": [
       {
@@ -27,8 +27,8 @@
     ],
     "operator": "statechart_checker.analyze_machine"
   },
-  "fingerprint": "aek-fault:77aaf5125ccf",
-  "schema": "aek-repro-v1",
+  "fingerprint": "bw-fault:e5bafb718957",
+  "schema": "bw-repro",
   "topology": {
     "metrics": {
       "eventCount": 2,

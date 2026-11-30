@@ -127,7 +127,7 @@ def _extract_candidate_rel_paths(ws: Path, tool_args: dict) -> list[str]:
             rel = resolved.relative_to(ws).as_posix()
         except ValueError:
             continue
-        if rel and not rel.startswith(('.boundwright/', '.aek/')):
+        if rel and not rel.startswith('.boundwright/'):
             rels.append(rel)
     return sorted(set(rels))
 

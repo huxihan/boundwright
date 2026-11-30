@@ -1,7 +1,7 @@
 """本仓自举 Tier 3 定向协调与双轨渲染冒烟测试。
 
-核验按需生成的 .boundwright/self-bootstrap/ 下单轨 3.0 理解模型与双轨 Statechart 蓝图（文本轨 + 单文件离线 inspector.html）
-跨模块协调一致性；当环境变量 AEK_RUN_PLAYWRIGHT=1 时同步调用 Playwright Chromium 执行多视口渲染检验。
+核验按需生成的 .boundwright/self-bootstrap/ 下理解模型与双轨 Statechart 蓝图（文本轨 + 单文件离线 inspector.html）
+跨模块协调一致性；当环境变量 BW_RUN_PLAYWRIGHT=1 时同步调用 Playwright Chromium 执行多视口渲染检验。
 """
 import json
 import os
@@ -44,7 +44,7 @@ class SelfBootstrapDualTrackSmokeTests(unittest.TestCase):
             try:
                 m_data = json.loads(model_file.read_text(encoding='utf-8'))
                 sm_ids = {sm['id'] for sm in m_data.get('stateMachines', ())}
-                needs_build = sm_ids != cls.EXPECTED_MACHINES
+                needs_build = sm_ids != cls.EXPECTED_MACHINES or m_data.get('contractVersion') != '1.0'
             except Exception:
                 needs_build = True
         if needs_build:
@@ -104,7 +104,7 @@ class SelfBootstrapDualTrackSmokeTests(unittest.TestCase):
         for sm_id in self.EXPECTED_MACHINES:
             self.assertIn(sm_id, inspector_html)
 
-        if os.environ.get('BW_RUN_PLAYWRIGHT') == '1' or os.environ.get('AEK_RUN_PLAYWRIGHT') == '1':
+        if os.environ.get('BW_RUN_PLAYWRIGHT') == '1':
             with tempfile.TemporaryDirectory() as tmp:
                 p_pw = subprocess.run(
                     [

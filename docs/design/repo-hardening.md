@@ -1,10 +1,10 @@
 # 第五模块：仓库硬化总控、覆盖对账与最小回归路由（`repo-hardening`）
 
-状态：已完成实现并接入本仓库自举闭环。规程入口见 [SKILL.md](../../assets/repo-hardening/SKILL.md)，数据契约见 [hardening-v1.md](../../assets/repo-hardening/contracts/hardening-v1.md)，最小示例见 [minimal-manifest.json](../../assets/repo-hardening/contracts/examples/minimal-manifest.json)。
+状态：已完成实现并接入本仓库自举闭环。规程入口见 [SKILL.md](../../assets/repo-hardening/SKILL.md)，数据契约见 [hardening.md](../../assets/repo-hardening/contracts/hardening.md)，最小示例见 [minimal-manifest.json](../../assets/repo-hardening/contracts/examples/minimal-manifest.json)。
 
 ## 定位与核心分工
 
-在模块 1–4 完成技术画像取证、负责人业务校对、单轨 `3.0` 状态机建模、Mini-TLC 秒验与 `L0–L3` 治理定挡之后，模块 5 解决最后一步工程闭环：**如何指挥并机械核验编码 Agent 围绕用户项目真实技术栈落地物理边界与分层最小回归测试网，使后续每次需求改动只需运行最小必要回归测试集即可控风险交付**。
+在模块 1–4 完成技术画像取证、负责人业务校对、单轨状态机建模、Mini-TLC 秒验与 `L0–L3` 治理定挡之后，模块 5 解决最后一步工程闭环：**如何指挥并机械核验编码 Agent 围绕用户项目真实技术栈落地物理边界与分层最小回归测试网，使后续每次需求改动只需运行最小必要回归测试集即可控风险交付**。
 
 三方职责严格解耦：
 
@@ -24,7 +24,7 @@
 ### 2. 默认拒绝范围守卫、跨语言边界复核与双粒度棘轮（`hardening_gates.py`）
 
 - **Default-Deny 改动范围守卫（`check_diff_scope`）**：以激活模块的 `ownedPaths` 与 `allowedNewFileGlobs` 为唯一合法白名单（兼容 `GIT_CONFIG_GLOBAL=/dev/null` 沙箱 `git diff`）。即使 `L0` 黑盒邻接模块尚未展开源码调查（路径列表为空），任何越界触碰邻接目录的行为也会被立即拦截。
-- **跨语言轻量边界与纯核禁令复核（`check_static_boundaries`）**：结合 Python `ast`、支持 `tsconfig.json` 路径别名与剥离注释的 TS/JS 扫描器及常见编译型语言声明式 `import/use` 规则，机械拦截：
+- **跨语言工程配置感知边界与纯核禁令复核（`check_static_boundaries` & `build_polyglot_workspace_index`）**：100% Python 标准库结合 Python `ast`、支持 `tsconfig.json` 路径别名与剥离注释的 TS/JS 扫描器、`go.mod` / `go.work` 模块前缀映射、`Cargo.toml`（含 Workspace `members` 与 `use a::{b, c}` 分组树展开）及 Java/Kotlin `package` 与 C# `namespace` 声明索引，机械拦截：
   1. `sharedInfra` 共享底座反向引用业务模块；
   2. 跨模块绕过 `publicEntryPaths` 直引邻接模块私有实现；
   3. 纯状态核与 `Sprout` 旁路单元引入数据库、网络、重框架或动态导入原语；
@@ -55,5 +55,5 @@ python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet --workspace 
 
 ### 5. 本仓八模块七状态机自举硬化与源码树无预设盲扫对账（`build_self_bootstrap.py`）
 
-- **全仓受控模块与靶场模板闭合**：[build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 覆盖本仓库全部 8 个受控模块（`onboarding-and-distribution`、模块 1–5、`ui-inspector` 与 `issue-feedback`，并显式纳管内置 `assets/bw/playground/` 靶场模板源码），建模并秒验 **7 台单轨 `3.0` 状态机**（`atomic-snapshot-commit`、`evidence-reanchor-lifecycle`、`governance-approval-sync`、`skill-mount-and-onboarding`、`action-intent-lifecycle`、`git-branch-slot-sync`、`sanitized-feedback-pipeline`），完整绑定 Tier 1–3 原生测试账本与实跑回执。
-- **确定性源码树与测试目录双向盲扫（`verify_repo_blind_scan_coverage`）**：自举构建期自动遍历仓库生产代码根（根级构建后端、`boundwright/`、`scripts/`、`assets/`、`ui/inspector/src/` 及配置文件）与 `tests/*` 一级子目录，分别与 `MODULE_OWNERSHIP` 声明集合及 [run_all.py](../../tests/run_all.py) `SUITES` 做精确差集对账——任何新增未认领脚本或未挂载测试套件目录立即报错阻断，同时持续集成链路保持 100% Python 标准库零外部依赖。
+- **全仓受控模块与靶场模板闭合**：[build_self_bootstrap.py](../../assets/repo-hardening/scripts/build_self_bootstrap.py) 覆盖本仓库全部 8 个受控模块（`onboarding-and-distribution`、模块 1–5、`ui-inspector` 与 `issue-feedback`，并显式纳管内置 `assets/bw/playground/` 靶场模板源码），建模并秒验 **7 台核心状态机**（`atomic-snapshot-commit`、`evidence-reanchor-lifecycle`、`governance-approval-sync`、`skill-mount-and-onboarding`、`action-intent-lifecycle`、`git-branch-slot-sync`、`sanitized-feedback-pipeline`），完整绑定 Tier 1–3 原生测试账本与实跑回执。
+- **确定性源码树双向盲扫与静态净室门禁（`verify_repo_blind_scan_coverage` & `verify_clean_naming_and_versions`）**：自举构建期自动遍历仓库生产代码根（根级构建后端、`boundwright/`、`scripts/`、`assets/`、`ui/inspector/src/` 及配置文件）与 `tests/*` 一级子目录，分别与 `MODULE_OWNERSHIP` 声明集合及 [run_all.py](../../tests/run_all.py) `SUITES` 做精确差集对账，同时扫描活跃源码、契约文档与主规格阻断任何历史旧缩写命名、废弃参数别名或内部多代版本后缀回潮，持续集成链路保持 100% Python 标准库零外部依赖。

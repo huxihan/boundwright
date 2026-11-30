@@ -15,7 +15,7 @@
         {
           "path": "assets/understanding-model/scripts/model_files.py",
           "sourceRefs": [
-            "input-3de71e5d879dd1d036bc106b#inv-code"
+            "input-c8075b44632c5da1f45303c1#inv-code"
           ],
           "symbol": "commit"
         }
@@ -61,7 +61,7 @@
       "basis": [
         {
           "entryRef": "purpose@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -82,7 +82,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。"
       },
@@ -100,14 +100,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。",
       "usage": {
@@ -127,7 +127,7 @@
       "basis": [
         {
           "entryRef": "writer@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -148,7 +148,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：快照提交器是执行提交协议的运行参与者。"
       },
@@ -166,14 +166,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "快照提交器是执行提交协议的运行参与者。",
       "usage": {
@@ -193,7 +193,7 @@
       "basis": [
         {
           "entryRef": "snapshot-object@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -214,7 +214,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：候选快照是一次持久提交的目录；目录存在不代表已经生效。"
       },
@@ -232,14 +232,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "候选快照是一次持久提交的目录；目录存在不代表已经生效。",
       "usage": {
@@ -259,7 +259,7 @@
       "basis": [
         {
           "entryRef": "flow@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -280,7 +280,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。"
       },
@@ -298,14 +298,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。",
       "usage": {
@@ -325,7 +325,7 @@
       "basis": [
         {
           "entryRef": "conflict@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -346,7 +346,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：写前版本或包身份冲突时拒绝提交，不写入新快照。"
       },
@@ -364,14 +364,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "写前版本或包身份冲突时拒绝提交，不写入新快照。",
       "usage": {
@@ -391,7 +391,7 @@
       "basis": [
         {
           "entryRef": "lock@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -412,7 +412,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：写入锁由当前提交进程独占持有，其它写入者不得并行提交。"
       },
@@ -430,14 +430,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "写入锁由当前提交进程独占持有，其它写入者不得并行提交。",
       "usage": {
@@ -457,7 +457,7 @@
       "basis": [
         {
           "entryRef": "verify@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -478,7 +478,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：只有回读内容与候选摘要完全一致才允许写入提交清单并发布。"
       },
@@ -496,14 +496,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "只有回读内容与候选摘要完全一致才允许写入提交清单并发布。",
       "usage": {
@@ -523,7 +523,7 @@
       "basis": [
         {
           "entryRef": "rollback@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -544,7 +544,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。"
       },
@@ -562,14 +562,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。",
       "usage": {
@@ -589,7 +589,7 @@
       "basis": [
         {
           "entryRef": "no-reuse@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -610,7 +610,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。"
       },
@@ -628,14 +628,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。",
       "usage": {
@@ -655,7 +655,7 @@
       "basis": [
         {
           "entryRef": "concurrent@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -676,7 +676,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。"
       },
@@ -694,14 +694,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。",
       "usage": {
@@ -721,7 +721,7 @@
       "basis": [
         {
           "entryRef": "internal@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -742,7 +742,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。"
       },
@@ -760,14 +760,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。",
       "usage": {
@@ -787,7 +787,7 @@
       "basis": [
         {
           "entryRef": "published@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -808,7 +808,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：指针替换后该快照成为当前读取入口。"
       },
@@ -826,14 +826,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "指针替换后该快照成为当前读取入口。",
       "usage": {
@@ -853,7 +853,7 @@
       "basis": [
         {
           "entryRef": "smell-scan@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -874,7 +874,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。"
       },
@@ -892,14 +892,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。",
       "usage": {
@@ -919,7 +919,7 @@
       "basis": [
         {
           "entryRef": "decision-io@1",
-          "inputId": "input-3de71e5d879dd1d036bc106b"
+          "inputId": "input-c8075b44632c5da1f45303c1"
         }
       ],
       "context": {
@@ -940,7 +940,7 @@
         "reason": "",
         "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "value": "合成代码观察：写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。"
       },
@@ -958,14 +958,14 @@
       "reason": "",
       "review": {
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#owner-report"
+          "input-c8075b44632c5da1f45303c1#owner-report"
         ],
         "status": "confirmed"
       },
       "scope": "合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report",
-        "input-3de71e5d879dd1d036bc106b#inv-code"
+        "input-c8075b44632c5da1f45303c1#owner-report",
+        "input-c8075b44632c5da1f45303c1#inv-code"
       ],
       "statement": "写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。",
       "usage": {
@@ -992,7 +992,7 @@
           "assets/understanding-model/scripts/model_files.py"
         ],
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ],
         "symbols": [
           "commit",
@@ -1009,13 +1009,13 @@
         ],
         "reverseDependencies": [],
         "sourceRefs": [
-          "input-3de71e5d879dd1d036bc106b#inv-code"
+          "input-c8075b44632c5da1f45303c1#inv-code"
         ]
       }
     ]
   },
   "comparisons": [],
-  "contractVersion": "3.0",
+  "contractVersion": "1.0",
   "elements": [
     {
       "aliases": [],
@@ -1202,9 +1202,9 @@
   "impacts": [],
   "inputs": [
     {
-      "content": "{\n  \"checks\": {\n    \"host\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"示例不是验收结果\",\n      \"source\": \"合成示例\",\n      \"status\": \"not-run\"\n    },\n    \"independent\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"示例不是验收结果\",\n      \"source\": \"合成示例\",\n      \"status\": \"not-run\"\n    },\n    \"mechanical\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"示例不是验收结果\",\n      \"source\": \"合成示例\",\n      \"status\": \"not-run\"\n    }\n  },\n  \"contractVersion\": \"1.0\",\n  \"decisions\": [],\n  \"entries\": [\n    {\n      \"freezeRefs\": [],\n      \"id\": \"purpose\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。\"\n      },\n      \"kind\": \"purpose\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"writer\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：快照提交器是执行提交协议的运行参与者。\"\n      },\n      \"kind\": \"object\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"快照提交器是执行提交协议的运行参与者。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"snapshot-object\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：候选快照是一次持久提交的目录；目录存在不代表已经生效。\"\n      },\n      \"kind\": \"object\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"候选快照是一次持久提交的目录；目录存在不代表已经生效。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"flow\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。\"\n      },\n      \"kind\": \"scenario\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"conflict\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：写前版本或包身份冲突时拒绝提交，不写入新快照。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"写前版本或包身份冲突时拒绝提交，不写入新快照。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"lock\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：写入锁由当前提交进程独占持有，其它写入者不得并行提交。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"写入锁由当前提交进程独占持有，其它写入者不得并行提交。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"verify\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：只有回读内容与候选摘要完全一致才允许写入提交清单并发布。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"只有回读内容与候选摘要完全一致才允许写入提交清单并发布。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"rollback\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"no-reuse\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"concurrent\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"internal\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"published\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：指针替换后该快照成为当前读取入口。\"\n      },\n      \"kind\": \"scenario\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"指针替换后该快照成为当前读取入口。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"smell-scan\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"decision-io\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    }\n  ],\n  \"followups\": [],\n  \"freezes\": [],\n  \"handoff\": {\n    \"limitations\": [\n      \"合成资料，非真实负责人或实现验收\"\n    ],\n    \"next\": [\n      \"按模块深化单轨 3.0 理解\"\n    ],\n    \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\"\n  },\n  \"impacts\": [],\n  \"inputs\": [\n    {\n      \"access\": \"accessible\",\n      \"goal\": \"合成代码观察\",\n      \"id\": \"inv-1\",\n      \"identity\": {\n        \"bundleId\": \"bundle-snapshot-protocol\",\n        \"contractVersion\": \"1.0\",\n        \"digest\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"round\": 1,\n        \"seriesId\": \"series-snapshot-protocol\"\n      },\n      \"limitations\": [\n        \"合成材料，非真实调查\"\n      ],\n      \"locator\": \"synthetic/snapshot-protocol\",\n      \"objects\": [\n        {\n          \"id\": \"obs-1\",\n          \"kind\": \"observation\",\n          \"validity\": {\n            \"reason\": \"\",\n            \"status\": \"current\"\n          }\n        }\n      ],\n      \"reason\": \"\",\n      \"result\": \"completed\",\n      \"scope\": {\n        \"actual\": [],\n        \"declared\": [\n          \"root-1:.\"\n        ],\n        \"excluded\": [],\n        \"focus\": [],\n        \"peripheral\": []\n      },\n      \"seriesResult\": null,\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      }\n    }\n  ],\n  \"moduleMappings\": [],\n  \"modules\": [\n    {\n      \"basis\": \"按独立业务责任划分的合成案例\",\n      \"boundary\": \"只描述提交协议，不规定孤立目录回收策略\",\n      \"codeMapping\": [\n        \"assets/understanding-model/scripts/model_files.py\"\n      ],\n      \"id\": \"snapshot\",\n      \"name\": \"快照提交\",\n      \"purpose\": \"在写入锁内构建候选快照、核对内容并原子发布当前指针\",\n      \"relatedModuleIds\": [],\n      \"sourceRefs\": [\n        \"owner-report\"\n      ],\n      \"status\": \"agreed\"\n    }\n  ],\n  \"previousVersion\": null,\n  \"project\": {\n    \"goal\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\"\n      ],\n      \"value\": \"区分写前校验、候选构建、发布与回滚\"\n    },\n    \"id\": \"snapshot-protocol\",\n    \"name\": \"合成快照提交协议\"\n  },\n  \"questions\": [\n    {\n      \"answer\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"待决定\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"entryRefs\": [],\n      \"id\": \"cleanup-unknown\",\n      \"impact\": \"回滚失败后的去向只能标为 GAP\",\n      \"moduleIds\": [\n        \"snapshot\"\n      ],\n      \"neededFrom\": \"负责人\",\n      \"next\": \"请负责人决定\",\n      \"question\": \"释放写入锁失败或残留孤立快照目录如何回收？\",\n      \"reason\": \"资料未约定\",\n      \"relatedQuestionIds\": [],\n      \"resolutionSourceRefs\": [],\n      \"route\": \"owner\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\"\n      ],\n      \"status\": \"open\",\n      \"statusReason\": \"\"\n    }\n  ],\n  \"recordId\": \"synthetic-snapshot-protocol\",\n  \"revisions\": [],\n  \"savedAt\": \"2026-11-23T00:00:00+08:00\",\n  \"session\": {\n    \"activeModuleIds\": [\n      \"snapshot\"\n    ],\n    \"goal\": \"3.0 状态机契约示例\",\n    \"round\": 1,\n    \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\"\n  },\n  \"snapshotVersion\": 1,\n  \"sources\": [\n    {\n      \"actor\": \"合成负责人，非真实项目负责人\",\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"id\": \"owner-report\",\n      \"inputRef\": null,\n      \"intent\": \"confirm\",\n      \"kind\": \"owner\",\n      \"representation\": \"summary\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [],\n      \"statement\": \"合成角色确认以下业务边界、状态与禁令；只确认示例含义。\",\n      \"synthetic\": true,\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      }\n    },\n    {\n      \"actor\": \"模块 1 合成调查包\",\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"id\": \"inv-code\",\n      \"inputRef\": {\n        \"inputId\": \"inv-1\",\n        \"objectId\": \"obs-1\"\n      },\n      \"intent\": \"report\",\n      \"kind\": \"investigation\",\n      \"representation\": \"summary\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [],\n      \"statement\": \"合成代码观察：记录文件与符号定位，不代表真实仓库重验。\",\n      \"synthetic\": true,\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      }\n    }\n  ],\n  \"synthetic\": true\n}\n",
-      "digest": "3de71e5d879dd1d036bc106bbba66434c0ef4c44ba14853dfbcd26449d8fa9e9",
-      "id": "input-3de71e5d879dd1d036bc106b",
+      "content": "{\n  \"checks\": {\n    \"host\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"示例不是验收结果\",\n      \"source\": \"合成示例\",\n      \"status\": \"not-run\"\n    },\n    \"independent\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"示例不是验收结果\",\n      \"source\": \"合成示例\",\n      \"status\": \"not-run\"\n    },\n    \"mechanical\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"示例不是验收结果\",\n      \"source\": \"合成示例\",\n      \"status\": \"not-run\"\n    }\n  },\n  \"contractVersion\": \"1.0\",\n  \"decisions\": [],\n  \"entries\": [\n    {\n      \"freezeRefs\": [],\n      \"id\": \"purpose\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。\"\n      },\n      \"kind\": \"purpose\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"快照提交模块负责在写入锁内构建候选快照、核对内容并原子发布当前指针。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"writer\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：快照提交器是执行提交协议的运行参与者。\"\n      },\n      \"kind\": \"object\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"快照提交器是执行提交协议的运行参与者。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"snapshot-object\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：候选快照是一次持久提交的目录；目录存在不代表已经生效。\"\n      },\n      \"kind\": \"object\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"候选快照是一次持久提交的目录；目录存在不代表已经生效。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"flow\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。\"\n      },\n      \"kind\": \"scenario\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"提交先取得写入锁并做写前版本校验；通过后依次写入文件、回读核对、写入提交清单，最后原子替换 CURRENT 指针。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"conflict\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：写前版本或包身份冲突时拒绝提交，不写入新快照。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"写前版本或包身份冲突时拒绝提交，不写入新快照。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"lock\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：写入锁由当前提交进程独占持有，其它写入者不得并行提交。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"写入锁由当前提交进程独占持有，其它写入者不得并行提交。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"verify\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：只有回读内容与候选摘要完全一致才允许写入提交清单并发布。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"只有回读内容与候选摘要完全一致才允许写入提交清单并发布。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"rollback\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"候选构建任一子阶段或发布前发生异常时，统一释放写入锁并放弃发布，原当前指针保持不变。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"no-reuse\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"新快照槽位按已有最大编号加一分配，写前校验阶段禁止复用磁盘上残留的孤立快照目录。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"concurrent\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"已有写入锁时新的提交请求直接报错，不等待也不覆盖残锁。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"internal\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"各子阶段完成事件只由提交器在对应阶段内部产生，其它阶段不会收到。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"published\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：指针替换后该快照成为当前读取入口。\"\n      },\n      \"kind\": \"scenario\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"指针替换后该快照成为当前读取入口。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"smell-scan\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"提交阶段由函数内顺序与异常控制流表达，未使用散装布尔标志、不跨聚合写入、无同构业务变体分支。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    },\n    {\n      \"freezeRefs\": [],\n      \"id\": \"decision-io\",\n      \"implementation\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [\n          \"inv-code\"\n        ],\n        \"value\": \"合成代码观察：写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。\"\n      },\n      \"kind\": \"rule\",\n      \"moduleId\": \"snapshot\",\n      \"planning\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"无额外规划\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"relatedEntryRefs\": [],\n      \"relatedModuleIds\": [],\n      \"review\": {\n        \"sourceRefs\": [\n          \"owner-report\"\n        ],\n        \"status\": \"confirmed\"\n      },\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\",\n        \"inv-code\"\n      ],\n      \"statement\": \"写前版本判断内嵌在持锁文件 IO 流程中，判断与文件副作用未分离。\",\n      \"usage\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"合成案例未调查实际使用\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      },\n      \"version\": 1\n    }\n  ],\n  \"followups\": [],\n  \"freezes\": [],\n  \"handoff\": {\n    \"limitations\": [\n      \"合成资料，非真实负责人或实现验收\"\n    ],\n    \"next\": [\n      \"按模块深化单轨标准 理解\"\n    ],\n    \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\"\n  },\n  \"impacts\": [],\n  \"inputs\": [\n    {\n      \"access\": \"accessible\",\n      \"goal\": \"合成代码观察\",\n      \"id\": \"inv-1\",\n      \"identity\": {\n        \"bundleId\": \"bundle-snapshot-protocol\",\n        \"contractVersion\": \"1.0\",\n        \"digest\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n        \"round\": 1,\n        \"seriesId\": \"series-snapshot-protocol\"\n      },\n      \"limitations\": [\n        \"合成材料，非真实调查\"\n      ],\n      \"locator\": \"synthetic/snapshot-protocol\",\n      \"objects\": [\n        {\n          \"id\": \"obs-1\",\n          \"kind\": \"observation\",\n          \"validity\": {\n            \"reason\": \"\",\n            \"status\": \"current\"\n          }\n        }\n      ],\n      \"reason\": \"\",\n      \"result\": \"completed\",\n      \"scope\": {\n        \"actual\": [],\n        \"declared\": [\n          \"root-1:.\"\n        ],\n        \"excluded\": [],\n        \"focus\": [],\n        \"peripheral\": []\n      },\n      \"seriesResult\": null,\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      }\n    }\n  ],\n  \"moduleMappings\": [],\n  \"modules\": [\n    {\n      \"basis\": \"按独立业务责任划分的合成案例\",\n      \"boundary\": \"只描述提交协议，不规定孤立目录回收策略\",\n      \"codeMapping\": [\n        \"assets/understanding-model/scripts/model_files.py\"\n      ],\n      \"id\": \"snapshot\",\n      \"name\": \"快照提交\",\n      \"purpose\": \"在写入锁内构建候选快照、核对内容并原子发布当前指针\",\n      \"relatedModuleIds\": [],\n      \"sourceRefs\": [\n        \"owner-report\"\n      ],\n      \"status\": \"agreed\"\n    }\n  ],\n  \"previousVersion\": null,\n  \"project\": {\n    \"goal\": {\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"reason\": \"\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\"\n      ],\n      \"value\": \"区分写前校验、候选构建、发布与回滚\"\n    },\n    \"id\": \"snapshot-protocol\",\n    \"name\": \"合成快照提交协议\"\n  },\n  \"questions\": [\n    {\n      \"answer\": {\n        \"date\": \"2026-11-23T00:00:00+08:00\",\n        \"reason\": \"待决定\",\n        \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n        \"sourceRefs\": [],\n        \"value\": null\n      },\n      \"entryRefs\": [],\n      \"id\": \"cleanup-unknown\",\n      \"impact\": \"回滚失败后的去向只能标为 GAP\",\n      \"moduleIds\": [\n        \"snapshot\"\n      ],\n      \"neededFrom\": \"负责人\",\n      \"next\": \"请负责人决定\",\n      \"question\": \"释放写入锁失败或残留孤立快照目录如何回收？\",\n      \"reason\": \"资料未约定\",\n      \"relatedQuestionIds\": [],\n      \"resolutionSourceRefs\": [],\n      \"route\": \"owner\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [\n        \"owner-report\"\n      ],\n      \"status\": \"open\",\n      \"statusReason\": \"\"\n    }\n  ],\n  \"recordId\": \"synthetic-snapshot-protocol\",\n  \"revisions\": [],\n  \"savedAt\": \"2026-11-23T00:00:00+08:00\",\n  \"session\": {\n    \"activeModuleIds\": [\n      \"snapshot\"\n    ],\n    \"goal\": \"状态机契约示例\",\n    \"round\": 1,\n    \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\"\n  },\n  \"snapshotVersion\": 1,\n  \"sources\": [\n    {\n      \"actor\": \"合成负责人，非真实项目负责人\",\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"id\": \"owner-report\",\n      \"inputRef\": null,\n      \"intent\": \"confirm\",\n      \"kind\": \"owner\",\n      \"representation\": \"summary\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [],\n      \"statement\": \"合成角色确认以下业务边界、状态与禁令；只确认示例含义。\",\n      \"synthetic\": true,\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      }\n    },\n    {\n      \"actor\": \"模块 1 合成调查包\",\n      \"date\": \"2026-11-23T00:00:00+08:00\",\n      \"id\": \"inv-code\",\n      \"inputRef\": {\n        \"inputId\": \"inv-1\",\n        \"objectId\": \"obs-1\"\n      },\n      \"intent\": \"report\",\n      \"kind\": \"investigation\",\n      \"representation\": \"summary\",\n      \"scope\": \"合成快照提交协议（参照本仓 model_files 提交流程）；不代表生产行为\",\n      \"sourceRefs\": [],\n      \"statement\": \"合成代码观察：记录文件与符号定位，不代表真实仓库重验。\",\n      \"synthetic\": true,\n      \"validity\": {\n        \"reason\": \"\",\n        \"status\": \"current\"\n      }\n    }\n  ],\n  \"synthetic\": true\n}\n",
+      "digest": "c8075b44632c5da1f45303c1ded3a2029da8f96feb8f34fbbc24adbcbb305b6f",
+      "id": "input-c8075b44632c5da1f45303c1",
       "locator": "assets/understanding-model/contracts/examples/snapshot-protocol-work.json",
       "recordId": "synthetic-snapshot-protocol",
       "snapshotVersion": 1
@@ -1286,7 +1286,7 @@
       },
       "gaps": [],
       "id": "snapshot",
-      "inputId": "input-3de71e5d879dd1d036bc106b",
+      "inputId": "input-c8075b44632c5da1f45303c1",
       "name": "快照提交",
       "purpose": "在写入锁内构建候选快照、核对内容并原子发布当前指针",
       "smellReview": {
@@ -1320,7 +1320,7 @@
         }
       },
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report"
+        "input-c8075b44632c5da1f45303c1#owner-report"
       ],
       "status": "agreed",
       "version": 1
@@ -1329,7 +1329,7 @@
   "partition": {
     "candidateIds": [],
     "id": "partition-2e7fa8ab5424e60547c31244",
-    "inputId": "input-3de71e5d879dd1d036bc106b",
+    "inputId": "input-c8075b44632c5da1f45303c1",
     "moduleIds": [
       "snapshot"
     ],
@@ -1361,7 +1361,7 @@
       ],
       "next": "请负责人决定",
       "origin": {
-        "inputId": "input-3de71e5d879dd1d036bc106b",
+        "inputId": "input-c8075b44632c5da1f45303c1",
         "questionId": "cleanup-unknown"
       },
       "question": "释放写入锁失败或残留孤立快照目录如何回收？",
@@ -1383,145 +1383,145 @@
         {
           "digest": "8d687a98cdcb5d4d48a581f07074467e64a0b9496d6ecbcc6ddcf3fb1014b9c9",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#concurrent@1"
+          "ref": "input-c8075b44632c5da1f45303c1#concurrent@1"
         },
         {
           "digest": "e795770f7994357dde0cfd9ccbab556b950d1b793334e76584b391ad3ae96ba4",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#conflict@1"
+          "ref": "input-c8075b44632c5da1f45303c1#conflict@1"
         },
         {
           "digest": "2f96c2314a3d895ae2bf3ed07477ace8792a15322fefb1c489d85a5bc7223923",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#decision-io@1"
+          "ref": "input-c8075b44632c5da1f45303c1#decision-io@1"
         },
         {
           "digest": "c242f0551ed2772acce922854baff8aba754dea7970bd7b40a3de0a01ee89cd4",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#flow@1"
+          "ref": "input-c8075b44632c5da1f45303c1#flow@1"
         },
         {
           "digest": "1389301b10669f4439b9cb6714e18b3ace4bb74beb6b6ae85bf006e39c4cf13c",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#internal@1"
+          "ref": "input-c8075b44632c5da1f45303c1#internal@1"
         },
         {
           "digest": "6e7a3aa7432b386c7a9c40ba815af9259a7250c9b5a3e784977c9fde212a8b23",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#lock@1"
+          "ref": "input-c8075b44632c5da1f45303c1#lock@1"
         },
         {
           "digest": "adf3119e791b982b5d4e21bc7ac30f8baecde0d6fb743cf9144f6ea4fd64a482",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#no-reuse@1"
+          "ref": "input-c8075b44632c5da1f45303c1#no-reuse@1"
         },
         {
           "digest": "e48f6c5b3cb12bce0c84298d344c7601cf655b688e2e07041d24f39f4461115a",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#published@1"
+          "ref": "input-c8075b44632c5da1f45303c1#published@1"
         },
         {
           "digest": "058dc141e15fff31423484a48edc71adfdd582d7f0edc9f8556ad5d9e14d32cf",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#purpose@1"
+          "ref": "input-c8075b44632c5da1f45303c1#purpose@1"
         },
         {
           "digest": "4a092730b840a7d43627fe5af3c5120bdd1ad226fcf13de5d83da9b4d35c972f",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#rollback@1"
+          "ref": "input-c8075b44632c5da1f45303c1#rollback@1"
         },
         {
           "digest": "2d731d636a468fe6065ea0dd4fc49fb43e30a032695e68ecd13e65ca7d83b563",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#smell-scan@1"
+          "ref": "input-c8075b44632c5da1f45303c1#smell-scan@1"
         },
         {
           "digest": "c02d606ff4234410ad0d570533d8cab1a8a4b5e03b9c4e03342fa18a5fd2c0f2",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#snapshot-object@1"
+          "ref": "input-c8075b44632c5da1f45303c1#snapshot-object@1"
         },
         {
           "digest": "c60c5df76885ef4f6c41d7ad8e0d3b800230ec124e789cc59f9552c7a295a683",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#verify@1"
+          "ref": "input-c8075b44632c5da1f45303c1#verify@1"
         },
         {
           "digest": "bb1a04692a6c4cfc645232961f0da4cf96b945cfceb89eff116ca068e8b82c07",
           "kind": "entry",
-          "ref": "input-3de71e5d879dd1d036bc106b#writer@1"
+          "ref": "input-c8075b44632c5da1f45303c1#writer@1"
         },
         {
-          "digest": "184a5329ab995c839fada9eed71c7b0480613e9d8b161e9b14516cdc7a58878f",
+          "digest": "09de358b2099c5a7373ba422e67dc40c9d168da41fe12c212a760f516a30c90f",
           "kind": "input",
-          "ref": "input-3de71e5d879dd1d036bc106b"
+          "ref": "input-c8075b44632c5da1f45303c1"
         },
         {
-          "digest": "ec60ebb9b2189aa1df924eabe126a5ae34477b120a6f34e8312f70de7a1f8ee7",
+          "digest": "a78150007235187e0e0b651f43555aa76458b0babdcdf2fd8eaa826bb8edde02",
           "kind": "object",
           "ref": "c-concurrent@1"
         },
         {
-          "digest": "28b729437877df6419959ad9fb23ad3f5c67f4f3408762a8170a00ca4aa067d0",
+          "digest": "d2fd94f1388faaa4b012fe99829a8e031b5187f960d21d3bcc1860c3e2b2eaf2",
           "kind": "object",
           "ref": "c-conflict@1"
         },
         {
-          "digest": "848c4f20fca9ecb43228731bdded810f749b869ee7c623df81226e22f3bf98b4",
+          "digest": "d83ec6cdc07c6a8a082a3e273c302b981c1540745c093308e131e3f2c835e0fd",
           "kind": "object",
           "ref": "c-decision-io@1"
         },
         {
-          "digest": "87b69e40fe094eb5b04883b48850dcc001091d6d963dfb3e6da1bea9384126a1",
+          "digest": "73266e6458518d7949ad04971326c46b0505616d586cb304e52f71b8347a410a",
           "kind": "object",
           "ref": "c-flow@1"
         },
         {
-          "digest": "08c63df20ffcbf680ff2a2cd2f08cd58ecdea3bae15378518daff2b8aa9d719e",
+          "digest": "9a26bfe3500ab42426bc39bc46cb4757b4dca05815aa2079c05fa8784d62da00",
           "kind": "object",
           "ref": "c-internal@1"
         },
         {
-          "digest": "21c39605a0b5f395d217ee367dc97c96ea48dc0ebe3b593f930493c262e160f8",
+          "digest": "1e3e8b2d1069dd1f33e754f19c2ddbff370eda96496a779f9afdbc314585ca62",
           "kind": "object",
           "ref": "c-lock@1"
         },
         {
-          "digest": "b19329d020c8596b1d3214e00245e43daa6845281ca0a63d544bb7312dcb2a14",
+          "digest": "cdcdf6f23b7e28db04285078bf119b458554ec237580086cf23d77de209e0666",
           "kind": "object",
           "ref": "c-no-reuse@1"
         },
         {
-          "digest": "af9a117ab591e3221bac65f31cf99d346a73b1951b128476063f8620cfb200a3",
+          "digest": "daaa67866c0844d3b5e193bad78866d21ac53da82cbaeb33dfff08c549ca0b8d",
           "kind": "object",
           "ref": "c-published@1"
         },
         {
-          "digest": "4dbe27c3e7fae8b77dbfaa1dad3dd42fa340e4efc67e887e255ae520326a8929",
+          "digest": "7ee0225ad5446c6ebc9358b4fc6205cd5f190f775beb86586fcd929f35ab99fb",
           "kind": "object",
           "ref": "c-purpose@1"
         },
         {
-          "digest": "721e2df0819ec5c24d163b3528f9ee34ebd2920f7273403e380404fc3b2514a6",
+          "digest": "c2e8147e53239d26f1a1ca1fa1632fe1f0c9e5f8cb19f14566cfb5d4fcba9a8e",
           "kind": "object",
           "ref": "c-rollback@1"
         },
         {
-          "digest": "ef906dddebd3085fde132671b17db0b7390f41d0b9b1374614cffe2dd12adfde",
+          "digest": "bf3bcba9d7f3a3a1b66a2a5a1b0daf1045c0c1572cddfa162d1bcd261ede71fc",
           "kind": "object",
           "ref": "c-smell-scan@1"
         },
         {
-          "digest": "0f5c4c221b77fbf94341d00378acef637c55358c016a947fb82df1d2009fbaf4",
+          "digest": "51258a51b30657f563f19c3c261eb7efc3f779f431341cf798c8d548d5b3fd62",
           "kind": "object",
           "ref": "c-snapshot-object@1"
         },
         {
-          "digest": "8ba61a4722b03e70753df2c7c7804fd1ecc4d647a87c5d0169477f70b374ac0a",
+          "digest": "6c0d93e0311f6ac8141056a6dbaea4795a27c2cc31fa2414d3bfae418504a6c3",
           "kind": "object",
           "ref": "c-verify@1"
         },
         {
-          "digest": "2252c09701d0e5a9077ecd783925dfbbff6ee91e7c5112eab9666ac40b31cd41",
+          "digest": "d89ec46c1dcf2ae2dbcb5fd99e7b33d4472f07dcf3c7ff1647bc26b001130e7c",
           "kind": "object",
           "ref": "c-writer@1"
         },
@@ -1531,7 +1531,7 @@
           "ref": "candidate@1"
         },
         {
-          "digest": "4112a91d0bbf831b6f99ef33702cb78e42b9044f59fe7d1ca0acd2273d94beb3",
+          "digest": "6eafc5af4b38b34ed83e843e52e4421d418eb3d2a9fa78170b8a68ae3febc175",
           "kind": "object",
           "ref": "commit-decision-io@1"
         },
@@ -1551,7 +1551,7 @@
           "ref": "lock-rule@1"
         },
         {
-          "digest": "35ba938965d8d711cddc76c3f1b9a5d4364c1462438612902895a9ef37778b6f",
+          "digest": "dbe94a5ee5d42bc974c20b214ff7c04f6be7d385354461a94a9e17ea6efe2da8",
           "kind": "object",
           "ref": "snapshot@1"
         },
@@ -1566,19 +1566,19 @@
           "ref": "writer@1"
         },
         {
-          "digest": "9e44d30ccd986ab8599c3e7c1c14b1ed436e9f502f1282b19c995c12952f3247",
+          "digest": "98a52624a87f80fce521aa7c2e2d957589a26111506943dc31df8f07ce4af551",
           "kind": "question",
           "ref": "question-2c2cb6ece72f700924578d2c"
         },
         {
           "digest": "c941540ea105ebd1bb6cec867d65461b5385b2a633426f3fb74a0cd7f4a01a77",
           "kind": "source",
-          "ref": "input-3de71e5d879dd1d036bc106b#inv-code"
+          "ref": "input-c8075b44632c5da1f45303c1#inv-code"
         },
         {
           "digest": "3367a76db1e10637d1120ea523fe8c89d3b68f2e8ba15d6eb10371688a493550",
           "kind": "source",
-          "ref": "input-3de71e5d879dd1d036bc106b#owner-report"
+          "ref": "input-c8075b44632c5da1f45303c1#owner-report"
         }
       ],
       "checks": {
@@ -1596,7 +1596,7 @@
       "id": "author-review",
       "reason": "作者逐项对照合成协议：复合构建阶段统一回滚、清理失败去向未知、禁止复用孤立目录。",
       "sourceRefs": [
-        "input-3de71e5d879dd1d036bc106b#owner-report"
+        "input-c8075b44632c5da1f45303c1#owner-report"
       ],
       "status": "passed",
       "targetRefs": [

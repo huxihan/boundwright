@@ -160,7 +160,7 @@ bw record-run && bw verify --require-runtime   # 采集匹配当前工作区摘�
 
 ## 系统架构与设计文档全景
 
-全链路采用**原子快照提交协议**（`CURRENT.json` + SHA-256 摘要校验），前后端模型契约统一收敛于单轨 `3.0` 标准（拒绝隐式降级或伪 Markdown 双向拼装）。**本仓库自身已围绕全部 8 个受控模块（含 `ui-inspector`、`issue-feedback` 及内置 `playground` 靶场模板）与 7 台核心状态机完成端到端自举硬化（Self-Bootstrap）、源码树无预设防漏管盲扫对账与纯 Python 标准库零外部依赖 CI 验真**：
+全链路采用**原子快照提交协议**（`CURRENT.json` + SHA-256 摘要校验），前后端模型契约统一收敛于单轨 `1.0` 标准（拒绝隐式降级或伪 Markdown 双向拼装）。**本仓库自身已围绕全部 8 个受控模块（含 `ui-inspector`、`issue-feedback` 及内置 `playground` 靶场模板）与 7 台核心状态机完成端到端自举硬化（Self-Bootstrap）、源码树无预设防漏管盲扫对账与纯 Python 标准库零外部依赖 CI 验真**：
 
 - **7 台自举核心状态机**：`atomic-snapshot-commit`（原子快照提交）、`evidence-reanchor-lifecycle`（证据重锚定与修订）、`governance-approval-sync`（治理拍板与实跑封存）、`skill-mount-and-onboarding`（非破坏性技能签名挂载）、`action-intent-lifecycle`（操作意图单基准校验与转绿封存）、`git-branch-slot-sync`（Git 分支分槽热切与分叉冻结同步）、`sanitized-feedback-pipeline`（脱敏诊断反馈条款授权与二次反向熔断）。
 - **总体设计**：[总体架构、北极星定位与模块单轨交接](docs/design/architecture.md) · [可复用模式与技术选型备忘](docs/design/reuse-notes.md)
@@ -168,18 +168,18 @@ bw record-run && bw verify --require-runtime   # 采集匹配当前工作区摘�
 | 层级与模块 | 核心职责 | 入口与契约索引 |
 | --- | --- | --- |
 | **0. 分发、协同与极速破冰**<br/>`onboarding-and-distribution` | 树内零依赖 PEP 517 打包、统一 `bw` CLI、HTTP+SSE 动态蓝图守护服务、按分支分槽、操作意图单、MCP App + 双层 Default-Deny Hooks、`quickstart` 与 `playground` 靶场 | [设计文档](docs/design/onboarding-and-distribution.md) · [顶层规程](assets/bw/SKILL.md) · [pyproject.toml](pyproject.toml) · [构建后端](_bw_build_backend.py) |
-| **1. 受控仓库调查**<br/>`repository-investigation` | 受控路径与跨进程预算累计只读取证、SHA-256 读取回执、四维宿主技术画像提取与定向补查 | [设计文档](docs/design/repository-investigation.md) · [调查规程](assets/repository-investigation/SKILL.md) · [契约 v1](assets/repository-investigation/contracts/investigation-v1.md) · [最小示例](assets/repository-investigation/contracts/examples/minimal.json) |
-| **2. 系统理解与校对**<br/>`system-understanding` | 承接调查证据，与负责人迭代校对系统用途、业务模块边界、无主实现聚类推断、跨模块交接与项目阶段，支持无聊天记录独立接续 | [设计文档](docs/design/system-understanding.md) · [校对规程](assets/system-understanding/SKILL.md) · [工作记录契约](assets/system-understanding/contracts/understanding-work-v1.md) · [局部冻结示例](assets/system-understanding/contracts/examples/partial-freeze.json) |
-| **3. 标准化理解模型**<br/>`understanding-model` | 维护一等公民分层状态机（复合嵌套、正交分区、`forbidden` 跃迁与不变量）、代码归属三桶、四类架构病灶及纯重构免打扰证据重锚定（`reanchor_evidence`） | [设计文档](docs/design/understanding-model.md) · [建模规程](assets/understanding-model/SKILL.md) · [模型契约 3.0](assets/understanding-model/contracts/understanding-model-v3.md) · [任务契约](assets/understanding-model/contracts/module-tasks-v1.md) · [快照示例](assets/understanding-model/contracts/examples/snapshot-protocol.json) · [社区示例](assets/understanding-model/contracts/examples/community.json) |
-| **4. Statechart 蓝图与前端把关台**<br/>`document-expression` · `ui-inspector` | 生成 `statechart-ir.json`、执行 Mini-TLC 有界检验、开具设计模式处方、导出受控施工包，并结合预编译单文件模板渲染离线/在线/MCP 三态把关台 `inspector.html` | [设计文档](docs/design/document-expression.md) · [表达规程](assets/document-expression/SKILL.md) · [蓝图契约 3.0](assets/document-expression/contracts/document-expression-v3.md) · [配置示例](assets/document-expression/contracts/examples/blueprint-config.json) · [前端配置](ui/inspector/vite.config.ts) |
-| **5. 仓库硬化与最小回归**<br/>`repo-hardening` | 对齐宿主原生测试栈，执行 Default-Deny 改动范围守卫、跨语言静态导入禁令、三层测试双向对账、源码树无预设盲扫对账、双粒度棘轮与变更波及最小回归路由 | [设计文档](docs/design/repo-hardening.md) · [硬化规程](assets/repo-hardening/SKILL.md) · [硬化契约 v1](assets/repo-hardening/contracts/hardening-v1.md) · [清单示例](assets/repo-hardening/contracts/examples/minimal-manifest.json) · [自举脚本](assets/repo-hardening/scripts/build_self_bootstrap.py) |
-| **6. 开源脱敏诊断反馈**<br/>`issue-feedback` | 默认关闭条款授权、工具内部故障分流、阶段 A 白名单重映射 + 阶段 B 二次反向词元硬熔断、`gh` 指纹查重提单/离线 `outbox` 与众包回归入库 | [设计文档](docs/design/issue-feedback.md) · [反馈规程](assets/issue-feedback/SKILL.md) · [反馈契约 v1](assets/issue-feedback/contracts/feedback-v1.md) · [同意条款](assets/issue-feedback/contracts/terms-v1.md) · [匿名拓扑示例](assets/issue-feedback/contracts/examples/minimal-repro.json) |
+| **1. 受控仓库调查**<br/>`repository-investigation` | 受控路径与跨进程预算累计只读取证、SHA-256 读取回执、四维宿主技术画像提取与定向补查 | [设计文档](docs/design/repository-investigation.md) · [调查规程](assets/repository-investigation/SKILL.md) · [调查契约](assets/repository-investigation/contracts/investigation.md) · [最小示例](assets/repository-investigation/contracts/examples/minimal.json) |
+| **2. 系统理解与校对**<br/>`system-understanding` | 承接调查证据，与负责人迭代校对系统用途、业务模块边界、无主实现聚类推断、跨模块交接与项目阶段，支持无聊天记录独立接续 | [设计文档](docs/design/system-understanding.md) · [校对规程](assets/system-understanding/SKILL.md) · [工作记录契约](assets/system-understanding/contracts/understanding-work.md) · [局部冻结示例](assets/system-understanding/contracts/examples/partial-freeze.json) |
+| **3. 标准化理解模型**<br/>`understanding-model` | 维护一等公民分层状态机（复合嵌套、正交分区、`forbidden` 跃迁与不变量）、代码归属三桶、四类架构病灶及纯重构免打扰证据重锚定（`reanchor_evidence`） | [设计文档](docs/design/understanding-model.md) · [建模规程](assets/understanding-model/SKILL.md) · [模型契约](assets/understanding-model/contracts/understanding-model.md) · [任务契约](assets/understanding-model/contracts/module-tasks.md) · [快照示例](assets/understanding-model/contracts/examples/snapshot-protocol.json) · [社区示例](assets/understanding-model/contracts/examples/community.json) |
+| **4. Statechart 蓝图与前端把关台**<br/>`document-expression` · `ui-inspector` | 生成 `statechart-ir.json`、执行 Mini-TLC 有界检验、开具设计模式处方、导出受控施工包，并结合预编译单文件模板渲染离线/在线/MCP 三态把关台 `inspector.html` | [设计文档](docs/design/document-expression.md) · [表达规程](assets/document-expression/SKILL.md) · [蓝图契约](assets/document-expression/contracts/document-expression.md) · [配置示例](assets/document-expression/contracts/examples/blueprint-config.json) · [前端配置](ui/inspector/vite.config.ts) |
+| **5. 仓库硬化与最小回归**<br/>`repo-hardening` | 对齐宿主原生测试栈，执行 Default-Deny 改动范围守卫、跨语言静态导入禁令、三层测试双向对账、源码树无预设盲扫对账、双粒度棘轮与变更波及最小回归路由 | [设计文档](docs/design/repo-hardening.md) · [硬化规程](assets/repo-hardening/SKILL.md) · [硬化契约](assets/repo-hardening/contracts/hardening.md) · [清单示例](assets/repo-hardening/contracts/examples/minimal-manifest.json) · [自举脚本](assets/repo-hardening/scripts/build_self_bootstrap.py) |
+| **6. 开源脱敏诊断反馈**<br/>`issue-feedback` | 默认关闭条款授权、工具内部故障分流、阶段 A 白名单重映射 + 阶段 B 二次反向词元硬熔断、`gh` 指纹查重提单/离线 `outbox` 与众包回归入库 | [设计文档](docs/design/issue-feedback.md) · [反馈规程](assets/issue-feedback/SKILL.md) · [反馈契约](assets/issue-feedback/contracts/feedback.md) · [同意条款](assets/issue-feedback/contracts/terms.md) · [匿名拓扑示例](assets/issue-feedback/contracts/examples/minimal-repro.json) |
 
 ---
 
 ## 隐私安全承诺（零静默遥测与确定性脱敏反馈）
 
-Boundwright **不包含任何中心化遥测后端或后台埋点**。可选的诊断反馈组件（[设计文档](docs/design/issue-feedback.md) · [反馈规程](assets/issue-feedback/SKILL.md) · [反馈契约](assets/issue-feedback/contracts/feedback-v1.md) · [同意条款](assets/issue-feedback/contracts/terms-v1.md) · [匿名拓扑示例](assets/issue-feedback/contracts/examples/minimal-repro.json)）严守三重确定性防线：
+Boundwright **不包含任何中心化遥测后端或后台埋点**。可选的诊断反馈组件（[设计文档](docs/design/issue-feedback.md) · [反馈规程](assets/issue-feedback/SKILL.md) · [反馈契约](assets/issue-feedback/contracts/feedback.md) · [同意条款](assets/issue-feedback/contracts/terms.md) · [匿名拓扑示例](assets/issue-feedback/contracts/examples/minimal-repro.json)）严守三重确定性防线：
 
 1. **默认严格关闭（Opt-in）**：初始状态恒为 `off`（企业 CI 可设 `BW_FEEDBACK_FORCE_OFF=1` 全局硬锁关闭）；仅在显式审阅条款授权后才可启用 `preview-confirm` 或 `auto-submit`，随时可通过 `bw feedback revoke` 一键撤回。
 2. **零大模型纯本地白名单脱敏 + 二次反向熔断**：仅针对本工具自身内部异常触发（业务仓 `GAP`、`DRIFT` 或门禁拦截一律阻断误报）；物理丢弃原始异常消息与文件路径，将状态机单向重映射为 `M1/S1/E1/G1/I1` 匿名拓扑，并执行二次反向扫描——残留 **1 处**私有词元立即硬熔断阻断外发。
@@ -207,7 +207,7 @@ python3 -m unittest discover -s tests/repository-investigation
 python3 assets/system-understanding/scripts/validate_understanding.py assets/system-understanding/contracts/examples/partial-freeze.json
 python3 -m unittest discover -s tests/system-understanding
 
-# 模块 3 & 4：3.0 状态机模型校验、双轨蓝图构建与离线把关台核验
+# 模块 3 & 4：标准状态机模型校验、双轨蓝图构建与离线把关台核验
 python3 assets/understanding-model/scripts/validate_model.py assets/understanding-model/contracts/examples/community.json --tasks assets/understanding-model/contracts/examples/community-tasks.json
 python3 tests/understanding-model/build_examples.py
 python3 tests/document-expression/build_demo.py --output /private/tmp/boundwright-blueprint-demo

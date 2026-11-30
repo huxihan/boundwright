@@ -13,24 +13,24 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
   const unhandledCount = machine.summary.UNHANDLED_GAP;
 
   return (
-    <section className="aek-matrix-accordion" id="matrix-card">
+    <section className="bw-matrix-accordion" id="matrix-card">
       <button
         type="button"
-        className="aek-accordion-trigger"
+        className="bw-accordion-trigger"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="aek-accordion-title">
-          <span className="aek-chevron">{open ? '▾' : '▸'}</span>
+        <span className="bw-accordion-title">
+          <span className="bw-chevron">{open ? '▾' : '▸'}</span>
           完整状态 × 触发动作核对表（{machine.matrix.length} 个状态 × {machine.events.length} 种动作）
           {unhandledCount > 0 && (
-            <span className="aek-unhandled-badge">{unhandledCount} 处边界未定义</span>
+            <span className="bw-unhandled-badge">{unhandledCount} 处边界未定义</span>
           )}
         </span>
-        <span className="aek-accordion-hint">{open ? '收起表格' : '按需展开逐格核查'}</span>
+        <span className="bw-accordion-hint">{open ? '收起表格' : '按需展开逐格核查'}</span>
       </button>
 
-      <div className="aek-accordion-body" hidden={!open} id="matrix-stage">
+      <div className="bw-accordion-body" hidden={!open} id="matrix-stage">
         <div className="table-scroll">
           <table className="matrix-table">
             <thead>
@@ -66,12 +66,12 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
                         .join(' / ');
                       return (
                         <td key={cell.eventId} className={`cell-${diag}`}>
-                          <span className={`aek-cell-dot dot-${diag}`} />
+                          <span className={`bw-cell-dot dot-${diag}`} />
                           <span>
                             → {targets}
                             {diag !== 'VERIFIED' ? `（${STATUS_THEMES[diag].shortBadge || STATUS_THEMES[diag].label}）` : ''}
                           </span>
-                          {inh && <div className="aek-cell-sub">{inh}</div>}
+                          {inh && <div className="bw-cell-sub">{inh}</div>}
                         </td>
                       );
                     }
@@ -79,7 +79,7 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
                       return (
                         <td key={cell.eventId} className="cell-forbidden">
                           🛡 拦截拒绝
-                          {inh && <div className="aek-cell-sub">{inh}</div>}
+                          {inh && <div className="bw-cell-sub">{inh}</div>}
                         </td>
                       );
                     }

@@ -1,4 +1,4 @@
-"""测试 aek/quickstart.py：聚焦作用域切分、模块 1 会话契约兼容及外围 L0 黑盒目录越界修改机械拦截。"""
+"""测试 boundwright/quickstart.py：聚焦作用域切分、模块 1 会话契约兼容及外围 L0 黑盒目录越界修改机械拦截。"""
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from boundwright import cli as aek_cli  # noqa: E402
+from boundwright import cli as bw_cli  # noqa: E402
 from boundwright.paths import ensure_module_scripts_on_path  # noqa: E402
 from boundwright.quickstart import QuickstartError, initialize_quickstart  # noqa: E402
 from boundwright.workspace_status import inspect_workspace_status  # noqa: E402
@@ -107,7 +107,7 @@ class ScopedQuickstartTests(unittest.TestCase):
             # 1. 调用 CLI 初始化 quickstart --focus src/orders
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = aek_cli.main(['quickstart', '--focus', 'src/orders', '--workspace', str(ws), '--json'])
+                rc = bw_cli.main(['quickstart', '--focus', 'src/orders', '--workspace', str(ws), '--json'])
             self.assertEqual(0, rc)
             res = json.loads(buf.getvalue())
             self.assertEqual('src/orders', res['focusPath'])
@@ -141,7 +141,7 @@ class ScopedQuickstartTests(unittest.TestCase):
             ord_sha = hashlib.sha256(raw_ord).hexdigest()
             inv_bundle = {
                 'investigation': {
-                    'contractVersion': '1.1', 'seriesId': 'qs-orders', 'id': 'inv-qs-1', 'requestId': req['requestId'],
+                    'contractVersion': '1.0', 'seriesId': 'qs-orders', 'id': 'inv-qs-1', 'requestId': req['requestId'],
                     'round': 1, 'previous': {'value': None, 'reason': 'init', 'refs': []}, 'goal': req['goal'],
                     'startedAt': stamp, 'endedAt': stamp, 'status': 'finalized', 'result': 'completed',
                     'seriesResult': 'completed', 'resultReasons': ['ok'],
@@ -199,7 +199,7 @@ class ScopedQuickstartTests(unittest.TestCase):
                 'session': {'goal': 'Quickstart', 'scope': scope_txt, 'activeModuleIds': ['orders', 'billing'], 'round': 1},
                 'inputs': [{
                     'id': 'in-1',
-                    'identity': {'contractVersion': '1.1', 'seriesId': 'qs-orders', 'round': 1, 'bundleId': 'inv-qs-1', 'digest': digest(inv_bundle)},
+                    'identity': {'contractVersion': '1.0', 'seriesId': 'qs-orders', 'round': 1, 'bundleId': 'inv-qs-1', 'digest': digest(inv_bundle)},
                     'locator': '.boundwright/quickstart/investigation-bundle.json', 'access': 'accessible',
                     'validity': {'status': 'current', 'reason': ''}, 'goal': req['goal'], 'scope': req['scope'],
                     'result': 'completed', 'seriesResult': 'completed', 'limitations': [],
@@ -316,7 +316,7 @@ class ScopedQuickstartTests(unittest.TestCase):
                 decision_for(draft_ir, 'billing', 'L0', 'Owner', 'Peripheral black-box'),
             ]
             bp_files = generate(saved_m, {
-                'contractVersion': '3.0', 'id': 'bp-shop', 'title': 'Shop', 'audience': 'dev',
+                'contractVersion': '1.0', 'id': 'bp-shop', 'title': 'Shop', 'audience': 'dev',
                 'readerGoals': ['orders'], 'defaultFilter': 'all',
                 'groups': [{'label': 'Shop', 'moduleIds': ['orders', 'billing']}],
             }, readiness, decisions)
@@ -324,17 +324,17 @@ class ScopedQuickstartTests(unittest.TestCase):
             ir_path = ws / '.boundwright/blueprint/snapshots/snapshot-00000001/statechart-ir.json'
 
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(0, aek_cli.main(['plan', '--workspace', str(ws), '--ir', str(ir_path), '--investigation', str(inv_file)]))
+                self.assertEqual(0, bw_cli.main(['plan', '--workspace', str(ws), '--ir', str(ir_path), '--investigation', str(inv_file)]))
 
             # 3. 验证硬化门禁：修改受控的 src/orders/service.py 被路由放行，而触碰外围 L0 的 src/billing/invoice.py 被机械阻断
             out_ok = io.StringIO()
             with contextlib.redirect_stdout(out_ok):
-                rc_ok = aek_cli.main(['route', '--workspace', str(ws), '--changed', 'src/orders/service.py'])
+                rc_ok = bw_cli.main(['route', '--workspace', str(ws), '--changed', 'src/orders/service.py'])
             self.assertEqual(0, rc_ok)
 
             out_block = io.StringIO()
             with contextlib.redirect_stdout(out_block):
-                rc_block = aek_cli.main(['route', '--workspace', str(ws), '--changed', 'src/billing/invoice.py'])
+                rc_block = bw_cli.main(['route', '--workspace', str(ws), '--changed', 'src/billing/invoice.py'])
             self.assertEqual(1, rc_block)
             block_payload = json.loads(out_block.getvalue())
             self.assertEqual('blocked', block_payload['status'])
@@ -342,7 +342,7 @@ class ScopedQuickstartTests(unittest.TestCase):
 
             out_ver_block = io.StringIO()
             with contextlib.redirect_stdout(out_ver_block):
-                rc_ver = aek_cli.main(['verify', '--workspace', str(ws), '--changed', 'src/billing/invoice.py'])
+                rc_ver = bw_cli.main(['verify', '--workspace', str(ws), '--changed', 'src/billing/invoice.py'])
             self.assertEqual(1, rc_ver)
             ver_payload = json.loads(out_ver_block.getvalue())
             self.assertFalse(ver_payload['diffScope']['passed'])

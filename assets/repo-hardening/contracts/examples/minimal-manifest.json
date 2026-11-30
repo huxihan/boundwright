@@ -226,11 +226,11 @@
       }
     ],
     "statechartIr": {
-      "contractVersion": "3.0",
+      "contractVersion": "1.0",
       "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "irVersion": "1.0",
       "model": {
-        "contractVersion": "3.0",
+        "contractVersion": "1.0",
         "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "modelId": "model-community",
         "revision": 1

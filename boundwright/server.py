@@ -217,8 +217,8 @@ def _build_bootstrap_shell_payload(ws: Path) -> dict:
     ]
     ir = {
         'irVersion': '1.0',
-        'contractVersion': '3.0',
-        'model': {'modelId': 'uninitialized-bootstrap', 'contractVersion': '3.0', 'revision': 0, 'digest': '0' * 64},
+        'contractVersion': '1.0',
+        'model': {'modelId': 'uninitialized-bootstrap', 'contractVersion': '1.0', 'revision': 0, 'digest': '0' * 64},
         'project': {'id': ws.name or 'workspace', 'name': ws.name or '未初始化仓库'},
         'scope': '当前仓库尚未生成蓝图快照：请选择 1 个候选业务目录启动单模块极速破冰，或在代理中运行 /bw。',
         'synthetic': False,
@@ -287,7 +287,7 @@ def _build_bootstrap_shell_payload(ws: Path) -> dict:
         'limitations': ['当前为未初始化引导视图，完成极速破冰后将自动热刷新为正式蓝图。'],
     }
     config = {
-        'contractVersion': '3.0',
+        'contractVersion': '1.0',
         'id': 'bootstrap-shell',
         'title': f'{ws.name} · 交互式蓝图引导台',
         'audience': '项目负责人与研发工程师',
@@ -310,7 +310,7 @@ def load_current_blueprint_payload(workspace_root: Path | str) -> tuple[dict, di
             json.loads(cfg_path.read_text(encoding='utf-8'))
             if cfg_path.is_file()
             else {
-                'contractVersion': '3.0',
+                'contractVersion': '1.0',
                 'id': 'blueprint-live',
                 'title': f"{ir['project']['name']} · Statechart 蓝图",
                 'audience': '接手维护者与项目负责人',

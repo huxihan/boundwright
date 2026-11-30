@@ -41,26 +41,26 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
   if (data.kind === 'compound') {
     return (
       <div
-        className={`aek-compound-box inspector-node ${data.selected ? 'is-selected' : ''} ${
+        className={`bw-compound-box inspector-node ${data.selected ? 'is-selected' : ''} ${
           data.highlighted ? 'is-highlighted' : ''
         }`}
         data-kind="state"
         data-id={data.stateId}
         style={{ width: data.width, height: data.height, opacity }}
       >
-        <Handle type="target" position={Position.Top} className="aek-hidden-handle" />
+        <Handle type="target" position={Position.Top} className="bw-hidden-handle" />
         <div
-          className="aek-compound-header"
+          className="bw-compound-header"
           onClick={(e) => {
             e.stopPropagation();
             onSelectNode(data.stateId, data.kind);
           }}
         >
-          <span className="aek-compound-kicker">阶段组</span>
-          <span className="aek-compound-title">{data.primary}</span>
-          {data.engineerMode && <code className="aek-eng-tag">{data.stateId}</code>}
+          <span className="bw-compound-kicker">阶段组</span>
+          <span className="bw-compound-title">{data.primary}</span>
+          {data.engineerMode && <code className="bw-eng-tag">{data.stateId}</code>}
         </div>
-        <Handle type="source" position={Position.Bottom} className="aek-hidden-handle" />
+        <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
       </div>
     );
   }
@@ -68,12 +68,12 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
   if (data.kind === 'initial') {
     return (
       <div
-        className="aek-initial-dot"
+        className="bw-initial-dot"
         title="起点"
         style={{ width: data.width, height: data.height, opacity }}
       >
-        <Handle type="source" position={Position.Bottom} className="aek-hidden-handle" />
-        <span className="aek-initial-core" />
+        <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
+        <span className="bw-initial-core" />
       </div>
     );
   }
@@ -81,7 +81,7 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
   if (data.kind === 'gap') {
     return (
       <div
-        className={`aek-state-card is-gap inspector-node ${data.selected ? 'is-selected' : ''} ${
+        className={`bw-state-card is-gap inspector-node ${data.selected ? 'is-selected' : ''} ${
           data.highlighted ? 'is-highlighted' : ''
         }`}
         data-kind="gap"
@@ -92,16 +92,16 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
           onSelectNode(data.stateId, data.kind);
         }}
       >
-        <Handle type="target" position={Position.Top} className="aek-hidden-handle" />
-        <div className="aek-state-primary">❓ {data.primary}</div>
-        <div className="aek-state-secondary">点击连线查看待确认项</div>
+        <Handle type="target" position={Position.Top} className="bw-hidden-handle" />
+        <div className="bw-state-primary">❓ {data.primary}</div>
+        <div className="bw-state-secondary">点击连线查看待确认项</div>
       </div>
     );
   }
 
   return (
     <div
-      className={`aek-state-card inspector-node ${data.kind === 'terminal' ? 'is-terminal' : ''} ${
+      className={`bw-state-card inspector-node ${data.kind === 'terminal' ? 'is-terminal' : ''} ${
         data.selected ? 'is-selected' : ''
       } ${data.highlighted ? 'is-highlighted' : ''}`}
       data-kind="state"
@@ -112,23 +112,23 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
         onSelectNode(data.stateId, data.kind);
       }}
     >
-      <Handle type="target" position={Position.Top} className="aek-hidden-handle" />
-      <div className="aek-state-top-row">
-        <span className="aek-state-primary">{data.primary}</span>
-        {data.kind === 'terminal' && <span className="aek-terminal-pill">结束</span>}
+      <Handle type="target" position={Position.Top} className="bw-hidden-handle" />
+      <div className="bw-state-top-row">
+        <span className="bw-state-primary">{data.primary}</span>
+        {data.kind === 'terminal' && <span className="bw-terminal-pill">结束</span>}
       </div>
-      {data.secondary && <div className="aek-state-secondary">{data.secondary}</div>}
+      {data.secondary && <div className="bw-state-secondary">{data.secondary}</div>}
       {data.forbiddenActions.length > 0 && (
         <div
-          className="aek-forbidden-chip"
+          className="bw-forbidden-chip"
           title={data.forbiddenActions.map((f) => `已拦截：${f.eventName}`).join('；')}
         >
           🛡 拦截 {data.forbiddenActions[0].eventName}
           {data.forbiddenActions.length > 1 ? ` +${data.forbiddenActions.length - 1}` : ''}
         </div>
       )}
-      {data.engineerMode && <code className="aek-eng-tag">{data.stateId}</code>}
-      <Handle type="source" position={Position.Bottom} className="aek-hidden-handle" />
+      {data.engineerMode && <code className="bw-eng-tag">{data.stateId}</code>}
+      <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
     </div>
   );
 }
@@ -141,7 +141,7 @@ function ModuleNodeComponent({ data }: NodeProps<Node<ModuleNodeData>>) {
 
   return (
     <div
-      className={`aek-module-card inspector-node ${!m.ready ? 'is-pending' : ''} ${
+      className={`bw-module-card inspector-node ${!m.ready ? 'is-pending' : ''} ${
         hasDrift ? 'has-drift' : ''
       } ${data.selected ? 'is-selected' : ''}`}
       data-kind="module"
@@ -152,19 +152,19 @@ function ModuleNodeComponent({ data }: NodeProps<Node<ModuleNodeData>>) {
         onSelectNode(m.id, 'module');
       }}
     >
-      <Handle type="target" position={Position.Left} className="aek-hidden-handle" />
-      <div className="aek-module-header">
-        <span className="aek-module-title">{data.displayName}</span>
-        <span className={`aek-module-badge ${m.ready ? (hasDrift ? 'is-alert' : 'is-ready') : 'is-muted'}`}>
+      <Handle type="target" position={Position.Left} className="bw-hidden-handle" />
+      <div className="bw-module-header">
+        <span className="bw-module-title">{data.displayName}</span>
+        <span className={`bw-module-badge ${m.ready ? (hasDrift ? 'is-alert' : 'is-ready') : 'is-muted'}`}>
           {m.ready ? (data.attentionCount > 0 ? `${data.attentionCount} 项待关注` : '已核实') : '保护边界'}
         </span>
       </div>
-      <div className="aek-module-purpose">{m.purpose}</div>
-      <div className="aek-module-footer">
-        <span className="aek-gov-mini">方案：{data.governanceTitle}</span>
-        {data.engineerMode && <code className="aek-eng-tag">{m.id}</code>}
+      <div className="bw-module-purpose">{m.purpose}</div>
+      <div className="bw-module-footer">
+        <span className="bw-gov-mini">方案：{data.governanceTitle}</span>
+        {data.engineerMode && <code className="bw-eng-tag">{m.id}</code>}
       </div>
-      <Handle type="source" position={Position.Right} className="aek-hidden-handle" />
+      <Handle type="source" position={Position.Right} className="bw-hidden-handle" />
     </div>
   );
 }
@@ -176,7 +176,7 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
   const pathD = buildRoundedOrthogonalPath(data.points, 8);
   const opacity = data.dimmed ? 0.14 : 1;
   const strokeWidth = data.highlighted || data.selected ? 3.2 : data.status === 'DRIFT' ? 2.6 : 1.9;
-  const markerId = `url(#aek-arrow-${data.status})`;
+  const markerId = `url(#bw-arrow-${data.status})`;
 
   const handleEdgeClick = (e: React.MouseEvent) => {
     if (data.entry) return;
@@ -187,7 +187,7 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
   return (
     <>
       <g
-        className={`aek-edge-group ${data.entry ? '' : 'inspector-edge'} ${
+        className={`bw-edge-group ${data.entry ? '' : 'inspector-edge'} ${
           data.highlighted ? 'is-spotlight' : ''
         }`}
         data-kind={data.edgeKind}
@@ -196,7 +196,7 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
         onClick={handleEdgeClick}
       >
         {!data.entry && (
-          <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} className="aek-edge-hit" />
+          <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} className="bw-edge-hit" />
         )}
         <path
           d={pathD}
@@ -205,13 +205,13 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
           strokeWidth={strokeWidth}
           strokeDasharray={theme.dash || undefined}
           markerEnd={markerId}
-          className={data.highlighted ? 'aek-edge-animated' : undefined}
+          className={data.highlighted ? 'bw-edge-animated' : undefined}
         />
       </g>
       {!data.entry && data.labelBox && data.actionLabel && (
         <EdgeLabelRenderer>
           <div
-            className={`aek-edge-label inspector-edge status-${data.status} ${
+            className={`bw-edge-label inspector-edge status-${data.status} ${
               data.labelBox.height > 30 ? 'is-multiline' : ''
             } ${data.selected ? 'is-selected' : ''} ${data.highlighted ? 'is-highlighted' : ''}`}
             data-kind={data.edgeKind}
@@ -227,7 +227,7 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
               pointerEvents: 'all',
             }}
           >
-            <span className="aek-edge-label-text">{data.actionLabel}</span>
+            <span className="bw-edge-label-text">{data.actionLabel}</span>
           </div>
         </EdgeLabelRenderer>
       )}
@@ -345,10 +345,10 @@ function CanvasInner({
 
     const esc = escapeAttr(selectedTargetId);
     const anchorEl =
-      bodyEl.querySelector(`.aek-state-card[data-id="${esc}"]`) ||
-      bodyEl.querySelector(`.aek-module-card[data-id="${esc}"]`) ||
-      bodyEl.querySelector(`.aek-edge-label[data-id="${esc}"]`) ||
-      bodyEl.querySelector(`.aek-compound-box[data-id="${esc}"] .aek-compound-header`) ||
+      bodyEl.querySelector(`.bw-state-card[data-id="${esc}"]`) ||
+      bodyEl.querySelector(`.bw-module-card[data-id="${esc}"]`) ||
+      bodyEl.querySelector(`.bw-edge-label[data-id="${esc}"]`) ||
+      bodyEl.querySelector(`.bw-compound-box[data-id="${esc}"] .bw-compound-header`) ||
       bodyEl.querySelector(`[data-id="${esc}"]`);
 
     if (!anchorEl) {
@@ -404,34 +404,34 @@ function CanvasInner({
 
   return (
     <CanvasInteractionContext.Provider value={{ onSelectNode, onSelectEdge }}>
-      <div className="aek-canvas-stage-wrap" ref={wrapperRef}>
-        <div className="aek-canvas-toolbar">
-          <div className="aek-legend-bar" aria-label="连线含义图例">
-            <span className="aek-legend-item">
-              <i className="aek-line-sample sample-verified" /> 已核实
+      <div className="bw-canvas-stage-wrap" ref={wrapperRef}>
+        <div className="bw-canvas-toolbar">
+          <div className="bw-legend-bar" aria-label="连线含义图例">
+            <span className="bw-legend-item">
+              <i className="bw-line-sample sample-verified" /> 已核实
             </span>
-            <span className="aek-legend-item">
-              <i className="aek-line-sample sample-drift" /> 实现偏差
+            <span className="bw-legend-item">
+              <i className="bw-line-sample sample-drift" /> 实现偏差
             </span>
-            <span className="aek-legend-item">
-              <i className="aek-line-sample sample-plan" /> 待实现规划
+            <span className="bw-legend-item">
+              <i className="bw-line-sample sample-plan" /> 待实现规划
             </span>
-            <span className="aek-legend-item">
-              <i className="aek-line-sample sample-gap" /> 待查明
+            <span className="bw-legend-item">
+              <i className="bw-line-sample sample-gap" /> 待查明
             </span>
           </div>
 
           {summarySlot}
         </div>
 
-        <div className="aek-canvas-body" ref={bodyRef}>
-          <div className="aek-canvas-shell" id="diagram-stage" style={{ height: `${canvasHeight}px` }}>
+        <div className="bw-canvas-body" ref={bodyRef}>
+          <div className="bw-canvas-shell" id="diagram-stage" style={{ height: `${canvasHeight}px` }}>
             <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
               <defs>
                 {Object.entries(STATUS_THEMES).map(([status, st]) => (
                   <marker
                     key={status}
-                    id={`aek-arrow-${status}`}
+                    id={`bw-arrow-${status}`}
                     markerWidth="9"
                     markerHeight="9"
                     refX="7.5"
@@ -479,7 +479,7 @@ function CanvasInner({
           {hasSelection && detailSlot && (
             <div
               ref={popoverWrapRef}
-              className={`aek-popover-anchor ${popoverPos ? 'is-floating' : 'is-stacked'}`}
+              className={`bw-popover-anchor ${popoverPos ? 'is-floating' : 'is-stacked'}`}
               style={
                 popoverPos
                   ? {

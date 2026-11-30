@@ -97,8 +97,8 @@ class KnowledgeTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelError, '不支持的契约版本'):
             projection(old, ['post-lifecycle@1'])
         p = projection(self.m, ['im@1'])
-        for bad in (dict(p, contractVersion='2.0'), dict(p, projectionVersion='1.0'), None):
-            with self.assertRaisesRegex(ModelError, '3.0'):
+        for bad in (dict(p, contractVersion='2.0'), dict(p, projectionVersion='2.0'), None):
+            with self.assertRaisesRegex(ModelError, '1.0'):
                 require_projection(bad)
 
     def test_unready_module_does_not_block_ready_scope(self):

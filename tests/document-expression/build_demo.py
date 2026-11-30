@@ -1,4 +1,4 @@
-"""构建单轨 3.0 Statechart 蓝图与受控变更施工契约包端到端样板；不伪造真实负责人或读者验收。
+"""构建单轨 Statechart 蓝图与受控变更施工契约包端到端样板；不伪造真实负责人或读者验收。
 
 涵盖两套试金石案例：
 1. 快照提交协议（snapshot-protocol）：含复合候选构建状态统一异常回滚门、cleanup-unknown 显式 GAP 缺口、FORBIDDEN 负向防呆与决策/IO 纠缠抽核处方；
@@ -200,7 +200,7 @@ def main():
 
     config = json.loads(CONFIG_PATH.read_text(encoding='utf-8'))
     results = dict(
-        contractVersion='3.0',
+        contractVersion='1.0',
         snapshotProtocol=build_snapshot_demo(output, config),
         community=build_community_demo(output, config),
         verificationLayers=dict(

@@ -17,7 +17,7 @@ ANNOTATIONS={'observations','leads','items','context','gaps','discrepancies','te
 
 def empty_bundle(request,series_id=None):
     """仅从显式请求建立空draft，不复用示例中的合成事实。"""
-    date=io.now();inv=dict(contractVersion='1.1',seriesId=series_id or 'investigation-'+uuid.uuid4().hex[:12],id='investigation-1',requestId=request['requestId'],round=1,previous=io.known(reason='初查无前轮'),goal=request['goal'],startedAt=date,endedAt=date,status='draft',result=None,seriesResult=None,resultReasons=['调查尚未终结'])
+    date=io.now();inv=dict(contractVersion='1.0',seriesId=series_id or 'investigation-'+uuid.uuid4().hex[:12],id='investigation-1',requestId=request['requestId'],round=1,previous=io.known(reason='初查无前轮'),goal=request['goal'],startedAt=date,endedAt=date,status='draft',result=None,seriesResult=None,resultReasons=['调查尚未终结'])
     coverage=dict(budgets=copy.deepcopy(request['policy']['budgets']),currentReadIds=[],excluded=[],limitations=[],snapshot='non-atomic')
     for key in ['processedBytes','visibleBytes','candidateCount','toolCalls','activeSeconds']:coverage[key]=io.known(0)
     facets=[dict(rootId=r['rootId'],project=p,category=c,status='not-investigated',scope='等待本轮调查',refs=[],reason='尚未读取',round=1) for r in request['roots'] for p in r['projects'] for c in ['environment','dependency','selection','middleware']]
@@ -32,7 +32,7 @@ class Run:
         if io.request_errors(request): raise io.BoundaryError('请求不符合契约')
         b=copy.deepcopy(bundle) if bundle is not None else empty_bundle(request,series_id);b['request']=copy.deepcopy(request);b['roots']=copy.deepcopy(request['roots']);b['scope']=copy.deepcopy(request['scope'])
         b['coverage']['budgets']=copy.deepcopy(request['policy']['budgets'])
-        inv=b['investigation'];inv.update(contractVersion='1.1',status='draft',result=None,seriesResult=None,requestId=request['requestId'],goal=request['goal'])
+        inv=b['investigation'];inv.update(contractVersion='1.0',status='draft',result=None,seriesResult=None,requestId=request['requestId'],goal=request['goal'])
         for d in b['diagnostics']: d.setdefault('round',inv['round'])
         for f in b['technicalProfile']['facets']: f.setdefault('round',inv['round'])
         if validate(b): raise io.BoundaryError('初始调查包不符合契约')

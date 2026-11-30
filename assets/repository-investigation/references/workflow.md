@@ -1,6 +1,6 @@
 # 初查与持久调查入口
 
-先固定 request（见[契约](../contracts/investigation-v1.md)）。当前根和授权明确时，缺省目标为系统全貌初查，记录 default 来源；已有授权继续使用。根或输出不明只停止依赖部分。outputRoot 必须已存在且逐级无链接，路径本身不构成授权。
+先固定 request（见[契约](../contracts/investigation.md)）。当前根和授权明确时，缺省目标为系统全貌初查，记录 default 来源；已有授权继续使用。根或输出不明只停止依赖部分。outputRoot 必须已存在且逐级无链接，路径本身不构成授权。
 
 正式调查使用 scripts/investigation_run.py。它在允许输出根的 `.sessions/<seriesId>/round-NNNN/state.json` 保存状态，每次操作前后原子落盘并独占加锁；源码正文只返回宿主，不进入检查点。命令可在不同进程调用，读取回执、确认与预算保持同轮累计。低层 Session 是进程内实现，不用它拼装临时长驻驱动，也不把多个独立试读当成同轮。
 

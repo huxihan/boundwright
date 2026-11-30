@@ -34,7 +34,7 @@ class ContractTests(unittest.TestCase):
         b=example();b['materials'][0]['reads'][0]['round']=True;self.reject(b,'整数')
 
     def test_version(self):
-        for v in ['2.0','1','garbage']:
+        for v in ['1.1','2.0','1','garbage']:
             b=example();b['investigation']['contractVersion']=v;self.reject(b,'不支持')
 
     def test_unknown_reason(self):
@@ -89,7 +89,7 @@ class ContractTests(unittest.TestCase):
 
     def test_no_target_io(self):
         # 故意使用不存在的根，纯包检查不应尝试打开它。
-        b=example();b['roots'][0]['path']='/never-exists-aek';b['request']['roots']=copy.deepcopy(b['roots'])
+        b=example();b['roots'][0]['path']='/never-exists-bw';b['request']['roots']=copy.deepcopy(b['roots'])
         self.assertEqual([],validator.validate(b))
 
 if __name__=='__main__':unittest.main()

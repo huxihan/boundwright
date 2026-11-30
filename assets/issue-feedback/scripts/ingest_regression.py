@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""将社区脱敏 Issue 中的 aek-repro-v1 匿名最小拓扑复现包防投毒校验后固化为永久回归夹具（ingest_regression.py）。
+"""将社区脱敏 Issue 中的 bw-repro 匿名最小拓扑复现包防投毒校验后固化为永久回归夹具（ingest_regression.py）。
 
 100% Python 3 标准库实现：
 - 仅使用严格 json.loads（拒绝 NaN/Infinity，严禁 eval/exec 或动态导入）；
@@ -13,8 +13,8 @@ import re
 import sys
 
 THIS_DIR = Path(__file__).resolve().parent
-DEFAULT_AEK_ROOT = THIS_DIR.parents[2]
-DEFAULT_CASES_DIR = DEFAULT_AEK_ROOT / 'tests/crowdsourced-regressions/cases'
+DEFAULT_BW_ROOT = THIS_DIR.parents[2]
+DEFAULT_CASES_DIR = DEFAULT_BW_ROOT / 'tests/crowdsourced-regressions/cases'
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
@@ -28,7 +28,7 @@ from validate_feedback import (  # noqa: E402
 )
 
 REPRO_FENCE_RE = re.compile(
-    r'```json[ \t]+aek-repro-v1[ \t]*\r?\n(.*?)\r?\n```',
+    r'```json[ \t]+bw-repro[ \t]*\r?\n(.*?)\r?\n```',
     flags=re.DOTALL,
 )
 ISSUE_ID_RE = re.compile(r'^[1-9]\d{0,8}$')
@@ -39,21 +39,21 @@ class IngestError(ValueError):
 
 
 def extract_repro_block_from_markdown(markdown_text: str) -> dict:
-    """从脱敏 Issue Markdown 正文中提取唯一的 ```json aek-repro-v1 代码块并严格解析。"""
+    """从脱敏 Issue Markdown 正文中提取唯一的 ```json bw-repro 代码块并严格解析。"""
     if not isinstance(markdown_text, str) or not markdown_text.strip():
-        raise IngestError('输入内容为空，未找到 aek-repro-v1 代码块')
+        raise IngestError('输入内容为空，未找到 bw-repro 代码块')
 
     matches = REPRO_FENCE_RE.findall(markdown_text)
     if not matches:
-        raise IngestError('未在 Markdown 中找到标记为 ```json aek-repro-v1 的代码块')
+        raise IngestError('未在 Markdown 中找到标记为 ```json bw-repro 的代码块')
     if len(matches) > 1:
-        raise IngestError('检测到多个 aek-repro-v1 代码块，拒绝存在歧义的载荷')
+        raise IngestError('检测到多个 bw-repro 代码块，拒绝存在歧义的载荷')
 
     raw_json = matches[0].strip()
     try:
         bundle = loads_strict_json(raw_json)
     except FeedbackContractError as exc:
-        raise IngestError(f'aek-repro-v1 JSON 解析失败: {exc}') from exc
+        raise IngestError(f'bw-repro JSON 解析失败: {exc}') from exc
     return bundle
 
 
@@ -93,7 +93,7 @@ def validate_and_sanitize_repro_for_ingest(bundle: dict) -> dict:
 
     serialized = json.dumps(bundle, ensure_ascii=False, sort_keys=True, indent=2)
     try:
-        enforce_stage_b_gate('aek-repro-v1', serialized, lexicon=None)
+        enforce_stage_b_gate('bw-repro', serialized, lexicon=None)
     except ScrubbingBreachError as exc:
         raise IngestError(f'复现包内检测到疑似敏感路径/凭据/非匿名文本，拒绝入库: {exc}') from exc
     return bundle
@@ -122,8 +122,8 @@ def ingest_from_markdown_text(
     auth_root = Path(authorized_root).resolve() if authorized_root is not None else target_dir.anchor or Path('/')
     # 若 target_dir 位于本仓内，则以本仓根作为受控授权根；若单测传入临时目录，则以 target_dir 父目录作为授权根
     try:
-        target_dir.relative_to(DEFAULT_AEK_ROOT.resolve())
-        auth_root = DEFAULT_AEK_ROOT.resolve()
+        target_dir.relative_to(DEFAULT_BW_ROOT.resolve())
+        auth_root = DEFAULT_BW_ROOT.resolve()
     except ValueError:
         if authorized_root is None:
             auth_root = target_dir.parent
@@ -163,7 +163,7 @@ def ingest_from_file(
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog='ingest_regression.py', description=__doc__)
-    parser.add_argument('--from-file', required=True, help='包含 ```json aek-repro-v1 代码块的脱敏 Issue Markdown 文件')
+    parser.add_argument('--from-file', required=True, help='包含 ```json bw-repro 代码块的脱敏 Issue Markdown 文件')
     parser.add_argument('--id', required=True, help='关联的开源仓 Issue 编号（正整数）')
     parser.add_argument(
         '--output-dir',

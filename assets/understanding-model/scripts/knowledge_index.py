@@ -1,4 +1,4 @@
-"""3.0 模块、场景、状态机、术语的精确定位；不做语义猜测或模糊替代。"""
+"""标准模型模块、场景、状态机、术语的精确定位；不做语义猜测或模糊替代。"""
 import argparse
 import copy
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 from model_common import ModelError, current, current_refs, index, ref, digest, filename, encode, require_contract
 from validate_model import checked
 
-RULE_VERSION = '3.0'
+RULE_VERSION = '1.0'
 VIEW_FOLDERS = {'modules': 'modules/', 'stateMachines': 'state-machines/', 'architectureSmells': 'knowledge/'}
 
 

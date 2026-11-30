@@ -36,11 +36,11 @@ class IngestRegressionTests(unittest.TestCase):
 
             res = ingest_from_file(md_file, issue_id=42, output_dir=cases_out, authorized_root=tmp_root)
             self.assertEqual('ingested', res['status'])
-            self.assertEqual('issue-42-77aaf5125ccf.json', res['filename'])
+            self.assertEqual('issue-42-e5bafb718957.json', res['filename'])
             self.assertTrue(Path(res['caseFile']).is_file())
 
             # 调用通用表驱动回归运行器实跑新入库的夹具，验证自动发现与通过
-            env = dict(os.environ, AEK_CROWDSOURCED_CASES_DIR=str(cases_out))
+            env = dict(os.environ, BW_CROWDSOURCED_CASES_DIR=str(cases_out))
             proc = subprocess.run(
                 [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests/crowdsourced-regressions'],
                 cwd=ROOT,
@@ -55,7 +55,7 @@ class IngestRegressionTests(unittest.TestCase):
         base = self._load_example_repro()
 
         def _wrap_md(obj: dict) -> str:
-            return f"## Issue\n\n```json aek-repro-v1\n{json.dumps(obj, ensure_ascii=False, indent=2)}\n```\n"
+            return f"## Issue\n\n```json bw-repro\n{json.dumps(obj, ensure_ascii=False, indent=2)}\n```\n"
 
         # 1) 注入未授权顶层字段或代码片段
         extra_key = copy.deepcopy(base)
@@ -73,9 +73,13 @@ class IngestRegressionTests(unittest.TestCase):
         path_traversal = copy.deepcopy(base)
         path_traversal['fault']['entryRelPath'] = 'assets/../../etc/passwd.py'
 
-        # 5) 伪造不匹配的指纹
+        # 5) 伪造不匹配的指纹或带版本后缀的 schema
         spoofed_fp = copy.deepcopy(base)
-        spoofed_fp['fingerprint'] = 'aek-fault:000000000000'
+        spoofed_fp['fingerprint'] = 'bw-fault:000000000000'
+        versioned_schema = copy.deepcopy(base)
+        versioned_schema['schema'] = 'bw-repro-v1'
+        legacy_prefix_fp = copy.deepcopy(base)
+        legacy_prefix_fp['fingerprint'] = 'legacy-fault:e5bafb718957'
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp).resolve()
@@ -87,6 +91,8 @@ class IngestRegressionTests(unittest.TestCase):
                 ('non-anonymous-module-id', bad_mod_id),
                 ('entry-path-traversal', path_traversal),
                 ('spoofed-fingerprint', spoofed_fp),
+                ('versioned-schema-rejected', versioned_schema),
+                ('legacy-prefix-fingerprint-rejected', legacy_prefix_fp),
             ):
                 with self.subTest(case=label):
                     with self.assertRaises(IngestError):
@@ -108,7 +114,7 @@ class IngestRegressionTests(unittest.TestCase):
                 )
 
             # 7) JSON 含非标准 NaN 常量
-            nan_md = '```json aek-repro-v1\n{"schema": NaN}\n```\n'
+            nan_md = '```json bw-repro\n{"schema": NaN}\n```\n'
             with self.assertRaises(IngestError):
                 ingest_from_markdown_text(
                     nan_md,
