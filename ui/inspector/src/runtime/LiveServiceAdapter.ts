@@ -1,15 +1,22 @@
-import type { InspectorPayload } from '../types';
+import type { InspectorPayload, Workpack } from '../types';
+import { formatClarifyCommand } from '../presentation/guide';
+import { continueCommand } from '../presentation/workpack';
 import type {
   BlueprintRuntime,
+  ConfirmWorkpackResult,
   CreateIntentInput,
   CreateIntentResult,
+  CreateWorkpackInput,
+  CreateWorkpackResult,
+  LaunchRationaleResult,
+  LaunchWorkpackResult,
   RuntimeStateBundle,
   RuntimeStreamEvent,
 } from './types';
 
 export interface InjectedLiveBridge {
   mode: 'live';
-  initialState?: Omit<RuntimeStateBundle, 'payload'>;
+  initialState?: Partial<Omit<RuntimeStateBundle, 'payload'>>;
   request: <T = unknown>(
     path: string,
     opts?: { method?: 'GET' | 'POST'; body?: unknown },
@@ -44,6 +51,10 @@ export class LiveServiceAdapter implements BlueprintRuntime {
       const state = await this.bridge.request<RuntimeStateBundle>('/api/state', { method: 'GET' });
       return {
         ...state,
+        workpacks: Array.isArray(state.workpacks)
+          ? state.workpacks
+          : this.fallbackPayload.workbench?.workpacks || [],
+        workpackAdapter: state.workpackAdapter || null,
         capabilities: {
           mode: 'live',
           canLaunchConversation: Boolean(state.capabilities?.canLaunchConversation),
@@ -58,6 +69,10 @@ export class LiveServiceAdapter implements BlueprintRuntime {
         blueprint: init?.blueprint || null,
         gitSync: init?.gitSync || null,
         intents: init?.intents || [],
+        workpacks: Array.isArray(init?.workpacks)
+          ? init!.workpacks
+          : this.fallbackPayload.workbench?.workpacks || [],
+        workpackAdapter: init?.workpackAdapter || null,
         recentEvents: init?.recentEvents || [],
         blueprintDiff: init?.blueprintDiff || null,
         capabilities: {
@@ -112,6 +127,75 @@ export class LiveServiceAdapter implements BlueprintRuntime {
     });
   }
 
+  async createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult> {
+    const res = await this.bridge.request<{ status?: string; workpack: Workpack }>('/api/workpacks', {
+      method: 'POST',
+      body: input,
+    });
+    return {
+      status: res.status || 'created',
+      workpack: res.workpack,
+    };
+  }
+
+  async confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult> {
+    const res = await this.bridge.request<{ status?: string; workpack: Workpack }>(
+      `/api/workpacks/${encodeURIComponent(name)}/confirm`,
+      {
+        method: 'POST',
+        body: by ? { gate, by } : { gate },
+      },
+    );
+    return {
+      status: res.status || 'ok',
+      workpack: res.workpack,
+    };
+  }
+
+  async launchWorkpack(name: string): Promise<LaunchWorkpackResult> {
+    const res = await this.bridge.request<{
+      launched?: boolean;
+      channel?: string;
+      shortCommand?: string;
+      conversationId?: string;
+      reason?: string;
+    }>(`/api/workpacks/${encodeURIComponent(name)}/launch`, {
+      method: 'POST',
+      body: {},
+    });
+    return {
+      launched: Boolean(res.launched),
+      channel: res.channel || 'copy-command-fallback',
+      shortCommand: res.shortCommand || continueCommand(name),
+      conversationId: res.conversationId,
+      reason: res.reason,
+    };
+  }
+
+  async launchRationaleAlignment(moduleIds?: string[]): Promise<LaunchRationaleResult> {
+    const cleanIds = (moduleIds || []).map((m) => m.trim()).filter(Boolean);
+    const fallbackCmd = formatClarifyCommand(cleanIds);
+    const res = await this.bridge.request<{
+      launched?: boolean;
+      channel?: string;
+      shortCommand?: string;
+      conversationId?: string;
+      reason?: string;
+      message?: string;
+    }>('/api/rationale/launch', {
+      method: 'POST',
+      body: { moduleIds: cleanIds },
+    });
+    return {
+      launched: Boolean(res.launched),
+      channel: res.channel || 'copy-command-fallback',
+      shortCommand: res.shortCommand || fallbackCmd,
+      conversationId: res.conversationId,
+      reason: res.reason,
+      message: res.message,
+    };
+  }
+
   async syncBranch(): Promise<RuntimeStateBundle | null> {
     const res = await this.bridge.request<{ status: string; state: RuntimeStateBundle }>(
       '/api/sync-branch',
@@ -136,7 +220,7 @@ export class LiveServiceAdapter implements BlueprintRuntime {
     return {
       status: res.status,
       outputPath: res.outputPath,
-      message: `已导出零外部请求单文件离线蓝图：${res.outputPath}`,
+      message: `已导出离线蓝图快照：${res.outputPath}`,
     };
   }
 

@@ -43,6 +43,76 @@ def gov_anchor(item_id):
     return 'gov-' + filename(item_id)
 
 
+RATIONALE_LABELS = {
+    'confirmed': '已确认',
+    'inferred': '推测脉络 · 待确认',
+    'conflict': '文档与代码冲突 · 待确认',
+    'pending': '待确认',
+    'missing': '缺失',
+}
+
+
+def rationale_cell(layer):
+    """文本轨单元格：一句陈述 + 文字状态标签，使不执行脚本时也能读到同样的状态。"""
+    label = RATIONALE_LABELS[layer['status']]
+    if layer['status'] == 'missing':
+        return f"〔{label}〕{esc(layer['missingReason'])}"
+    if layer['status'] == 'conflict' and layer['conflict']:
+        c = layer['conflict']
+        return f"〔{label}〕文档：{esc(c['doc'])}；代码：{esc(c['code'])}"
+    return f"〔{label}〕{esc(layer['statement'])}"
+
+
+def rationale_section(rationale, module_paths):
+    """index.md「设计脉络导读」章节：内容只来自模型投影，配置不提供任何陈述。"""
+    s = rationale['summary']
+    lines = ['## 设计脉络导读（需求 → 方案 → 设计 → 实现）', '']
+    if s['pendingCount']:
+        lines += [f"> {s['pendingCount']} 处设计脉络待确认"
+                  + (f"（含 {s['conflictCount']} 处文档与代码冲突）" if s['conflictCount'] else '')
+                  + '；可在把关台交由 AI 集中对齐，或执行 `/bw clarify`。', '']
+    p = rationale['project']
+    lines += [f"- **核心问题：** {rationale_cell(p['problem'])}",
+              f"- **整体方案：** {rationale_cell(p['approach'])}",
+              f"- **关键设计：** {rationale_cell(p['design'])}", '']
+    if p['stages']:
+        names = {m['moduleId']: m['moduleName'] for m in rationale['modules']}
+        lines += ['### 主干阶段', '']
+        for i, stage in enumerate(p['stages'], 1):
+            mods = '、'.join(esc(names.get(mid, mid)) for mid in stage['moduleIds'])
+            summary = f"：{esc(stage['summary'])}" if stage['summary'] else ''
+            lines.append(f"{i}. **{esc(stage['name'])}**{summary}（涉及：{mods}）")
+        lines.append('')
+    lines += ['### 模块脉络', '',
+              '| 模块 | 解决什么（需求） | 核心思路（方案） | 为什么这么设计（设计） | 实现与自查 |',
+              '| --- | --- | --- | --- | --- |']
+    for m in rationale['modules']:
+        impl = m['implementation']
+        checks = [f"承接代码单元 {impl['alignedCount']}/{impl['unitCount']}"]
+        if impl['residues']:
+            checks.append(f"{len(impl['residues'])} 处旧方案残留待清理")
+        if impl['staleDocs']:
+            checks.append(f"{len(impl['staleDocs'])} 份过期文档")
+        if impl['designDrift']:
+            checks.append(f"{len(impl['designDrift'])} 处偏离已确认设计")
+        name = f"[{esc(m['moduleName'])}]({module_paths[m['moduleId']]})" if m['moduleId'] in module_paths else esc(m['moduleName'])
+        lines.append(f"| {name} | {rationale_cell(m['requirement'])} | {rationale_cell(m['solution'])} | "
+                     f"{rationale_cell(m['design'])} | {'；'.join(checks)} |")
+    lines.append('')
+    stale = list(p['staleDocs']) + [d for m in rationale['modules'] for d in m['implementation']['staleDocs']]
+    residues = [(m['moduleName'], r) for m in rationale['modules'] for r in m['implementation']['residues']]
+    if stale or residues:
+        lines += ['### 过期文档与旧方案残留', '']
+        for d in stale:
+            where = '、'.join(f"`{esc(x)}`" for x in d['paths']) or '位置未记录'
+            lines.append(f"- 过期文档 {where}：{esc(d['statement'])}" + (f"（{esc(d['reason'])}）" if d['reason'] else ''))
+        for module_name, r in residues:
+            where = '、'.join(f"`{esc(x)}`" for x in r['paths']) or esc(r['name'])
+            lines.append(f"- 旧方案残留（{esc(module_name)}）：{where}，待清理工作包处理")
+        lines += ['', '以上仅为定性结果；业务仓库文件未被改动，删改须经清理工作包。', '']
+    return lines
+
+
 def generate(model, config, readiness, decisions=()):
     require_contract(model)
     errors = check_config(config, model)
@@ -62,7 +132,7 @@ def generate(model, config, readiness, decisions=()):
     allowed = {r for item in eligible for r in item['includedRefs']} | {ref(m) for m in modules}
     objects = index(model)
 
-    ir = build_ir(model, module_ids=sorted(ready_modules), decisions=decisions)
+    ir = build_ir(model, module_ids=sorted(ready_modules), decisions=decisions, groups=config['groups'])
     ir_modules = {m['id']: m for m in ir['modules']}
     ir_machines = {sm['id']: sm for sm in ir['stateMachines']}
     ir_gov_modules = {g['moduleId']: g for g in ir['governance']['modules']}
@@ -159,6 +229,7 @@ def generate(model, config, readiness, decisions=()):
             f"{esc(m['purpose'])} | {esc(m['boundary'])} | {risk_str} | {esc(gov_str)} |"
         )
     l0.append('')
+    l0 += rationale_section(ir['understanding']['rationale'], module_paths)
 
     for grp in config['groups']:
         l0 += [f"### {esc(grp['label'])}（阅读分组，不改变业务模块边界）", '']

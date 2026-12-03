@@ -656,11 +656,13 @@ def _static_matrix_html(sm):
     )
 
 
-def inspector_html(ir, config, static_svgs):
+def inspector_html(ir, config, static_svgs, workbench=None):
     """基于预编译 React + @xyflow/react + ELKjs 离线模板生成单文件 inspector.html。"""
     if not TEMPLATE_PATH.exists():
         raise RuntimeError(f'缺少预编译前端模板：{TEMPLATE_PATH}；请先执行 pnpm --dir ui/inspector build')
     payload = dict(ir=ir, config=config)
+    if isinstance(workbench, dict) and workbench:
+        payload['workbench'] = workbench
     safe_json = (json.dumps(payload, ensure_ascii=False, sort_keys=True)
                  .replace('<', '\\u003c')
                  .replace('>', '\\u003e')
@@ -682,7 +684,12 @@ def inspector_html(ir, config, static_svgs):
     fallback_parts.append('</section>')
     fallback_html = '\n'.join(fallback_parts)
 
-    title = esc(config['title'] + ' · ' + ir['project']['name'])
+    proj_name = str((ir.get('project') or {}).get('name') or '').strip()
+    cfg_title = str(config.get('title') or '').strip()
+    if proj_name and cfg_title and proj_name != cfg_title:
+        title = esc(f'{proj_name} · {cfg_title}')
+    else:
+        title = esc(proj_name or cfg_title or 'Boundwright')
     template = TEMPLATE_PATH.read_text(encoding='utf-8')
     rendered = (template
                 .replace('__BW_TITLE__', title)

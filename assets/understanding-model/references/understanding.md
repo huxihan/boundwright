@@ -48,6 +48,16 @@
 
 语义核对包含流程连接、状态迁移和关系，而不只是句子真假。已有条件被扩大、未知变成否定、顺序变成因果、旧范围被写为当前行为，均记录失败。机械检查只负责类型、引用、版本和绑定；自然语言支持关系和独立 AI 理解效果分别验收。
 
+## 设计脉络建模
+
+项目与模块的「需求 → 方案 → 设计」脉络用 `rationale` 元素承载（契约见 [设计脉络元素](../contracts/understanding-model.md#设计脉络元素-rationale)），每个元素是某一作用范围（`project` / `module`）的一环（`requirement` / `solution` / `design`）：
+
+- **派生而非手写**：`model_work.handoff_draft` 默认从模块 2 的 solution / design 条目派生脉络断言（`rc-<条目 id>`）与元素（`rationale-<模块>-<环>`、`rationale-project-<环>`）；条目校对状态或内容变化时追加新版本并记修订，不覆盖旧版本。手工补充用 `model_authoring.rationale`，同标识的显式贡献优先。
+- **状态推导**：采信断言 `review=confirmed` → 已确认；`conflictClaimRefs` 非空 → 文档与代码冲突待确认；采信断言为 `inferred` → 推测脉络待确认；仅有未确认的文档声称 → 待确认；没有元素 → 缺失。不在任何字段另存状态。
+- **过期隔离**：负责人判定文档过期后，对应断言 `validity=stale`（写原因）并移入 `staleClaimRefs`，原断言与来源保留；`stale` 断言不能留在 `claimRefs`，也不再作为后续推演依据。判定代码为旧方案残留时，在相关关系或迁移的 `conformance` 标 `cleanup-planned`，或保留模块 2 的待清理 `plan` 条目。
+- **不冒充规划需求**：方案与设计不得写成 `design-intent` 断言——模块 4 会把未被脉络引用的 `design-intent` 投影为未实现的规划需求；被 `rationale` 元素引用的断言一律排除在需求追溯与计数之外。
+- **需求环**：默认取模块 `purpose`（模块 2 已 agreed 即负责人认可），只在需要更细表述时建 `layer=requirement` 元素。
+
 ## 面向 AI 的消费组织
 
 标准模型用于保存完整含义和版本；`reader` 消费视图按模块、场景、独立规则、概念/对象、关系和断言分组。导出器只重组字段，不调用模型生成新事实。每个知识对象的上下文、三维状态、确认、有效性、未知和条件原值均保留；来源正文与上游条目可按精确入口读取，不需在每份视图重复注入。

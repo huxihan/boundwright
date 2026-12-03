@@ -24,16 +24,16 @@
 
 | 分组 | 子命令 | 职责与底层编排接口 |
 | --- | --- | --- |
-| 诊断与上手 | `bw doctor` | 核验 Python 版本、内置规程与单文件 `inspector-template.html` 可读性、沙箱兼容 Git（`GIT_CONFIG_GLOBAL=/dev/null`）、`.agents/skills/` 挂载完整性及可选 `gh`/`node` 状态 |
+| 诊断与上手 | `bw doctor` | 核验 Python 版本、内置规程与单文件 `inspector-template.html` 可读性、沙箱兼容 Git（`GIT_CONFIG_GLOBAL=/dev/null`）、`.agents/skills/` 挂载完整性、当前工作包适配器及可选 `openspec`/`gh`/`node` 状态（未安装 OpenSpec 不判为错误） |
 | 诊断与上手 | `bw status` | 扫描 `.boundwright/` 下极速破冰请求、调查包、理解记录、标准理解模型、蓝图与硬化清单，输出生命周期阶段、激活模块与 `L0` 黑盒计数、受控源码漂移列表及**唯一推荐下一步** |
 | 诊断与上手 | `bw playground` | 在新建临时目录或指定空目录释放内置纯标准库迷你存量靶场并完成沙箱本地 Git 初始提交 |
 | 诊断与上手 | `bw quickstart` | 校验 `--focus <subpath>` 聚焦子目录，自动将其余兄弟业务目录切入 `scope.peripheral`，落盘紧凑预算调查配置 `.boundwright/quickstart/request.json` |
 | 诊断与上手 | `bw open` | 定位（或加 `--browser` 打开）最新快照的离线把关台 `inspector.html` 与 `index.md` |
-| 诊断与上手 | `bw bootstrap` | 一键执行环境健康自检、幂等登记 `~/.boundwright/workspaces.json`、自动探测宿主非破坏性安装原生插件/技能，并可附带 `--serve` 启动或复用动态蓝图守护服务 |
-| 协同与守护 | `bw serve` / `bw apply` / `bw export-html` | 启动本机 `127.0.0.1` 零依赖 HTTP+SSE 动态蓝图服务（`.boundwright/runtime/server.json` 存活幂等复用 + CSRF/Origin 防护）、校验分支基准受控执行 `ACT-xxxx` 意图单、导出零外部请求单文件离线 HTML |
-| 原生宿主集成 | `bw mcp-serve` / `bw hook` | 提供纯标准库 stdio JSON-RPC MCP 工具集与 `ui://boundwright/blueprint.html` Antigravity `aux_pane` 侧栏应用，以及 `PreToolUse`（`L0` 黑盒禁区 + 激活意图单范围 + `hardening-manifest` Default-Deny 双层事前门禁）/`PostToolUse`/`Stop` 实时进度钩子 |
-| 安装与卸载 | `bw install` / `uninstall` | 面向工作区 `.agents/skills/`、全局 `~/.agents/skills/` 与原生插件目录执行带 `.bw-skill-manifest.json` 签名校验的非破坏性挂载与清理 |
-| 硬化与演进 | `plan` / `route` / `record-run` / `verify` / `tighten` / `audit-packet` / `diff` | 直接委托调用模块 5 公开入口 [hardening_cli.py](../../assets/repo-hardening/scripts/hardening_cli.py) 与模块 4 公开入口 [document_expression_api.py](../../assets/document-expression/scripts/document_expression_api.py) |
+| 诊断与上手 | `bw bootstrap` | 一键执行环境健康自检、幂等登记 `~/.boundwright/workspaces.json`、自动探测宿主非破坏性安装原生插件/技能、通过 `--workpack-adapter auto\|openspec\|builtin` 选定并持久化工作包适配器，并可附带 `--serve` 启动或复用动态蓝图守护服务 |
+| 协同与守护 | `bw serve` / `bw workpack` / `bw apply` / `bw export-html` | 启动本机 `127.0.0.1` 零依赖 HTTP+SSE 筑界操作台服务（`.boundwright/runtime/server.json` 存活幂等复用 + CSRF/Origin 防护）、全生命周期管理工作包（`list\|show\|new\|confirm\|complete`）、校验分支基准受控执行 `ACT-xxxx` 意图单、导出内嵌固化度与工作包快照的零外部请求单文件离线 HTML |
+| 原生宿主集成 | `bw mcp-serve` / `bw hook` | 提供纯标准库 stdio JSON-RPC MCP 工具集（含 `bw_create_workpack` / `bw_confirm_workpack`）与 `ui://boundwright/blueprint.html` Antigravity `aux_pane` 侧栏应用，以及 `PreToolUse`（`L0` 黑盒禁区 + 工作包门禁/激活意图单范围 + `hardening-manifest` Default-Deny 事前门禁）/`PostToolUse`/`Stop` 实时进度钩子 |
+| 安装与卸载 | `bw install` / `uninstall` | 面向工作区 `.agents/skills/`、全局 `~/.agents/skills/` 与原生插件目录执行带 `.bw-skill-manifest.json` 签名校验的非破坏性挂载与清理；工作区安装支持 `--workpack-adapter auto\|openspec\|builtin` |
+| 硬化与演进 | `plan` / `route` / `record-run` / `verify` / `tighten` / `audit-packet` / `diff` | 直接委托调用模块 5 公开入口 [hardening_cli.py](../../assets/repo-hardening/scripts/hardening_cli.py)（支持 `record-run --workpack <name>` 记录红绿证据）与模块 4 公开入口 [document_expression_api.py](../../assets/document-expression/scripts/document_expression_api.py) |
 | 脱敏反馈 | `bw feedback` | 委托调用 [consent_store.py](../../assets/issue-feedback/scripts/consent_store.py) 与 [issue_reporter.py](../../assets/issue-feedback/scripts/issue_reporter.py)（`status` / `terms` / `grant` / `revoke` / `report`） |
 
 `bw status` 确定性判定九个工作区阶段：`uninitialized` → `quickstart-ready` → `investigated` → `understanding-draft` → `modeled` → `blueprint-pending-approval` → `approved-pending-hardening` → `hardened-clean` / `hardened-needs-route` / `stale-needs-review`。
@@ -52,6 +52,16 @@
 ### 2.5 内置零依赖迷你存量靶场
 
 [assets/bw/playground/](../../assets/bw/playground/PLAYGROUND.md) 提供纯标准库迷你电商订单与优惠券仓库模板（[orders/service.py](../../assets/bw/playground/orders/service.py)、[coupons/wallet.py](../../assets/bw/playground/coupons/wallet.py)、[shared/db.py](../../assets/bw/playground/shared/db.py)、[demo_cli.py](../../assets/bw/playground/demo_cli.py)），浓缩散装布尔状态、跨模块私有账本直写、已发货误取消 `DRIFT` 与网关超时悬空 `GAP`。`bw playground` 严格拒绝非空目标目录，确保绝不污染用户既有工程文件。
+
+### 2.6 可插拔工作包适配器（OpenSpec 推荐适配与零依赖内置模式）
+
+[boundwright/workpacks.py](../../boundwright/workpacks.py) 为新功能（`feature`）、偏差修复（`fix`）与模块硬化（`harden`）提供统一的四阶段 SDD + TDD 契约（「影响评估 → 规格设计 → 测试与施工 → 固化验收 → 已完成」）：
+
+- **双适配器解耦承载目录**：注册表固定在 `.boundwright/workpacks/registry.json` 原子维护门禁确认与内部执行边界引用（`executionRef`），而工作包文档由适配器读写：
+  - **OpenSpec 适配器（`openspec`）**：承载于 `openspec/changes/<name>/`，立项时调用 `openspec new change <name>`（归档后自动兼容 `openspec/changes/archive/*-<name>/`），将 `proposal.md`、`specs/**/spec.md` + `design.md`、`tasks.md` 映射为评估、规格与任务清单；
+  - **内置自由模式适配器（`builtin`）**：100% 零外部依赖，默认承载于 `.boundwright/workpacks/items/<name>/{brief.md, spec.md, tasks.md}`（不侵入业务源码树），支持通过 `.boundwright/config.json` 的 `workpack.root` 改为仓库可见相对目录以便随 PR 审阅。
+- **确定性门禁与红绿实跑闭环**：对规格文档执行行尾空白与换行规范化后的 SHA-256 摘要比对，规格确认后自动生成绑定影响模块 `owned` 允许路径的 `ActionIntent` 作为写前钩子边界；一旦规格文档再次被实质修改，门禁立即恢复为待确认并暂停施工。红绿证据由 `bw record-run --workpack <name>` 追加至 `.boundwright/workpacks/runs.jsonl`，仅在最小回归通过、生成新蓝图快照且 `blueprint_diff` 零回退时归档进入 `done`。
+- **推荐但不强制依赖**：`bw install` 与 `bw bootstrap` 通过 `--workpack-adapter auto|openspec|builtin` 选择并持久化工作区配置——交互终端提示推荐 OpenSpec 及安装指引供用户选择，非交互环境按 `openspec/` 根目录与 CLI 可用性自动选定并在结构化输出中附带推荐说明，绝不自动联网安装任何第三方规格框架，也绝不因未安装 OpenSpec 阻断任何命令。
 
 ## 3. 本仓自举与验证覆盖
 

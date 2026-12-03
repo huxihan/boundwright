@@ -21,6 +21,33 @@ def binding(model):
     return dict(modelId=model['modelId'], contractVersion=model['contractVersion'], revision=model['revision'], digest=digest(model))
 
 
+def rationale_scope(model):
+    """设计脉络元素及只被脉络引用的断言：描述理解完整度，独立投影与确认，不进入表达就绪的门禁范围。
+
+    待确认或冲突的脉络长期保持待确认并在导读中可见，但不阻塞蓝图生成与其他工作。
+    """
+    from statechart_checker import rationale_only_claim_refs
+    return {ref(e) for e in current(model['elements']) if e['kind'] == 'rationale'} | rationale_only_claim_refs(model)
+
+
+def _is_rationale_question(model, question, rationale_refs):
+    if question['refs'] and set(question['refs']) <= rationale_refs:
+        return True
+    origin = question.get('origin')
+    if origin and origin.get('inputId') and origin.get('questionId'):
+        import json
+        inp = next((i for i in model.get('inputs', ()) if i.get('id') == origin['inputId']), None)
+        if inp and inp.get('content'):
+            work = json.loads(inp['content'])
+            entries = {e['id']: e for e in work.get('entries', ())}
+            wq = next((x for x in work.get('questions', ()) if x['id'] == origin['questionId']), None)
+            if wq and wq.get('entryRefs'):
+                eids = [r.split('@', 1)[0] for r in wq['entryRefs']]
+                if all(entries.get(eid, {}).get('kind') in ('solution', 'design') for eid in eids):
+                    return True
+    return False
+
+
 def check_config(config, model):
     """单轨配置只切换展示焦点；分组不能写回为业务模块边界。"""
     errors = []
@@ -57,6 +84,7 @@ def evaluate(model, request):
     if model['partition']['status'] != 'agreed':
         errors.append('目标范围的业务划分尚未确定')
     mids = set(request['moduleIds'])
+    rationale = rationale_scope(model)
     core = {r for mid in request['moduleIds'] for r in modules[mid]['coreRefs']}
     module_refs = {ref(modules[mid]) for mid in request['moduleIds']}
     structure = {ref(o) for g in ('stateMachines', 'architectureSmells') for o in current(model[g]) if set(o['moduleIds']) & mids}
@@ -65,8 +93,9 @@ def evaluate(model, request):
             errors.append(f'{mid}: 模块不是已确定状态')
         if not modules[mid]['coreRefs']:
             errors.append(f'{mid}: 缺少核心理解清单')
-    selected = closure(model, core | module_refs | structure | set(request['includeRefs']))
+    selected = closure(model, core | module_refs | structure | (set(request['includeRefs']) - rationale))
     selected |= closure(model, {successors[k] for k in selected if k in successors})
+    selected -= rationale
     for key in sorted(selected - latest):
         if key not in successors:
             errors.append(key + ': 引用旧版本，须复核当前语义')
@@ -139,6 +168,9 @@ def evaluate(model, request):
             errors.append(question['id'] + ': 未决问题影响所选内容')
         elif question['id'] in sm_questions:
             limitations.append(question['id'] + '：状态机未知去向，蓝图画为 GAP 并关联本问题')
+        elif _is_rationale_question(model, question, rationale):
+            valid_dispositions.add('question:' + question['id'])
+            limitations.append(question['id'] + '：设计脉络待确认（' + question['question'] + '）')
         elif set(question['moduleIds']) & mids:
             nonblocking('question:' + question['id'], question['question'])
     for impact in model['impacts']:
@@ -149,7 +181,7 @@ def evaluate(model, request):
     # 同模块中未展示的语义不能悄悄消失，必须明确范围和理由。
     applicable = {ref(o) for group in ('claims', 'elements', 'relations', 'stateMachines', 'architectureSmells')
                   for o in current(model[group]) if set(o['moduleIds']) & mids}
-    for key in sorted(applicable - selected - exclusions.keys()):
+    for key in sorted(applicable - selected - exclusions.keys() - rationale):
         errors.append(key + ': 省略内容须有范围说明')
     review = request['semanticReview']
     if review['status'] != 'passed' or review['modelDigest'] != digest(model) or not review['source'].strip() or not review['reason'].strip():
@@ -179,7 +211,7 @@ def request_for(model, module_ids, *, mode='design', source='作者范围核对'
     `excluded` 为 [(ref, 原因)]，只能排除非核心、非必要依赖的内容（例如尚未对齐的跨模块交接）。
     """
     mids = set(module_ids)
-    skip = {r for r, _ in excluded}
+    skip = {r for r, _ in excluded} | rationale_scope(model)
     include = sorted(ref(o) for g in ('claims', 'elements', 'relations', 'stateMachines', 'architectureSmells')
                      for o in current(model[g]) if set(o['moduleIds']) & mids and ref(o) not in skip)
     unresolved = []

@@ -35,6 +35,72 @@ def build_community_package(filter_mode='all'):
 
 
 class PackageTests(unittest.TestCase):
+    def rationale_community(self):
+        """在社区示例上补充设计脉络：已确认方案、推测设计、文档与代码冲突、过期文档各一。"""
+        from model_authoring import rationale
+        m, _ = load_example('community')
+        base = next(c for c in m['claims'] if c['id'] == 'c-review-rule')
+        share = next(c for c in m['claims'] if c['id'] == 'c-share-handoff')
+
+        def claim(cid, statement=None, origin=base, **changes):
+            # 已确认断言必须与上游条目精确一致，故沿用原陈述；待确认断言可写新陈述。
+            c = copy.deepcopy(origin)
+            c.update(id=cid, version=1, statement=statement or origin['statement'], **changes)
+            m['claims'].append(c)
+            return f'{cid}@1'
+        proposed = dict(review=dict(status='proposed', sourceRefs=[]), freezeRefs=[])
+        approach = claim('rc-posts-solution')
+        design = claim('rc-posts-design', '发布迁移必须经审核守卫，避免未审内容外发', kind='inferred',
+                       reason='AI 依据迁移守卫推演', **proposed)
+        doc_old = claim('rc-posts-doc-old', '旧文档：管理员可直接发布', validity=dict(status='stale', reason='负责人判定过期'),
+                        **proposed)
+        code = claim('rc-share-code', origin=share)
+        doc = claim('rc-share-doc', '文档：会话可回写帖子评论数', origin=share, **proposed)
+        m['elements'] += [
+            rationale('rationale-posts-solution', 'module', 'solution', '帖子·方案', ['posts'], [approach], stale_refs=[doc_old]),
+            rationale('rationale-posts-design', 'module', 'design', '帖子·设计', ['posts'], [design]),
+            rationale('rationale-project-solution', 'project', 'solution', '项目·方案', ['posts', 'im'], [code], conflict_refs=[doc]),
+        ]
+        return m
+
+    def test_index_rationale_chapter_matches_projection(self):
+        m = self.rationale_community()
+        cfg = dict(default_config(), groups=[dict(label='核心互动域', moduleIds=['posts', 'im'])])
+        why = '饮食标签交接尚待负责人确认，不在本次已就绪范围'
+        readiness = [evaluate(m, request_for(m, ['posts'], excluded=[('diet-tag-handoff@1', why), ('c-diet-handoff-plan@1', why)])),
+                     evaluate(m, request_for(m, ['im']))]
+        # 待确认与冲突的脉络不阻塞表达就绪
+        self.assertEqual(['eligible', 'eligible'], [r['status'] for r in readiness], [r['blockers'] for r in readiness])
+        files = generate(m, cfg, readiness)
+        self.assertEqual([], validate(files))
+        index = files['index.md'].decode()
+        r = json.loads(files['statechart-ir.json'])['understanding']['rationale']
+        self.assertIn('## 设计脉络导读', index)
+        self.assertIn(f"{r['summary']['pendingCount']} 处设计脉络待确认（含 1 处文档与代码冲突）", index)
+        posts = next(x for x in r['modules'] if x['moduleId'] == 'posts')
+        self.assertIn(f"〔已确认〕{posts['solution']['statement']}", index)
+        self.assertIn(f"〔推测脉络 · 待确认〕{posts['design']['statement']}", index)
+        self.assertIn('〔文档与代码冲突 · 待确认〕文档：文档：会话可回写帖子评论数', index)
+        self.assertIn('〔缺失〕', index)  # diet / im 无脉络元素
+        self.assertIn('过期文档', index)
+        self.assertIn('旧文档：管理员可直接发布', index)
+        # 主干阶段只按阅读分组回退，名称来自分组，陈述仍全部来自模型
+        self.assertEqual('groups', r['project']['stageSource'])
+        self.assertIn('**核心互动域**', index)
+        # 文本轨在禁用脚本场景下即完整可读：章节为纯 Markdown，不依赖 inspector.html
+        chapter = index.split('## 设计脉络导读', 1)[1].split('\n## ', 1)[0]
+        self.assertNotIn('<script', chapter)
+        for label in ('已确认', '推测脉络 · 待确认', '文档与代码冲突 · 待确认', '缺失'):
+            self.assertIn(f'〔{label}〕', chapter)
+        # 重新生成逐字节一致
+        self.assertEqual(files, generate(m, cfg, readiness))
+
+    def test_config_cannot_supply_rationale(self):
+        m = self.rationale_community()
+        cfg = dict(default_config(), rationale=dict(posts='配置里另写的设计说明'))
+        with self.assertRaises(ModelError):
+            generate(m, cfg, [evaluate(m, request_for(m, ['posts']))])
+
     def test_dual_track_generation_and_filter_preserves_semantics(self):
         m, all_files = build_community_package('all')
         _, risk_files = build_community_package('risk')

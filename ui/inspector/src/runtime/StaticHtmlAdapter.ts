@@ -1,16 +1,23 @@
-import type { ActionIntent, InspectorPayload } from '../types';
+import type { ActionIntent, InspectorPayload, Workpack } from '../types';
+import { formatClarifyCommand } from '../presentation/guide';
+import { continueCommand, offlineConfirmCommand, offlineCreateCommand } from '../presentation/workpack';
 import type {
   BlueprintRuntime,
+  ConfirmWorkpackResult,
   CreateIntentInput,
   CreateIntentResult,
+  CreateWorkpackInput,
+  CreateWorkpackResult,
+  LaunchRationaleResult,
+  LaunchWorkpackResult,
   RuntimeStateBundle,
   RuntimeStreamEvent,
 } from './types';
 
 /**
  * 纯离线静态 HTML 适配器（`file://` 或导出单文件快照）：
- * 零外部请求、零网络调用，所有本地勾选与草稿意图持久化于浏览器 `localStorage`，
- * 并生成可一键复制回 CLI / 对话窗执行的 `/bw apply` 离线意图摘要。
+ * 零外部请求、零网络调用；读取导出时刻嵌入 `payload.workbench.workpacks` 的工作包快照，
+ * 所有写操作保持只读并返回可复制的 `bw workpack …` 命令，绝不静默失败或伪造工作包。
  */
 export class StaticHtmlAdapter implements BlueprintRuntime {
   readonly mode = 'static' as const;
@@ -24,16 +31,23 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
     this.initialPayload = payload;
     this.storageKey = `bw-offline-intents:${payload.ir.model.modelId}@${payload.ir.model.revision}`;
     try {
-      const raw = window.localStorage.getItem(this.storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          this.intents = parsed;
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const raw = window.localStorage.getItem(this.storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            this.intents = parsed;
+          }
         }
       }
     } catch {
       // 忽略离线沙箱或隐私模式存储限制
     }
+  }
+
+  private snapshotWorkpacks(): Workpack[] {
+    const embedded = this.initialPayload.workbench?.workpacks;
+    return Array.isArray(embedded) ? embedded.map((wp) => ({ ...wp })) : [];
   }
 
   async connect(): Promise<RuntimeStateBundle> {
@@ -44,6 +58,8 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       },
       gitSync: null,
       intents: [...this.intents],
+      workpacks: this.snapshotWorkpacks(),
+      workpackAdapter: null,
       recentEvents: [],
       blueprintDiff: null,
       capabilities: {
@@ -89,12 +105,14 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       allowedPaths: input.allowedPaths || [],
       protectedPaths: input.protectedPaths || [],
       payload: input.payload || {},
-      applyCommand: `bw serve  # 在线打开后可直接一键派发或执行 /bw apply ${intentId}`,
+      applyCommand: `bw serve`,
       lastResult: null,
     };
     this.intents = [...this.intents, intent];
     try {
-      window.localStorage.setItem(this.storageKey, JSON.stringify(this.intents));
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(this.storageKey, JSON.stringify(this.intents));
+      }
     } catch {
       // 忽略存储异常
     }
@@ -119,7 +137,53 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       launched: false,
       mode: 'offline-copy',
       fallbackCommand: `/bw apply ${intentId}`,
-      message: '当前为纯离线静态 HTML 快照，请运行 bw serve 启动实时协同或复制 Markdown 任务单交给代理执行。',
+      message: '当前为只读离线快照，请在终端运行 bw serve 启动实时操作台。',
+    };
+  }
+
+  async createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult> {
+    const command = offlineCreateCommand({
+      title: input.title,
+      kind: input.kind,
+      origin: input.origin || { moduleIds: [], refs: [], summary: '' },
+    });
+    return {
+      status: 'readonly',
+      readOnly: true,
+      command,
+      message: '当前为只读离线快照，请复制以下命令在工作区创建工作包：',
+    };
+  }
+
+  async confirmWorkpack(name: string, gate: 'scope' | 'spec'): Promise<ConfirmWorkpackResult> {
+    const command = offlineConfirmCommand(name, gate);
+    return {
+      status: 'readonly',
+      readOnly: true,
+      command,
+      message: '当前为只读离线快照，请复制以下命令在工作区确认门禁：',
+    };
+  }
+
+  async launchWorkpack(name: string): Promise<LaunchWorkpackResult> {
+    const shortCommand = continueCommand(name);
+    return {
+      launched: false,
+      readOnly: true,
+      channel: 'offline-readonly',
+      shortCommand,
+      message: '当前为只读离线快照，请复制续推指令粘贴到 Agent 会话：',
+    };
+  }
+
+  async launchRationaleAlignment(moduleIds?: string[]): Promise<LaunchRationaleResult> {
+    const shortCommand = formatClarifyCommand(moduleIds);
+    return {
+      launched: false,
+      readOnly: true,
+      channel: 'offline-readonly',
+      shortCommand,
+      message: '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
     };
   }
 
@@ -130,7 +194,7 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
   async exportOfflineHtml(): Promise<{ status: string; outputPath?: string; message?: string }> {
     return {
       status: 'already-offline',
-      message: '当前页面本身即为零外部请求的单文件离线 HTML 快照，可直接另存或分享。',
+      message: '当前页面本身即为零外部请求的离线快照，可直接另存或分享。',
     };
   }
 

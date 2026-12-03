@@ -102,10 +102,54 @@ class SkillAndPluginInstallerTests(unittest.TestCase):
             self.assertTrue((pdir / 'plugin.json').is_file())
             self.assertTrue((pdir / 'assets/logo.svg').is_file())
             self.assertTrue((pdir / 'skills/bw/SKILL.md').is_file())
+            skill_txt = (pdir / 'skills/bw/SKILL.md').read_text(encoding='utf-8')
+            self.assertIn('/bw clarify', skill_txt)
+            self.assertIn('confirmedRationale', skill_txt)
 
             p_un = bw_cli.main(['uninstall', '--plugin-dir', str(pdir), '--json'])
             self.assertEqual(0, p_un)
             self.assertFalse(pdir.exists(), '插件包目录卸载后应无残留文件')
+
+    def test_workpack_adapter_interactive_prompt_and_explicit_flag(self):
+        import contextlib
+        import io
+        import json
+        from unittest import mock
+        from boundwright.workpacks import adapter_status
+
+        # 场景 1：交互式安装且未检测到 OpenSpec -> 推荐 OpenSpec 及安装方式、询问选择，选内置后持久化并正常结束
+        with tempfile.TemporaryDirectory() as tmp1:
+            ws1 = Path(tmp1).resolve()
+            prompts: list[str] = []
+            outputs: list[str] = []
+            with mock.patch('boundwright.workpacks.openspec_cli_path', return_value=None):
+                res1 = install_skills(
+                    workspace=ws1,
+                    interactive=True,
+                    input_fn=lambda q: (prompts.append(q), 'b')[1],
+                    output_fn=outputs.append,
+                )
+            self.assertEqual('installed', res1['status'])
+            wp1 = res1['workpackAdapter']
+            self.assertTrue(wp1['prompted'])
+            self.assertEqual('builtin', wp1['selected'])
+            self.assertTrue(any('OpenSpec' in msg and 'npm install -g @fission-ai/openspec' in msg for msg in outputs))
+            self.assertEqual(1, len(prompts))
+            cfg1 = json.loads((ws1 / '.boundwright/config.json').read_text(encoding='utf-8'))
+            self.assertEqual('builtin', cfg1['workpack']['adapter'])
+
+        # 场景 3：显式指定 `bw install --workpack-adapter builtin` -> 直接选用内置且不再提示推荐
+        with tempfile.TemporaryDirectory() as tmp2:
+            ws2 = Path(tmp2).resolve()
+            buf = io.StringIO()
+            with mock.patch('boundwright.workpacks.openspec_cli_path', return_value=None), contextlib.redirect_stdout(buf):
+                code = bw_cli.main(['install', '--workspace', str(ws2), '--workpack-adapter', 'builtin'])
+            self.assertEqual(0, code)
+            out_txt = buf.getvalue()
+            self.assertIn('工作包适配器: builtin', out_txt)
+            self.assertNotIn('推荐安装 OpenSpec', out_txt)
+            self.assertEqual('builtin', adapter_status(ws2)['selected'])
+            self.assertTrue(adapter_status(ws2)['configured'])
 
 
 if __name__ == '__main__':

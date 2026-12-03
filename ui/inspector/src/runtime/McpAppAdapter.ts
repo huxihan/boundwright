@@ -5,11 +5,18 @@ import {
   applyHostStyleVariables,
   type McpUiHostContext,
 } from '@modelcontextprotocol/ext-apps';
-import type { InspectorPayload } from '../types';
+import type { InspectorPayload, Workpack } from '../types';
+import { formatClarifyCommand } from '../presentation/guide';
+import { continueCommand } from '../presentation/workpack';
 import type {
   BlueprintRuntime,
+  ConfirmWorkpackResult,
   CreateIntentInput,
   CreateIntentResult,
+  CreateWorkpackInput,
+  CreateWorkpackResult,
+  LaunchRationaleResult,
+  LaunchWorkpackResult,
   RuntimeStateBundle,
   RuntimeStreamEvent,
 } from './types';
@@ -22,11 +29,31 @@ const PASSTHROUGH_SCHEMA = {
   },
 };
 
-function extractToolJson<T>(result: {
+export interface McpToolResultLike {
   structuredContent?: unknown;
   content?: Array<{ type: string; text?: string }>;
   isError?: boolean;
-}): T | null {
+}
+
+export interface McpAppClientLike {
+  ontoolinput?: ((params: { arguments?: Record<string, unknown> }) => void) | null;
+  ontoolresult?: ((params: McpToolResultLike) => void) | null;
+  onhostcontextchanged?: ((ctx: McpUiHostContext) => void) | null;
+  connect(): Promise<void>;
+  getHostContext?(): McpUiHostContext | undefined;
+  getHostCapabilities?(): { message?: unknown; serverTools?: unknown; openLinks?: unknown } | undefined;
+  callServerTool(params: {
+    name: string;
+    arguments: Record<string, unknown>;
+  }): Promise<McpToolResultLike>;
+  sendMessage(params: unknown): Promise<{ isError?: boolean }>;
+  request?(
+    req: { method: string; params: Record<string, unknown> },
+    schema: unknown,
+  ): Promise<unknown>;
+}
+
+function extractToolJson<T>(result: McpToolResultLike): T | null {
   if (result.structuredContent && typeof result.structuredContent === 'object') {
     return result.structuredContent as T;
   }
@@ -54,25 +81,49 @@ function syncHostStyles(ctx: McpUiHostContext | undefined): void {
   }
 }
 
+function fingerprintWorkpacks(workpacks: Workpack[] | undefined): string {
+  if (!Array.isArray(workpacks)) return '';
+  return JSON.stringify(
+    workpacks.map((w) => [
+      w.name,
+      w.stage,
+      w.updatedAt,
+      w.progress?.tasksDone,
+      w.progress?.tasksTotal,
+      w.evidence?.regression,
+    ]),
+  );
+}
+
 /**
- * Antigravity / MCP Apps 原生侧边栏（`aux_pane`）适配器：
- * 通过 `@modelcontextprotocol/ext-apps` 与宿主双向通信，同步宿主深浅色主题，
- * 支持一键创建新对话（`_meta["com.google.antigravity/message"] = { target: "new" }`）
- * 及点击路径直接在编辑器打开源码文件（`com.google.antigravity/toggle-aux-pane`）。
+ * Antigravity / MCP Apps 原生侧边栏（`aux_pane`）与全局页面适配器：
+ * 通过 `@modelcontextprotocol/ext-apps` 与宿主双向通信（0 端口占用），
+ * 全程绑定当前选定的工作区路径并支持多项目一键切换。
  */
 export class McpAppAdapter implements BlueprintRuntime {
   readonly mode = 'mcp-app' as const;
 
   private readonly fallbackPayload: InspectorPayload;
-  private app: McpApp | null = null;
+  private readonly createClient: () => McpAppClientLike;
+  private app: McpAppClientLike | null = null;
   private workspaceRoot: string = '';
+  private canMessageHost = true;
   private lastEventSeq = 0;
   private lastSnapshotDir: string | undefined;
   private lastBranchKey = '';
+  private lastWorkpacksKey = '';
   private listeners = new Set<(event: RuntimeStreamEvent) => void>();
 
-  constructor(fallbackPayload: InspectorPayload) {
+  constructor(fallbackPayload: InspectorPayload, clientFactory?: () => McpAppClientLike) {
     this.fallbackPayload = fallbackPayload;
+    this.createClient =
+      clientFactory ||
+      (() =>
+        new McpApp(
+          { name: 'Boundwright Blueprint', version: '1.0.0' },
+          {},
+          { autoResize: true },
+        ) as unknown as McpAppClientLike);
   }
 
   private emit(ev: RuntimeStreamEvent): void {
@@ -81,14 +132,46 @@ export class McpAppAdapter implements BlueprintRuntime {
     }
   }
 
-  async connect(): Promise<RuntimeStateBundle> {
-    const app = new McpApp(
-      { name: 'Boundwright Blueprint', version: '1.0.0' },
-      {},
-      { autoResize: true },
-    );
+  private withWorkspace<T extends Record<string, unknown>>(args: T): T & { workspace?: string } {
+    return this.workspaceRoot ? { ...args, workspace: this.workspaceRoot } : args;
+  }
 
-    // 必须在 connect() 前注册一次性通知监听器，防止错失宿主首帧推送
+  private hydrateBundle(bundle: RuntimeStateBundle): RuntimeStateBundle {
+    if (bundle.workspace) {
+      this.workspaceRoot = bundle.workspace;
+    }
+    this.lastSnapshotDir = bundle.blueprint?.snapshotDir;
+    this.lastBranchKey = `${bundle.gitSync?.branch || ''}:${bundle.gitSync?.mode || ''}:${bundle.gitSync?.headCommit || ''}`;
+    const workpacks = Array.isArray(bundle.workpacks)
+      ? bundle.workpacks
+      : this.fallbackPayload.workbench?.workpacks || [];
+    this.lastWorkpacksKey = fingerprintWorkpacks(workpacks);
+    const events = Array.isArray(bundle.recentEvents) ? bundle.recentEvents : [];
+    this.lastEventSeq = events.length > 0 ? events[events.length - 1].seq : 0;
+    return {
+      ...bundle,
+      workpacks,
+      workpackAdapter: bundle.workpackAdapter || null,
+      recentEvents: events,
+      capabilities: {
+        mode: 'mcp-app',
+        canLaunchConversation: this.canMessageHost,
+        canOpenWorkspaceFile: true,
+        hostKind: 'antigravity-mcp-app',
+      },
+    };
+  }
+
+  async connect(): Promise<RuntimeStateBundle> {
+    const app = this.createClient();
+
+    app.ontoolinput = (params) => {
+      const wsArg = params?.arguments?.workspace;
+      if (typeof wsArg === 'string' && wsArg.trim()) {
+        this.workspaceRoot = wsArg.trim();
+      }
+    };
+
     app.onhostcontextchanged = (ctx) => {
       syncHostStyles(ctx);
     };
@@ -96,43 +179,40 @@ export class McpAppAdapter implements BlueprintRuntime {
     app.ontoolresult = (params) => {
       const parsed = extractToolJson<RuntimeStateBundle>(params);
       if (parsed && parsed.payload?.ir) {
-        if (parsed.workspace) this.workspaceRoot = parsed.workspace;
+        const prevWs = this.workspaceRoot;
+        const hydrated = this.hydrateBundle(parsed);
+        if (hydrated.workspace && hydrated.workspace !== prevWs) {
+          this.emit({ type: 'workspace.changed', payload: hydrated });
+          return;
+        }
         this.emit({
           type: 'snapshot.updated',
           payload: {
-            payload: parsed.payload,
-            blueprint: parsed.blueprint,
-            blueprintDiff: parsed.blueprintDiff,
+            payload: hydrated.payload,
+            blueprint: hydrated.blueprint,
+            blueprintDiff: hydrated.blueprintDiff,
           },
         });
-        if (parsed.gitSync) {
-          this.emit({ type: 'git.changed', payload: parsed.gitSync });
+        if (hydrated.gitSync) {
+          this.emit({ type: 'git.changed', payload: hydrated.gitSync });
         }
+        this.emit({ type: 'workpack.updated', payload: { workpacks: hydrated.workpacks } });
       }
     };
 
     await app.connect();
     this.app = app;
-    syncHostStyles(app.getHostContext());
+    const hostCaps = app.getHostCapabilities?.();
+    this.canMessageHost = hostCaps ? Boolean(hostCaps.message) : true;
+    syncHostStyles(app.getHostContext?.());
 
-    const res = await app.callServerTool({ name: 'bw_get_state', arguments: {} });
+    const res = await app.callServerTool({
+      name: 'bw_get_state',
+      arguments: this.withWorkspace({}),
+    });
     const bundle = extractToolJson<RuntimeStateBundle>(res);
     if (bundle && bundle.payload?.ir) {
-      if (bundle.workspace) this.workspaceRoot = bundle.workspace;
-      this.lastSnapshotDir = bundle.blueprint?.snapshotDir;
-      this.lastBranchKey = `${bundle.gitSync?.branch || ''}:${bundle.gitSync?.mode || ''}`;
-      if (bundle.recentEvents.length > 0) {
-        this.lastEventSeq = bundle.recentEvents[bundle.recentEvents.length - 1].seq;
-      }
-      return {
-        ...bundle,
-        capabilities: {
-          mode: 'mcp-app',
-          canLaunchConversation: true,
-          canOpenWorkspaceFile: true,
-          hostKind: 'antigravity-mcp-app',
-        },
-      };
+      return this.hydrateBundle(bundle);
     }
 
     return {
@@ -140,26 +220,54 @@ export class McpAppAdapter implements BlueprintRuntime {
       blueprint: null,
       gitSync: null,
       intents: [],
+      workpacks: this.fallbackPayload.workbench?.workpacks || [],
+      workpackAdapter: null,
       recentEvents: [],
       blueprintDiff: null,
       capabilities: {
         mode: 'mcp-app',
-        canLaunchConversation: true,
+        canLaunchConversation: this.canMessageHost,
         canOpenWorkspaceFile: true,
         hostKind: 'antigravity-mcp-app',
       },
     };
   }
 
+  async switchWorkspace(workspacePath: string): Promise<RuntimeStateBundle | null> {
+    const nextWs = workspacePath.trim();
+    if (!this.app || !nextWs) return null;
+    this.workspaceRoot = nextWs;
+    this.lastEventSeq = 0;
+    const res = await this.app.callServerTool({
+      name: 'bw_get_state',
+      arguments: { workspace: nextWs },
+    });
+    const bundle = extractToolJson<RuntimeStateBundle>(res);
+    if (!bundle || !bundle.payload?.ir) {
+      return null;
+    }
+    return this.hydrateBundle(bundle);
+  }
+
   subscribe(listener: (event: RuntimeStreamEvent) => void): () => void {
     this.listeners.add(listener);
-    const timer = window.setInterval(async () => {
-      if (!this.app || document.visibilityState === 'hidden') return;
+    const runPoll = async () => {
+      if (!this.app) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
-        const res = await this.app.callServerTool({ name: 'bw_get_state', arguments: {} });
+        const res = await this.app.callServerTool({
+          name: 'bw_get_state',
+          arguments: this.withWorkspace({}),
+        });
         const state = extractToolJson<RuntimeStateBundle>(res);
         if (!state) return;
-        if (state.workspace) this.workspaceRoot = state.workspace;
+        if (state.workspace && !this.workspaceRoot) {
+          this.workspaceRoot = state.workspace;
+        }
+        // 若轮询在用户刚切换项目的竞态中返回了旧工作区数据，直接丢弃以防回跳
+        if (this.workspaceRoot && state.workspace && state.workspace !== this.workspaceRoot) {
+          return;
+        }
 
         const branchKey = `${state.gitSync?.branch || ''}:${state.gitSync?.mode || ''}:${state.gitSync?.headCommit || ''}`;
         if (state.gitSync && branchKey !== this.lastBranchKey) {
@@ -180,6 +288,14 @@ export class McpAppAdapter implements BlueprintRuntime {
           });
         }
 
+        if (Array.isArray(state.workpacks)) {
+          const wpKey = fingerprintWorkpacks(state.workpacks);
+          if (wpKey !== this.lastWorkpacksKey) {
+            this.lastWorkpacksKey = wpKey;
+            this.emit({ type: 'workpack.updated', payload: { workpacks: state.workpacks } });
+          }
+        }
+
         for (const ev of state.recentEvents || []) {
           if (ev.seq > this.lastEventSeq) {
             this.lastEventSeq = ev.seq;
@@ -189,11 +305,15 @@ export class McpAppAdapter implements BlueprintRuntime {
       } catch {
         // 忽略后台轻量轮询瞬时错误
       }
-    }, 2200);
+    };
+
+    const setTimer = typeof window !== 'undefined' ? window.setInterval : setInterval;
+    const clearTimer = typeof window !== 'undefined' ? window.clearInterval : clearInterval;
+    const timer = setTimer(runPoll, 2200);
 
     return () => {
       this.listeners.delete(listener);
-      window.clearInterval(timer);
+      clearTimer(timer);
     };
   }
 
@@ -208,10 +328,10 @@ export class McpAppAdapter implements BlueprintRuntime {
     if (!this.app) return null;
     const res = await this.app.callServerTool({
       name: 'bw_save_decisions',
-      arguments: { decisions },
+      arguments: this.withWorkspace({ decisions }),
     });
     const parsed = extractToolJson<{ state?: RuntimeStateBundle }>(res);
-    return parsed?.state || null;
+    return parsed?.state ? this.hydrateBundle(parsed.state) : null;
   }
 
   async submitIntent(input: CreateIntentInput): Promise<CreateIntentResult> {
@@ -220,7 +340,7 @@ export class McpAppAdapter implements BlueprintRuntime {
     }
     const res = await this.app.callServerTool({
       name: 'bw_create_intent',
-      arguments: input as unknown as Record<string, unknown>,
+      arguments: this.withWorkspace(input as unknown as Record<string, unknown>),
     });
     const parsed = extractToolJson<CreateIntentResult>(res);
     if (!parsed || !parsed.intent) {
@@ -243,16 +363,16 @@ export class McpAppAdapter implements BlueprintRuntime {
     fallbackCommand?: string;
     message?: string;
   }> {
-    if (!this.app) {
+    const fallbackCommand = `/bw apply ${intentId}`;
+    if (!this.app || !this.canMessageHost) {
       return {
         launched: false,
-        mode: 'disconnected',
-        fallbackCommand: `/bw apply ${intentId}`,
+        mode: this.app ? 'global-surface-copy' : 'disconnected',
+        fallbackCommand,
+        message: '当前视图无关联对话，请复制短指令到对应项目对话窗执行。',
       };
     }
-    const text =
-      promptText ||
-      `/bw apply ${intentId}\n请读取并严格按意图单 ${intentId} 的模块范围、门禁等级与保护禁区执行，完成后刷新蓝图快照并验证通过。`;
+    const text = promptText || fallbackCommand;
     const msgParams = {
       role: 'user' as const,
       content: [{ type: 'text' as const, text }],
@@ -260,27 +380,153 @@ export class McpAppAdapter implements BlueprintRuntime {
         'com.google.antigravity/message': { target: 'new' },
       },
     };
-    const res = await this.app.sendMessage(msgParams as Parameters<McpApp['sendMessage']>[0]);
-    if (res.isError) {
+    try {
+      const res = await this.app.sendMessage(msgParams);
+      if (res?.isError) {
+        return {
+          launched: false,
+          mode: 'host-rejected',
+          fallbackCommand,
+          message: '宿主拒绝自动发起对话，请复制短指令发送给代理。',
+        };
+      }
+      return {
+        launched: true,
+        mode: 'mcp-app-new-conversation',
+        message: '已在宿主拉起新会话',
+      };
+    } catch {
       return {
         launched: false,
         mode: 'host-rejected',
-        fallbackCommand: `/bw apply ${intentId}`,
-        message: '宿主拒绝自动发起对话，请复制短指令发送给代理。',
+        fallbackCommand,
+        message: '当前视图不支持自动发起对话，请复制短指令发送给代理。',
       };
     }
-    return {
-      launched: true,
-      mode: 'mcp-app-new-conversation',
-      message: `已在宿主拉起新代理会话执行 ${intentId}`,
+  }
+
+  async createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult> {
+    if (!this.app) {
+      throw new Error('MCP App 尚未连接宿主');
+    }
+    const res = await this.app.callServerTool({
+      name: 'bw_create_workpack',
+      arguments: this.withWorkspace(input as unknown as Record<string, unknown>),
+    });
+    const parsed = extractToolJson<{ status?: string; workpack?: Workpack; error?: string }>(res);
+    if (!parsed || !parsed.workpack) {
+      throw new Error(parsed?.error || '创建工作包失败');
+    }
+    return { status: parsed.status || 'created', workpack: parsed.workpack };
+  }
+
+  async confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult> {
+    if (!this.app) {
+      throw new Error('MCP App 尚未连接宿主');
+    }
+    const res = await this.app.callServerTool({
+      name: 'bw_confirm_workpack',
+      arguments: this.withWorkspace(by ? { name, gate, by } : { name, gate }),
+    });
+    const parsed = extractToolJson<{ status?: string; workpack?: Workpack; error?: string }>(res);
+    if (!parsed || !parsed.workpack) {
+      throw new Error(parsed?.error || '确认门禁失败');
+    }
+    return { status: parsed.status || 'ok', workpack: parsed.workpack };
+  }
+
+  async launchWorkpack(name: string): Promise<LaunchWorkpackResult> {
+    const shortCommand = continueCommand(name);
+    if (!this.app || !this.canMessageHost) {
+      return {
+        launched: false,
+        channel: this.app ? 'global-surface-copy' : 'disconnected',
+        shortCommand,
+        reason: '当前为全局视图，请复制续推指令到对应项目对话窗继续推进',
+      };
+    }
+    const msgParams = {
+      role: 'user' as const,
+      content: [{ type: 'text' as const, text: shortCommand }],
+      _meta: {
+        'com.google.antigravity/message': { target: 'new' },
+      },
     };
+    try {
+      const res = await this.app.sendMessage(msgParams);
+      if (res?.isError) {
+        return {
+          launched: false,
+          channel: 'host-rejected',
+          shortCommand,
+          reason: '宿主暂不支持自动拉起会话，请复制续推指令到对话窗继续推进',
+        };
+      }
+      return {
+        launched: true,
+        channel: 'mcp-app-new-conversation',
+        shortCommand,
+      };
+    } catch {
+      return {
+        launched: false,
+        channel: 'host-rejected',
+        shortCommand,
+        reason: '当前视图暂不支持自动拉起会话，请复制续推指令到对话窗继续推进',
+      };
+    }
+  }
+
+  async launchRationaleAlignment(moduleIds?: string[]): Promise<LaunchRationaleResult> {
+    const shortCommand = formatClarifyCommand(moduleIds);
+    if (!this.app || !this.canMessageHost) {
+      return {
+        launched: false,
+        channel: this.app ? 'global-surface-copy' : 'disconnected',
+        shortCommand,
+        reason: '当前为全局视图，请复制对齐指令到对应项目对话窗执行',
+      };
+    }
+    const msgParams = {
+      role: 'user' as const,
+      content: [{ type: 'text' as const, text: shortCommand }],
+      _meta: {
+        'com.google.antigravity/message': { target: 'new' },
+      },
+    };
+    try {
+      const res = await this.app.sendMessage(msgParams);
+      if (res?.isError) {
+        return {
+          launched: false,
+          channel: 'host-rejected',
+          shortCommand,
+          reason: '宿主暂不支持自动拉起会话，请复制对齐指令到对话窗执行',
+        };
+      }
+      return {
+        launched: true,
+        channel: 'mcp-app-new-conversation',
+        shortCommand,
+      };
+    } catch {
+      return {
+        launched: false,
+        channel: 'host-rejected',
+        shortCommand,
+        reason: '当前视图暂不支持自动拉起会话，请复制对齐指令到对话窗执行',
+      };
+    }
   }
 
   async syncBranch(): Promise<RuntimeStateBundle | null> {
     if (!this.app) return null;
-    const res = await this.app.callServerTool({ name: 'bw_sync_branch', arguments: {} });
+    const res = await this.app.callServerTool({
+      name: 'bw_sync_branch',
+      arguments: this.withWorkspace({}),
+    });
     const parsed = extractToolJson<{ state?: RuntimeStateBundle }>(res);
-    return parsed?.state || null;
+    return parsed?.state ? this.hydrateBundle(parsed.state) : null;
   }
 
   async exportOfflineHtml(
@@ -291,7 +537,7 @@ export class McpAppAdapter implements BlueprintRuntime {
     }
     const res = await this.app.callServerTool({
       name: 'bw_export_html',
-      arguments: outputPath ? { outputPath } : {},
+      arguments: this.withWorkspace(outputPath ? { outputPath } : {}),
     });
     const parsed = extractToolJson<{ status: string; outputPath?: string }>(res);
     return {
@@ -302,7 +548,7 @@ export class McpAppAdapter implements BlueprintRuntime {
   }
 
   async openWorkspaceFile(relPath: string): Promise<boolean> {
-    if (!this.app || !relPath) return false;
+    if (!this.app || !this.app.request || !relPath) return false;
     const normalized = relPath.startsWith('/')
       ? relPath
       : this.workspaceRoot
@@ -310,10 +556,7 @@ export class McpAppAdapter implements BlueprintRuntime {
         : '';
     if (!normalized) return false;
     try {
-      const rawProtocol = this.app as unknown as {
-        request: (req: { method: string; params: Record<string, unknown> }, schema: unknown) => Promise<unknown>;
-      };
-      await rawProtocol.request(
+      await this.app.request(
         {
           method: 'com.google.antigravity/toggle-aux-pane',
           params: {

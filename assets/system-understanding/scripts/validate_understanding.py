@@ -28,8 +28,8 @@ SCHEMA = dict(contractVersion=S, recordId=S, snapshotVersion=int, previousVersio
         intent=enum('report','confirm','freeze'), validity=V, inputRef=object, sourceRefs=L)),
     modules=array(dict(id=S, name=S, purpose=S, boundary=S, basis=S,
         status=enum('candidate','agreed','retired'), sourceRefs=L, codeMapping=L, relatedModuleIds=L)),
-    entries=array(dict(id=S, version=int, moduleId=S,
-        kind=enum('purpose','capability','object','rule','scenario','connection','technology','plan'),
+    entries=array(dict(id=S, version=int, moduleId=object,
+        kind=enum('purpose','capability','object','rule','scenario','connection','technology','plan','solution','design'),
         statement=S, scope=S, sourceRefs=L, implementation=U, usage=U, planning=U,
         review=dict(status=enum('proposed','confirmed','disputed'), sourceRefs=L), validity=V,
         freezeRefs=L, relatedEntryRefs=L, relatedModuleIds=L)),
@@ -45,6 +45,9 @@ SCHEMA = dict(contractVersion=S, recordId=S, snapshotVersion=int, previousVersio
         entryRefs=L, questionIds=L, sourceRefs=L, reason=S, date=S, previousNames=L)),
     followups=array(dict(id=S, questionId=S, inputId=S, request=QUESTION, responseInputId=object, response=object)),
     handoff=dict(scope=S, next=L, limitations=L), checks={k:CHECK for k in ['mechanical','host','independent']})
+
+
+PROJECT_LEVEL_KINDS = ('solution', 'design')
 
 
 def entry_key(entry): return f"{entry['id']}@{entry['version']}"
@@ -93,6 +96,11 @@ def validate(record):
     entries={}
     for e in b['entries']:
         key=entry_key(e)
+        if e['moduleId'] is None:
+            # 仅项目级设计脉络（方案 / 设计）允许不归属单一模块，但必须列出涉及模块。
+            if e['kind'] not in PROJECT_LEVEL_KINDS: fail(key+'.moduleId','仅方案或设计条目可为项目级（moduleId 为 null）')
+            elif not e['relatedModuleIds']: fail(key+'.relatedModuleIds','项目级脉络条目必须列出涉及模块')
+        elif type(e['moduleId']) is not str: fail(key+'.moduleId','字段类型错误')
         if not re.fullmatch(r'[A-Za-z0-9_-]+',e['id']) or e['version']<1: fail(key,'非法条目标识或版本')
         if e['id'] in global_ids or key in entries: fail(key,'重复标识或条目版本')
         entries[key]=e

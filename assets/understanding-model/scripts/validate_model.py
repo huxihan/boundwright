@@ -13,6 +13,8 @@ REVIEW_CHECKS = ('statement', 'terminology', 'qualifiers', 'flow', 'relations', 
 NEW_RELATIONS = ('calls', 'owns-data', 'reads', 'writes', 'produces', 'consumes')
 ACTORS = {'actor', 'runtime-participant', 'module'}
 CALLABLES = ACTORS | {'code-unit', 'capability'}
+RATIONALE_SCOPES = ('project', 'module')
+RATIONALE_LAYERS = ('requirement', 'solution', 'design')
 
 STRINGS = array(str)
 VALIDITY = dict(status=enum('current', 'not-revalidated', 'stale', 'unknown'), reason=str)
@@ -49,9 +51,12 @@ DETAILS = {
     'rule': dict(conditionRefs=STRINGS, effectRefs=STRINGS, exceptionRefs=STRINGS, unknownRefs=STRINGS),
     'stage': dict(moduleScopes=array(dict(moduleId=str, scope=str)), prerequisiteRefs=STRINGS,
                   outcomeRefs=STRINGS, unknowns=STRINGS),
+    # 设计脉络：claimRefs 为当前采信陈述；冲突与已隔离的过期文档断言分开登记，状态全部由此推导。
+    'rationale': dict(scope=enum(*RATIONALE_SCOPES), layer=enum(*RATIONALE_LAYERS),
+                      conflictClaimRefs=STRINGS, staleClaimRefs=STRINGS),
 }
 ELEMENT = dict(id=str, version=int, kind=enum('actor', 'capability', 'object', 'rule', 'scenario', 'technology',
-               'stage', 'code-unit', 'runtime-participant', 'concept', 'event'), name=str,
+               'stage', 'code-unit', 'runtime-participant', 'concept', 'event', 'rationale'), name=str,
                moduleIds=STRINGS, claimRefs=STRINGS, relatedRefs=STRINGS, details=dict,
                definitionRefs=STRINGS, aliases=array(ALIAS), gaps=array(GAP))
 RELATION = dict(id=str, version=int, kind=enum('contains', 'uses', 'governs', 'operates-on', 'precedes', 'handoff',
@@ -417,6 +422,8 @@ def validate(model, tasks=None):
                 fail(key + '.unknowns', '阶段未知说明不能为空')
         elif kind == 'scenario':
             check_scenario(model, element, typed, required, fail, all_objects, kinds)
+        elif kind == 'rationale':
+            check_rationale(element, claims, typed, fail)
         refs(dependencies(element), all_objects, key)
 
     # —— 关系 ——
@@ -567,6 +574,29 @@ def validate(model, tasks=None):
         return errors
     from semantic_review import validate_reviews
     return validate_reviews(model)
+
+
+def check_rationale(element, claims, typed, fail):
+    """设计脉络元素：作用范围与模块归属一致；冲突、过期断言可定位且彼此不重叠；过期断言必须已标 stale。"""
+    key, d = ref(element), element['details']
+    if d['scope'] == 'module' and len(set(element['moduleIds'])) != 1:
+        fail(key + '.moduleIds', '模块级脉络必须恰好归属一个模块')
+    if d['scope'] == 'project' and not element['moduleIds']:
+        fail(key + '.moduleIds', '项目级脉络必须列出涉及模块')
+    typed(element['claimRefs'], {'claim'}, key + '.claimRefs')
+    typed(d['conflictClaimRefs'], {'claim'}, key + '.conflictClaimRefs')
+    typed(d['staleClaimRefs'], {'claim'}, key + '.staleClaimRefs')
+    adopted, conflict, stale = set(element['claimRefs']), set(d['conflictClaimRefs']), set(d['staleClaimRefs'])
+    if adopted & conflict or adopted & stale or conflict & stale:
+        fail(key + '.details', '采信、冲突与过期断言不能重叠')
+    for claim_ref in d['staleClaimRefs']:
+        claim = claims.get(claim_ref)
+        if claim is not None and claim['validity']['status'] != 'stale':
+            fail(key + '.staleClaimRefs', '过期隔离的断言有效性必须为 stale: ' + claim_ref)
+    for claim_ref in element['claimRefs']:
+        claim = claims.get(claim_ref)
+        if claim is not None and claim['validity']['status'] == 'stale':
+            fail(key + '.claimRefs', '已过期断言不能作为采信陈述: ' + claim_ref)
 
 
 def check_conformance(value, claim_refs, claims, typed, fail, key):

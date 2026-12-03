@@ -84,3 +84,12 @@ def smell(sid, kind, module_ids, claim_refs, locations, description, *, state_ma
 
 def smell_review(status='not-analyzed', reason='尚未逐类排查该病灶，不能推定代码整洁或可轻量化验证', refs=()):
     return dict(status=status, reason=reason, refs=list(refs))
+
+
+def rationale(eid, scope, layer, name, module_ids, claim_refs, *, conflict_refs=(), stale_refs=()):
+    """设计脉络一环：claimRefs 为当前采信陈述；冲突与过期断言分开登记，状态由模型推导而非另存。"""
+    if scope not in ('project', 'module') or layer not in ('requirement', 'solution', 'design'):
+        raise ModelError('设计脉络只区分 project/module 作用范围与 requirement/solution/design 三环')
+    return element(eid, 'rationale', name, module_ids, claim_refs, definition_refs=claim_refs,
+                   details=dict(scope=scope, layer=layer, conflictClaimRefs=list(conflict_refs),
+                                staleClaimRefs=list(stale_refs)))

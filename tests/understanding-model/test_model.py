@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / 'assets/understanding-model/scripts'))
 from model_common import ModelError, digest, ref, current, closure, affected, reanchor_successors
 from validate_model import validate, REVIEW_CHECKS
 from model_work import start, receive, claim_from_entry, contribute, handoff_draft, feedback
-from model_authoring import element, relation, gap, state_machine, state, transition, smell, conformance
+from model_authoring import element, relation, gap, state_machine, state, transition, smell, conformance, rationale
 from model_changes import revise, reanchor_evidence, resolve_impact
 from semantic_review import record, applicable, covered
 
@@ -324,6 +324,130 @@ class ReviewTests(Base):
         bad = copy.deepcopy(m)
         bad['semanticReviews'][0]['checks']['flow'] = 'not-run'
         self.assertTrue(any('未完成' in e for e in validate(bad)))
+
+
+class RationaleContractTests(Base):
+    """设计脉络元素：可加性扩展，旧模型照常通过；引用与过期隔离受校验。"""
+
+    def add_rationale(self, *, conflict=(), stale=(), scope='module', modules=None):
+        claim = self.m['claims'][0]
+        mids = modules if modules is not None else claim['moduleIds'][:1]
+        obj = rationale('rationale-x', scope, 'design', '脉络', mids, [ref(claim)],
+                        conflict_refs=conflict, stale_refs=stale)
+        self.m['elements'].append(obj)
+        return obj
+
+    def doc_claim(self, cid, *, stale=False):
+        doc = copy.deepcopy(self.m['claims'][0])
+        doc.update(id=cid, version=1, review=dict(status='proposed', sourceRefs=[]), freezeRefs=[])
+        if stale:
+            doc['validity'] = dict(status='stale', reason='负责人判定文档过期')
+        self.m['claims'].append(doc)
+        return ref(doc)
+
+    def test_legal_rationale_passes_and_old_examples_unchanged(self):
+        self.assertEqual([], validate(*example('snapshot-protocol')))
+        self.assertEqual([], validate(*example('community')))
+        conflict = self.doc_claim('c-doc-claim')
+        stale = self.doc_claim('c-doc-old', stale=True)
+        self.add_rationale(conflict=[conflict], stale=[stale])
+        self.assertEqual([], validate(self.m, self.t))
+        self.assertEqual('1.0', self.m['contractVersion'])
+
+    def test_dangling_rationale_refs_rejected(self):
+        self.add_rationale(conflict=['ghost@1'])
+        self.reject('悬空引用 ghost@1')
+
+    def test_stale_refs_must_be_marked_stale(self):
+        live = self.doc_claim('c-doc-live')
+        self.add_rationale(stale=[live])
+        self.reject('过期隔离的断言有效性必须为 stale')
+
+    def test_scope_and_overlap_rules(self):
+        obj = self.add_rationale()
+        obj['details']['conflictClaimRefs'] = list(obj['claimRefs'])
+        self.reject('采信、冲突与过期断言不能重叠')
+        obj['details']['conflictClaimRefs'] = []
+        obj['details']['layer'] = 'implementation'
+        self.reject('非法状态或类型')
+
+    def test_authoring_rejects_unknown_layer(self):
+        with self.assertRaises(ModelError):
+            rationale('r', 'module', 'implementation', '脉络', ['m'], ['c@1'])
+
+
+class RationaleHandoffTests(unittest.TestCase):
+    """模块 2 solution / design 条目经 handoff_draft 派生为 rationale 元素：推测、冲突、已确认与过期隔离。"""
+
+    def draft(self):
+        path = ROOT / 'assets/system-understanding/contracts/examples/design-rationale.json'
+        m, t = start(path, 'rationale-draft')
+        return handoff_draft(m, t, {}, digest(m))
+
+    def element(self, m, eid):
+        return next(e for e in current(m['elements']) if e['id'] == eid)
+
+    def claim(self, m, key):
+        return next(c for c in m['claims'] if ref(c) == key)
+
+    def test_three_states_are_derived(self):
+        m, t = self.draft()
+        self.assertEqual([], validate(m, t))
+        inferred = self.element(m, 'rationale-orders-design')
+        self.assertEqual(('module', 'design'), (inferred['details']['scope'], inferred['details']['layer']))
+        c = self.claim(m, inferred['claimRefs'][0])
+        self.assertEqual(('inferred', 'proposed'), (c['kind'], c['review']['status']))
+        self.assertTrue(c['reason'])
+
+        conflict = self.element(m, 'rationale-orders-solution')
+        code = self.claim(m, conflict['claimRefs'][0])
+        doc = self.claim(m, conflict['details']['conflictClaimRefs'][0])
+        self.assertIsNotNone(code['implementation']['value'])
+        self.assertEqual('observed', doc['kind'])
+        self.assertIn('轮询', doc['statement'])
+
+        confirmed = self.element(m, 'rationale-project-solution')
+        self.assertEqual('project', confirmed['details']['scope'])
+        self.assertEqual(['orders'], confirmed['moduleIds'])
+        self.assertEqual('confirmed', self.claim(m, confirmed['claimRefs'][0])['review']['status'])
+
+        isolated = self.element(m, 'rationale-project-design')
+        stale = self.claim(m, isolated['details']['staleClaimRefs'][0])
+        self.assertEqual('stale', stale['validity']['status'])
+        self.assertEqual('confirmed', self.claim(m, isolated['claimRefs'][0])['review']['status'])
+        self.assertEqual([], isolated['details']['conflictClaimRefs'])
+
+    def test_handoff_is_idempotent_and_versions_changes(self):
+        m, t = self.draft()
+        again, t2 = handoff_draft(m, t, {}, digest(m))
+        self.assertEqual(m['elements'], again['elements'])
+        self.assertEqual(m['claims'], again['claims'])
+        task = t2['tasks'][0]
+        self.assertIn('rationale-orders-design@1', task['modelRefs'])
+
+    def test_owner_confirmation_versions_rationale(self):
+        m, t = self.draft()
+        path = ROOT / 'assets/system-understanding/contracts/examples/design-rationale.json'
+        work = json.loads(path.read_text(encoding='utf-8'))
+        work.update(snapshotVersion=2, previousVersion=1)
+        e = next(x for x in work['entries'] if x['id'] == 'orders-design')
+        e['review'] = dict(status='confirmed', sourceRefs=['owner-confirm'])
+        with tempfile.TemporaryDirectory() as tmp:
+            p2 = Path(tmp) / 'v2.json'
+            p2.write_text(json.dumps(work, ensure_ascii=False), encoding='utf-8')
+            m, t = receive(m, t, p2)
+            m, t = handoff_draft(m, t, {}, digest(m))
+        self.assertEqual([], validate(m, t))
+        head = self.element(m, 'rationale-orders-design')
+        self.assertEqual(2, head['version'])
+        self.assertEqual('confirmed', self.claim(m, head['claimRefs'][0])['review']['status'])
+        self.assertTrue(any(r['afterRef'] == 'rationale-orders-design@2' for r in m['revisions']))
+
+    def test_explicit_rationale_wins_and_can_be_disabled(self):
+        path = ROOT / 'assets/system-understanding/contracts/examples/design-rationale.json'
+        m, t = start(path, 'rationale-off')
+        off, _ = handoff_draft(m, t, {}, digest(m), derive_rationale=False)
+        self.assertFalse([e for e in off['elements'] if e['kind'] == 'rationale'])
 
 
 if __name__ == '__main__':

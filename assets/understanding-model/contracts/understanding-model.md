@@ -38,7 +38,24 @@
 
 ## 元素与关系
 
-元素 `kind` ∈ `actor | capability | object | rule | scenario | technology | stage | code-unit | runtime-participant | concept | event`。**元素集合不包含 `state` 元素**；状态只存在于状态机内。`rule.details` 含 `conditionRefs/effectRefs/exceptionRefs/unknownRefs`（`exceptionRefs` 是规则适用例外，不是程序异常）；`scenario.details` 以 `steps/links/parallelGroups` 显式表达先后、分支、重试与并行，步骤的 `stateChangeRefs` 只能引用状态机迁移 `"<状态机>@<版本>#<迁移 id>"`；`stage.details.moduleScopes` 与归属模块一致。
+元素 `kind` ∈ `actor | capability | object | rule | scenario | technology | stage | code-unit | runtime-participant | concept | event | rationale`。**元素集合不包含 `state` 元素**；状态只存在于状态机内。`rule.details` 含 `conditionRefs/effectRefs/exceptionRefs/unknownRefs`（`exceptionRefs` 是规则适用例外，不是程序异常）；`scenario.details` 以 `steps/links/parallelGroups` 显式表达先后、分支、重试与并行，步骤的 `stateChangeRefs` 只能引用状态机迁移 `"<状态机>@<版本>#<迁移 id>"`；`stage.details.moduleScopes` 与归属模块一致。
+
+### 设计脉络元素 `rationale`
+
+`rationale` 是可加性扩展（契约版本仍为 `1.0`，旧模型不含该类型依旧合法），承载项目与模块「需求 → 方案 → 设计」脉络中的一环：
+
+```json
+{"kind": "rationale", "moduleIds": ["…"], "claimRefs": ["当前采信的陈述断言"],
+ "details": {"scope": "project | module", "layer": "requirement | solution | design",
+             "conflictClaimRefs": ["与采信陈述冲突的断言（文档 vs 代码）"],
+             "staleClaimRefs": ["已判定过期、隔离保留的文档断言"]}}
+```
+
+- `scope=module` 时恰好归属一个模块；`scope=project` 时 `moduleIds` 列出全部涉及模块。
+- 采信、冲突与过期三组断言必须可定位且互不重叠；`staleClaimRefs` 中的断言 `validity.status` 必须为 `stale`，已过期断言不能作为采信陈述。
+- 状态全部推导、不另存：采信断言 `review=confirmed` → 已确认；`conflictClaimRefs` 非空 → 文档与代码冲突待确认；采信断言为 `inferred` 或其他未确认断言 → 待确认（推演标为推测脉络）；无元素 → 缺失。
+- 推演陈述为 `inferred` + `review=proposed`；文档声称保留为带调查来源的断言；判定过期后断言 `validity=stale` 并移入 `staleClaimRefs`，原断言与来源历史保留。
+- 被 `rationale` 元素引用的断言不得投影为规划需求或未实现需求（即使其 `kind=design-intent`）；需求环默认取模块 `purpose`，仅在需要更细表述时建立 `layer=requirement` 的元素。
 
 关系 `kind` ∈ `contains | uses | governs | operates-on | precedes | handoff | depends-on | implements | calls | owns-data | reads | writes | produces | consumes`（**不再有 `transitions` 关系**）。`handoff` 需至少两个模块、每方职责、条件与结果。每条关系带 `conformance`：
 

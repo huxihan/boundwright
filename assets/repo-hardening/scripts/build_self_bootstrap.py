@@ -37,6 +37,7 @@ from understanding_model_api import (  # noqa: E402
     element,
     encode,
     gap,
+    handoff_draft,
     index,
     record_semantic_review,
     ref,
@@ -158,17 +159,28 @@ MODULE_OWNERSHIP = {
             'ui/inspector/src/main.tsx',
             'ui/inspector/src/styles.css',
             'ui/inspector/src/types.ts',
+            'ui/inspector/src/components/BlueprintGuide.tsx',
+            'ui/inspector/src/components/BlueprintView.tsx',
+            'ui/inspector/src/components/BriefPanel.tsx',
             'ui/inspector/src/components/CollapsibleMatrix.tsx',
-            'ui/inspector/src/components/ContextSidebar.tsx',
+            'ui/inspector/src/components/EllipsisText.tsx',
             'ui/inspector/src/components/GitSyncBanner.tsx',
-            'ui/inspector/src/components/GovernanceView.tsx',
-            'ui/inspector/src/components/IssueDiscoverySection.tsx',
+            'ui/inspector/src/components/RationaleStrip.tsx',
+            'ui/inspector/src/components/RuleFlowCanvas.tsx',
             'ui/inspector/src/components/StatechartCanvas.tsx',
-            'ui/inspector/src/components/TodoWorkspaceView.tsx',
-            'ui/inspector/src/components/UnderstandingView.tsx',
+            'ui/inspector/src/components/ViewErrorBoundary.tsx',
+            'ui/inspector/src/components/WorkbenchShell.tsx',
+            'ui/inspector/src/components/WorkboardView.tsx',
             'ui/inspector/src/i18n/humanize.ts',
             'ui/inspector/src/layout/elkLayout.ts',
-            'ui/inspector/src/model/actionPlan.ts',
+            'ui/inspector/src/presentation/brief.ts',
+            'ui/inspector/src/presentation/copy.ts',
+            'ui/inspector/src/presentation/diff.ts',
+            'ui/inspector/src/presentation/guide.ts',
+            'ui/inspector/src/presentation/hardening.ts',
+            'ui/inspector/src/presentation/health.ts',
+            'ui/inspector/src/presentation/impact.ts',
+            'ui/inspector/src/presentation/workpack.ts',
             'ui/inspector/src/runtime/index.ts',
             'ui/inspector/src/runtime/types.ts',
             'ui/inspector/src/runtime/StaticHtmlAdapter.ts',
@@ -211,6 +223,7 @@ MODULE_OWNERSHIP = {
             'boundwright/playground.py',
             'boundwright/git_watcher.py',
             'boundwright/intent_store.py',
+            'boundwright/workpacks.py',
             'boundwright/server.py',
             'boundwright/bootstrap.py',
             'boundwright/mcp_server.py',
@@ -233,6 +246,7 @@ MODULE_OWNERSHIP = {
             'boundwright/bootstrap.py',
             'boundwright/git_watcher.py',
             'boundwright/intent_store.py',
+            'boundwright/workpacks.py',
             'boundwright/server.py',
             'boundwright/mcp_server.py',
             'boundwright/hook_runner.py',
@@ -496,12 +510,17 @@ def build_investigation_bundle(workspace: Path) -> dict:
     """生成锚定本仓库真实源码 SHA-256 与 Python+TS/Playwright 双栈画像的模块 1 调查包。"""
     all_controlled = sorted({p for cfg in MODULE_OWNERSHIP.values() for p in cfg['owned']})
     extra_configs = [
-        'README.md',
-        'pyproject.toml',
-        'plugin.json',
-        'mcp_config.json',
-        'hooks.json',
-        'skills/bw/SKILL.md',
+        rel
+        for rel in (
+            'README.md',
+            'pyproject.toml',
+            'plugin.json',
+            'mcp_config.json',
+            'hooks.json',
+            'skills/bw/SKILL.md',
+            'docs/design/document-expression.md',
+        )
+        if (workspace / rel).is_file()
     ]
     test_files = sorted(
         p.relative_to(workspace).as_posix()
@@ -510,6 +529,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
     )
     materials = []
     read_ids = []
+    read_id_by_path = {}
     id_reg = ['investigation-self-1']
     total_read_bytes = 0
     for idx, rel in enumerate(all_controlled + extra_configs + test_files, start=1):
@@ -521,8 +541,13 @@ def build_investigation_bundle(workspace: Path) -> dict:
         mid = f'mat-{idx}'
         rid = f'read-{idx}'
         read_ids.append(rid)
+        read_id_by_path[rel] = rid
         id_reg.extend([mid, rid])
-        mtype = 'test-definition' if rel.startswith('tests/') else ('config' if rel.endswith(('.json', '.md', '.toml')) else 'code')
+        mtype = (
+            'test-definition'
+            if rel.startswith('tests/')
+            else ('documentation' if rel.startswith('docs/') else ('config' if rel.endswith(('.json', '.md', '.toml')) else 'code'))
+        )
         materials.append(dict(
             id=mid,
             rootId='bw-root',
@@ -586,7 +611,22 @@ def build_investigation_bundle(workspace: Path) -> dict:
         _entry('prof-ts-vite', 'selection', 'TypeScript + React + Vite 单文件离线构建链 (pnpm)', 'ui/inspector', role='build'),
         _entry('prof-playwright', 'selection', 'Playwright Chromium 多视口离线渲染核验', 'ui/inspector', role='development'),
     ]
-    id_reg.append('obs-self-1')
+    doc_expr_read = read_id_by_path.get('docs/design/document-expression.md')
+    obs_list = [
+        dict(id='obs-self-1', statement='模块 1–5 后端脚本全部基于 Python 3 标准库，ui/inspector 编译为单文件模板。',
+             scope='bw-root:.', readRefs=['read-1'], validity='current'),
+    ]
+    obs_refs = ['obs-self-1']
+    if doc_expr_read:
+        obs_list.append(dict(
+            id='obs-doc-expr-ui',
+            statement='设计文档记载把关台默认首屏打开独立的项目理解对照页。',
+            scope='bw-root:docs/design/document-expression.md',
+            readRefs=[doc_expr_read],
+            validity='current',
+        ))
+        obs_refs.append('obs-doc-expr-ui')
+    id_reg.extend(obs_refs)
     return dict(
         investigation=dict(
             contractVersion='1.0',
@@ -630,8 +670,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
         scope=dict(declared=['bw-root:.'], peripheral=[], excluded=[], focus=[], actual=[]),
         technicalProfile=dict(facets=facets, entries=entries),
         materials=materials,
-        observations=[dict(id='obs-self-1', statement='模块 1–5 后端脚本全部基于 Python 3 标准库，ui/inspector 编译为单文件模板。',
-                           scope='bw-root:.', readRefs=['read-1'], validity='current')],
+        observations=obs_list,
         leads=[],
         items=[],
         context=[],
@@ -651,7 +690,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
         ),
         diagnostics=[],
         handoff=dict(
-            observationRefs=['obs-self-1'],
+            observationRefs=obs_refs,
             itemRefs=[],
             blockingGapRefs=[],
             nonBlockingGapRefs=[],
@@ -672,6 +711,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         representation='summary', synthetic=False, intent='confirm',
         validity=dict(status='current', reason=''), inputRef=None, sourceRefs=[],
     )
+    has_doc_expr_obs = any(o['id'] == 'obs-doc-expr-ui' for o in inv_bundle.get('observations', ()))
     inv_src = dict(
         id='inv-bw-code', kind='investigation', actor='模块 1 本仓自举调查包', date=STAMP, scope=scope,
         statement='本仓模块 Python 脚本与 ui/inspector TypeScript 源码全文读取核对。',
@@ -679,6 +719,24 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         validity=dict(status='current', reason=''),
         inputRef=dict(inputId='inv-self', objectId='obs-self-1'), sourceRefs=[],
     )
+    doc_src = dict(
+        id='inv-bw-doc', kind='investigation', actor='模块 1 设计文档采集', date=STAMP,
+        scope='docs/design/document-expression.md',
+        statement='设计文档记载把关台默认首屏打开独立的项目理解对照页。',
+        representation='summary', synthetic=False, intent='report',
+        validity=dict(status='current', reason=''),
+        inputRef=dict(inputId='inv-self', objectId='obs-doc-expr-ui'), sourceRefs=[],
+    )
+    interp_src = dict(
+        id='interp-bw-ai', kind='interpretation', actor='Boundwright 自举推演助手', date=STAMP, scope=scope,
+        statement='根据仓库受控源码与三态运行时结构推演尚未写入文档的设计约束，待维护负责人确认。',
+        representation='summary', synthetic=False, intent='report',
+        validity=dict(status='current', reason=''),
+        inputRef=None, sourceRefs=['inv-bw-code'],
+    )
+    inp_objects = [dict(id='obs-self-1', kind='observation', validity=dict(status='current', reason=''))]
+    if has_doc_expr_obs:
+        inp_objects.append(dict(id='obs-doc-expr-ui', kind='observation', validity=dict(status='current', reason='')))
     inp = dict(
         id='inv-self',
         identity=dict(
@@ -696,7 +754,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         result='completed',
         seriesResult='completed',
         limitations=['仅覆盖本仓核心工具链与把关台源码，不含本地临时缓存产物'],
-        objects=[dict(id='obs-self-1', kind='observation', validity=dict(status='current', reason=''))],
+        objects=inp_objects,
         reason='',
     )
     chk = dict(status='passed', source='build_self_bootstrap.py', date=STAMP, reason='本仓机械自检通过')
@@ -715,7 +773,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         ),
         session=dict(goal='本仓库五模块 + ui/inspector 自举定标', scope=scope, activeModuleIds=list(MODULE_OWNERSHIP), round=1),
         inputs=[inp],
-        sources=[owner, inv_src],
+        sources=[owner, inv_src, *([doc_src] if has_doc_expr_obs else []), interp_src],
         modules=[
             dict(
                 id=mid,
@@ -805,6 +863,130 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     add_e('fb-scrub-breaker-rule', 'issue-feedback', 'rule', '外发载荷必须依次通过阶段 A 纯白名单匿名重映射与阶段 B 二次反向词元扫描；命中任意 1 处私有词元立即硬熔断销毁，零残留时才允许指纹查重提单、离线落盘或固化众包回归。')
     add_e('fb-internal', 'issue-feedback', 'rule', '故障分流、二次反向扫描与查重上报事件按五阶段流水线顺序触发。')
 
+    # 主干阶段描述条目（供 stage 元素承载阶段简述）
+    add_e('stage-1-summary', 'understanding-model', 'scenario', '只读采集目标仓源码与文档证据，沉淀模块职责边界与单轨标准模型。',
+          related=['repository-investigation', 'system-understanding'])
+    add_e('stage-2-summary', 'document-expression', 'scenario', '执行有界状态协议检验并编译单文件交互蓝图，绑定三层测试账本与最小回归路由。',
+          related=['ui-inspector', 'repo-hardening'])
+    add_e('stage-3-summary', 'onboarding-and-distribution', 'scenario', '通过统一命令行、守护服务与意图单推进闭环演进，并隔离脱敏内部异常。',
+          related=['issue-feedback'])
+
+    # 项目级与各模块四环设计脉络条目（含已确认、AI 推测待确认与真实文档/代码差异待确认）
+    all_mod_ids = list(MODULE_OWNERSHIP)
+    add_e('proj-solution', None, 'solution', '按调查采证、理解建模、蓝图检验与回归硬化组织单向流水线，以不可变快照与公开入口隔绝跨层耦合。',
+          related=all_mod_ids)
+    add_e('proj-design', None, 'design', '后端脚本保持零第三方运行依赖，前端预编译为单文件离线模板，理解回写与确认绝不直接篡改业务源码。',
+          related=all_mod_ids)
+
+    confirmed_rationale_specs = [
+        ('repository-investigation', 'solution', '按受控目录与预算上限只读遍历源码与文档，产出带行号摘要回执与双栈技术画像。'),
+        ('repository-investigation', 'design', '文档说明与代码观察严格分账记录，禁止把单独文档描述直接当作已落地的代码事实。'),
+        ('system-understanding', 'solution', '将零散调查观察聚类为模块边界、业务规则、方案设计与待决问题，迭代沉淀负责人答复。'),
+        ('system-understanding', 'design', '未获负责人明确答复的推演与冲突一律保持待确认状态，绝不静默升级为已确认结论。'),
+        ('understanding-model', 'solution', '用单轨标准模型统一承载模块划分、状态协议、代码归属与设计脉络，经原子快照持久化。'),
+        ('understanding-model', 'design', '纯实现重构经证据重锚定延续已有确认，涉及业务语义变化时自动重置确认并传播复核影响。'),
+        ('document-expression', 'solution', '在零外部依赖下完成有界状态机检验，同步生成可交互蓝图与无脚本可读文本轨。'),
+        ('document-expression', 'design', '设计脉络独立投影与进退对比，不混入规划需求计数，也不阻塞既有范围蓝图生成。'),
+        ('repo-hardening', 'solution', '结合获批蓝图与代码归属建立范围守卫、三层测试账本与最小回归路由，改动后按影响半径精准验真。'),
+        ('repo-hardening', 'design', '跨模块调用仅允许经过显式声明的公开入口文件，越界写入在事前钩子与门禁双层阻断。'),
+        ('onboarding-and-distribution', 'solution', '提供统一命令行、按分支隔离的动态蓝图服务、宿主侧栏协同与结构化意图单执行通道。'),
+        ('issue-feedback', 'solution', '仅在用户显式开启条款授权且命中工具内部故障时，经双阶段白名单匿名化后生成脱敏诊断单。'),
+        ('issue-feedback', 'design', '外发前执行二次反向私有词元扫描，一旦检出任何残留标识立即硬熔断销毁载荷。'),
+    ]
+    for r_mid, r_layer, r_stmt in confirmed_rationale_specs:
+        add_e(f'{r_mid}-{r_layer}', r_mid, r_layer, r_stmt)
+
+    # AI 推演待确认脉络（inferred）：由实现结构推演，尚待负责人一键确认或对话对齐
+    for inf_mid, inf_layer, inf_stmt, inf_impl in [
+        (
+            'ui-inspector',
+            'design',
+            '全景导读卡片随页面自然纵向滚动，超出宽度或行数的说明统一使用省略号并在省略时悬停展示完整内容。',
+            'ui/inspector/src/components/BlueprintGuide.tsx 与 ui/inspector/src/components/EllipsisText.tsx',
+        ),
+        (
+            'onboarding-and-distribution',
+            'design',
+            '脉络对齐与无主实现拍板统一复用理解澄清回写通道，重算蓝图时保持业务仓库源码逐字节不变。',
+            'boundwright/intent_store.py 与 boundwright/server.py',
+        ),
+    ]:
+        work['entries'].append(dict(
+            id=f'{inf_mid}-{inf_layer}',
+            version=1,
+            moduleId=inf_mid,
+            kind=inf_layer,
+            statement=inf_stmt,
+            scope=scope,
+            sourceRefs=['interp-bw-ai', 'inv-bw-code'],
+            implementation=dict(value=inf_impl, reason='', sourceRefs=['inv-bw-code'], scope=scope, date=STAMP),
+            usage=dict(value='本仓日常开发与浏览', reason='', sourceRefs=['inv-bw-code'], scope=scope, date=STAMP),
+            planning=dict(value=None, reason='已落地待负责人确认定性', sourceRefs=[], scope=scope, date=STAMP),
+            review=dict(status='proposed', sourceRefs=['interp-bw-ai']),
+            validity=dict(status='current', reason=''),
+            freezeRefs=[],
+            relatedEntryRefs=[],
+            relatedModuleIds=[],
+        ))
+
+    # 真实文档与代码差异待确认脉络（conflict）：docs/design/document-expression.md 旧描述 vs ui/inspector 现行双视图实现
+    if has_doc_expr_obs:
+        work['entries'].append(dict(
+            id='ui-inspector-solution-doc',
+            version=1,
+            moduleId='ui-inspector',
+            kind='solution',
+            statement='把关台默认首屏打开独立的项目理解对照页，再按需切换至状态图视图。',
+            scope='docs/design/document-expression.md',
+            sourceRefs=['inv-bw-doc'],
+            implementation=dict(value=None, reason='仅见于早期设计说明文档', sourceRefs=[], scope='docs/design/document-expression.md', date=STAMP),
+            usage=dict(value=None, reason='待负责人确认现行方案', sourceRefs=[], scope='docs/design/document-expression.md', date=STAMP),
+            planning=dict(value=None, reason='待负责人判定文档是否过期', sourceRefs=[], scope='docs/design/document-expression.md', date=STAMP),
+            review=dict(status='proposed', sourceRefs=['inv-bw-doc']),
+            validity=dict(status='current', reason=''),
+            freezeRefs=[],
+            relatedEntryRefs=[],
+            relatedModuleIds=[],
+        ))
+        work['entries'].append(dict(
+            id='ui-inspector-solution-code',
+            version=1,
+            moduleId='ui-inspector',
+            kind='solution',
+            statement='操作台收敛为全景蓝图与演进看板双视图，首屏直开系统全景图并在主画布下方提供图文导读。',
+            scope='ui/inspector/src/App.tsx',
+            sourceRefs=['inv-bw-code'],
+            implementation=dict(value='ui/inspector/src/App.tsx 与 ui/inspector/src/components/WorkbenchShell.tsx', reason='', sourceRefs=['inv-bw-code'], scope='ui/inspector/src/App.tsx', date=STAMP),
+            usage=dict(value='本仓在线操作台与离线快照默认入口', reason='', sourceRefs=['inv-bw-code'], scope='ui/inspector/src/App.tsx', date=STAMP),
+            planning=dict(value=None, reason='已落地待负责人判定与旧文档差异', sourceRefs=[], scope='ui/inspector/src/App.tsx', date=STAMP),
+            review=dict(status='proposed', sourceRefs=['inv-bw-code']),
+            validity=dict(status='current', reason=''),
+            freezeRefs=[],
+            relatedEntryRefs=[],
+            relatedModuleIds=[],
+        ))
+        work['questions'].append(dict(
+            id='q-ui-inspector-solution',
+            status='open',
+            statusReason='早期设计文档与当前双视图工作台代码不一致，待负责人判定现行方案',
+            question='前端操作台首屏方案以早期文档的独立理解页为准，还是以现行双视图全景蓝图加底部导读为准？',
+            reason='docs/design/document-expression.md 仍记载独立项目理解首屏，而 ui/inspector 代码已收敛为全景蓝图与演进看板双视图',
+            impact='未判定前该环保持文档与代码冲突待确认，不自动改写文档或代码',
+            route='both',
+            neededFrom='项目维护负责人',
+            scope='ui-inspector',
+            moduleIds=['ui-inspector'],
+            entryRefs=['ui-inspector-solution-doc@1', 'ui-inspector-solution-code@1'],
+            sourceRefs=['inv-bw-doc', 'inv-bw-code'],
+            relatedQuestionIds=[],
+            answer=dict(value=None, reason='待负责人拍板', sourceRefs=[], scope='ui-inspector', date=STAMP),
+            resolutionSourceRefs=[],
+            next='通过 /bw clarify 对齐现行方案并决定是否隔离旧文档说明',
+        ))
+    else:
+        add_e('ui-inspector-solution', 'ui-inspector', 'solution',
+              '以全景蓝图与演进看板双视图承载架构阅读、影响分析与工作包推进，构建期打包为单文件模板。')
+
     errs = work_validator()(work)
     if errs:
         raise RuntimeError('self-bootstrap work.json 校验失败: ' + '; '.join(errs))
@@ -818,6 +1000,8 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     inv_ref = iid + '#inv-bw-code'
 
     for entry in work['entries']:
+        if entry['kind'] in ('solution', 'design'):
+            continue
         model['claims'].append(claim_from_entry(model, iid, ref(entry), 'c-' + entry['id'], kind='observed'))
 
     c = lambda key: f'c-{key}@1'
@@ -1334,6 +1518,79 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         sharedInfra=[],
         entangledDrift=[],
     )
+
+    # 主干阶段元素与先后顺序关系（供全景导读渲染三阶段流向及一句话摘要）
+    st1_mids = ['repository-investigation', 'system-understanding', 'understanding-model']
+    st2_mids = ['ui-inspector', 'document-expression', 'repo-hardening']
+    st3_mids = ['onboarding-and-distribution', 'issue-feedback']
+    st1 = add_el(
+        'stage-investigate-model',
+        'stage',
+        '仓库采证与理解建模',
+        st1_mids,
+        'stage-1-summary',
+        details=dict(
+            moduleScopes=[dict(moduleId=m, scope=MODULE_OWNERSHIP[m]['purpose']) for m in st1_mids],
+            prerequisiteRefs=[],
+            outcomeRefs=[c('stage-1-summary')],
+            unknowns=[],
+        ),
+    )
+    st2 = add_el(
+        'stage-blueprint-harden',
+        'stage',
+        '蓝图检验与范围硬化',
+        st2_mids,
+        'stage-2-summary',
+        details=dict(
+            moduleScopes=[dict(moduleId=m, scope=MODULE_OWNERSHIP[m]['purpose']) for m in st2_mids],
+            prerequisiteRefs=[ref(st1)],
+            outcomeRefs=[c('stage-2-summary')],
+            unknowns=[],
+        ),
+    )
+    st3 = add_el(
+        'stage-collaborate-feedback',
+        'stage',
+        '交互协同与脱敏反馈',
+        st3_mids,
+        'stage-3-summary',
+        details=dict(
+            moduleScopes=[dict(moduleId=m, scope=MODULE_OWNERSHIP[m]['purpose']) for m in st3_mids],
+            prerequisiteRefs=[ref(st2)],
+            outcomeRefs=[c('stage-3-summary')],
+            unknowns=[],
+        ),
+    )
+    model['relations'].append(
+        relation(
+            'rel-stage-1-to-2',
+            'precedes',
+            ref(st1),
+            ref(st2),
+            st1_mids + st2_mids,
+            [c('h-m3-to-m4' if 'c-h-m3-to-m4@1' in {ref(x) for x in model['claims']} else 'h-m3-m4')],
+            condition_refs=[c('h-m3-m4')],
+            result_refs=[c('stage-2-summary')],
+            roles=[],
+        )
+    )
+    model['relations'].append(
+        relation(
+            'rel-stage-2-to-3',
+            'precedes',
+            ref(st2),
+            ref(st3),
+            st2_mids + st3_mids,
+            [c('h-m0-m4')],
+            condition_refs=[c('h-m0-m4')],
+            result_refs=[c('stage-3-summary')],
+            roles=[],
+        )
+    )
+
+    # 承接模块 2 的 solution / design 条目与真实文档代码冲突，自动生成 rationale 元素
+    model, tasks = handoff_draft(model, tasks, {}, digest(model))
 
     for task in tasks['tasks']:
         task.update(

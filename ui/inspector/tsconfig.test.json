@@ -8,15 +8,26 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "strict": true,
+    "jsx": "react-jsx",
     "outDir": "dist-test",
     "rootDir": "."
   },
   "include": [
     "src/types.ts",
     "src/i18n/humanize.ts",
-    "src/model/actionPlan.ts",
     "src/layout/elkLayout.ts",
+    "src/presentation/**/*.ts",
+    "src/components/ViewErrorBoundary.tsx",
+    "src/components/CollapsibleMatrix.tsx",
+    "src/components/GitSyncBanner.tsx",
+    "src/components/WorkbenchShell.tsx",
+    "src/components/BriefPanel.tsx",
+    "src/components/WorkboardView.tsx",
+    "src/runtime/types.ts",
+    "src/runtime/StaticHtmlAdapter.ts",
+    "src/runtime/LiveServiceAdapter.ts",
     "tests/**/*.ts",
+    "tests/**/*.tsx",
     "tests/**/*.d.ts"
   ]
 }

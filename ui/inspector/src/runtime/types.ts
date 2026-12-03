@@ -5,6 +5,10 @@ import type {
   GitSyncState,
   InspectorPayload,
   LiveRunEvent,
+  Workpack,
+  WorkpackAdapterInfo,
+  WorkpackKind,
+  WorkpackOrigin,
 } from '../types';
 
 export type RuntimeMode = 'static' | 'live' | 'mcp-app';
@@ -16,8 +20,15 @@ export interface RuntimeCapabilities {
   hostKind: string;
 }
 
+export interface WorkspaceSummary {
+  path: string;
+  name: string;
+  branch?: string | null;
+}
+
 export interface RuntimeStateBundle {
   workspace?: string;
+  workspaces?: WorkspaceSummary[];
   payload: InspectorPayload;
   blueprint?: {
     revision?: number;
@@ -27,6 +38,8 @@ export interface RuntimeStateBundle {
   } | null;
   gitSync: GitSyncState | null;
   intents: ActionIntent[];
+  workpacks: Workpack[];
+  workpackAdapter?: WorkpackAdapterInfo | null;
   recentEvents: LiveRunEvent[];
   blueprintDiff: BlueprintDiff | null;
   capabilities: RuntimeCapabilities;
@@ -49,11 +62,56 @@ export interface CreateIntentResult {
   applied?: Record<string, unknown> | null;
   launchedSession?: {
     launched: boolean;
-    mode: string;
+    mode?: string;
+    channel?: string;
     conversationId?: string;
     fallbackCommand?: string;
+    shortCommand?: string;
     message?: string;
   } | null;
+}
+
+export interface CreateWorkpackInput {
+  title: string;
+  kind: WorkpackKind;
+  name?: string;
+  origin?: WorkpackOrigin;
+}
+
+export interface CreateWorkpackResult {
+  status: string;
+  workpack?: Workpack;
+  readOnly?: boolean;
+  command?: string;
+  message?: string;
+}
+
+export interface ConfirmWorkpackResult {
+  status: string;
+  workpack?: Workpack;
+  readOnly?: boolean;
+  command?: string;
+  message?: string;
+}
+
+export interface LaunchWorkpackResult {
+  launched: boolean;
+  channel: string;
+  shortCommand: string;
+  conversationId?: string;
+  reason?: string;
+  message?: string;
+  readOnly?: boolean;
+}
+
+export interface LaunchRationaleResult {
+  launched: boolean;
+  channel: string;
+  shortCommand: string;
+  conversationId?: string;
+  reason?: string;
+  message?: string;
+  readOnly?: boolean;
 }
 
 export type RuntimeStreamEvent =
@@ -71,12 +129,21 @@ export type RuntimeStreamEvent =
   | {
       type: 'intent.updated';
       payload: { event?: LiveRunEvent; intent?: ActionIntent | null; intents?: ActionIntent[] };
+    }
+  | {
+      type: 'workpack.updated';
+      payload: { workpacks: Workpack[] };
+    }
+  | {
+      type: 'workspace.changed';
+      payload: RuntimeStateBundle;
     };
 
 export interface BlueprintRuntime {
   readonly mode: RuntimeMode;
   connect(): Promise<RuntimeStateBundle>;
   subscribe(listener: (event: RuntimeStreamEvent) => void): () => void;
+  switchWorkspace?(workspacePath: string): Promise<RuntimeStateBundle | null>;
   saveDecisions(
     decisions: Array<{
       moduleId: string;
@@ -96,6 +163,10 @@ export interface BlueprintRuntime {
     fallbackCommand?: string;
     message?: string;
   }>;
+  createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult>;
+  confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult>;
+  launchWorkpack(name: string): Promise<LaunchWorkpackResult>;
+  launchRationaleAlignment(moduleIds?: string[]): Promise<LaunchRationaleResult>;
   syncBranch(): Promise<RuntimeStateBundle | null>;
   exportOfflineHtml(
     outputPath?: string,

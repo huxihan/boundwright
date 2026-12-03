@@ -1,0 +1,899 @@
+{
+  "contractVersion": "1.0",
+  "recordId": "synthetic-orders-rationale",
+  "snapshotVersion": 1,
+  "previousVersion": null,
+  "savedAt": "2026-11-04T00:00:00+08:00",
+  "synthetic": true,
+  "project": {
+    "id": "demo",
+    "name": "合成订单示例",
+    "goal": {
+      "value": "理解下单及取消边界",
+      "reason": "",
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "scope": "合成订单范围",
+      "date": "2026-11-04T00:00:00+08:00"
+    }
+  },
+  "session": {
+    "goal": "整理订单模块「需求 → 方案 → 设计」初稿并甄别文档时效",
+    "scope": "订单方案与设计，不含支付实现细节",
+    "activeModuleIds": [
+      "orders"
+    ],
+    "round": 1
+  },
+  "inputs": [
+    {
+      "id": "synthetic-profile",
+      "identity": {
+        "contractVersion": "1.0",
+        "seriesId": "series-1",
+        "round": 1,
+        "bundleId": "investigation-1",
+        "digest": "a4d5dd6e46c755963041a505903aeffc60568243cac71b23c5d12cc20e24c393"
+      },
+      "locator": "assets/repository-investigation/contracts/examples/technical-profile.json",
+      "access": "accessible",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "复用历史调查包，未重验原仓库现状"
+      },
+      "goal": "系统全貌初查（合成空目录）",
+      "scope": {
+        "declared": [
+          "root-1:."
+        ],
+        "peripheral": [],
+        "excluded": [],
+        "focus": [],
+        "actual": []
+      },
+      "result": "completed",
+      "seriesResult": null,
+      "limitations": [
+        "仅供契约演示，不批准后续文档表达"
+      ],
+      "objects": [
+        {
+          "id": "material-1",
+          "kind": "material",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "material-2",
+          "kind": "material",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "material-3",
+          "kind": "material",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "material-4",
+          "kind": "material",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "material-5",
+          "kind": "material",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "context-1",
+          "kind": "context",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "gap-1",
+          "kind": "gap",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "difference-1",
+          "kind": "discrepancy",
+          "validity": {
+            "status": "unknown",
+            "reason": "原包状态：unknown；未重新核对原仓库"
+          }
+        },
+        {
+          "id": "profile-1",
+          "kind": "profile",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "profile-2",
+          "kind": "profile",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "profile-3",
+          "kind": "profile",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "profile-4",
+          "kind": "profile",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "profile-5",
+          "kind": "profile",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "read-1",
+          "kind": "read",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "read-2",
+          "kind": "read",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "read-3",
+          "kind": "read",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "read-4",
+          "kind": "read",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        },
+        {
+          "id": "read-5",
+          "kind": "read",
+          "validity": {
+            "status": "current",
+            "reason": ""
+          }
+        }
+      ],
+      "reason": "接收仅核对包格式和摘要，不重新读取调查根"
+    }
+  ],
+  "sources": [
+    {
+      "id": "owner-report",
+      "kind": "owner",
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "合成订单范围",
+      "statement": "目标是理解下单与取消，不代表实现已验证",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "inputRef": null,
+      "sourceRefs": []
+    },
+    {
+      "id": "cache-source",
+      "kind": "investigation",
+      "actor": "模块 1 调查包",
+      "date": "2026-11-03T17:01:50.207122+00:00",
+      "scope": "合成开发配置",
+      "statement": "仅有开发缓存配置；用途与生产未知",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "inputRef": {
+        "inputId": "synthetic-profile",
+        "objectId": "profile-4"
+      },
+      "sourceRefs": []
+    },
+    {
+      "id": "cache-hypothesis",
+      "kind": "interpretation",
+      "actor": "当前 Agent 合成演练",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "开发环境用途假设",
+      "statement": "可能用于开发缓存；没有业务链路证据",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "历史合成包，未重验"
+      },
+      "inputRef": null,
+      "sourceRefs": [
+        "cache-source"
+      ]
+    },
+    {
+      "id": "owner-confirm",
+      "kind": "owner",
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "合成订单范围",
+      "statement": "确认订单模块划分与项目整体方案「以订单为中心、支付结果异步回写」",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "confirm",
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "inputRef": null,
+      "sourceRefs": []
+    },
+    {
+      "id": "doc-sync",
+      "kind": "investigation",
+      "actor": "模块 1 调查包",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "docs/sync.md",
+      "statement": "文档声称：定时轮询支付网关同步支付结果",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "inputRef": {
+        "inputId": "synthetic-profile",
+        "objectId": "profile-1"
+      },
+      "sourceRefs": []
+    },
+    {
+      "id": "code-callback",
+      "kind": "investigation",
+      "actor": "模块 1 调查包",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "src/shared/orders/payment_callback.py",
+      "statement": "实现观察：支付回调入口按回调幂等对账更新订单",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "inputRef": {
+        "inputId": "synthetic-profile",
+        "objectId": "profile-2"
+      },
+      "sourceRefs": []
+    },
+    {
+      "id": "code-guard",
+      "kind": "investigation",
+      "actor": "模块 1 调查包",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "src/shared/orders/cancel.py",
+      "statement": "实现观察：取消前读取支付状态，已付款时拒绝取消",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "inputRef": {
+        "inputId": "synthetic-profile",
+        "objectId": "profile-3"
+      },
+      "sourceRefs": []
+    },
+    {
+      "id": "design-guess",
+      "kind": "interpretation",
+      "actor": "当前 Agent 合成演练",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "订单取消守卫推演",
+      "statement": "推演：取消守卫用于避免已付款订单被直接取消，须走退款流程",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "inputRef": null,
+      "sourceRefs": [
+        "code-guard"
+      ]
+    },
+    {
+      "id": "doc-old",
+      "kind": "investigation",
+      "actor": "模块 1 调查包",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "docs/architecture.md",
+      "statement": "文档声称：订单状态由支付模块直接写入",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "report",
+      "validity": {
+        "status": "stale",
+        "reason": "负责人判定该文档描述已被替换的旧方案"
+      },
+      "inputRef": {
+        "inputId": "synthetic-profile",
+        "objectId": "profile-5"
+      },
+      "sourceRefs": []
+    },
+    {
+      "id": "owner-judge",
+      "kind": "owner",
+      "actor": "合成负责人，非真实项目负责人",
+      "date": "2026-11-04T00:00:00+08:00",
+      "scope": "项目设计判定",
+      "statement": "判定 docs/architecture.md 描述旧方案，现行设计为订单自行回写状态",
+      "representation": "summary",
+      "synthetic": true,
+      "intent": "confirm",
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "inputRef": null,
+      "sourceRefs": []
+    }
+  ],
+  "modules": [
+    {
+      "id": "orders",
+      "name": "订单",
+      "purpose": "管理订单生命周期",
+      "boundary": "退款由支付候选模块负责，连接待核查",
+      "basis": "根据能力提出，非目录等同业务",
+      "status": "agreed",
+      "sourceRefs": [
+        "owner-report",
+        "owner-confirm"
+      ],
+      "codeMapping": [
+        "src/shared/orders"
+      ],
+      "relatedModuleIds": []
+    }
+  ],
+  "entries": [
+    {
+      "id": "cache",
+      "version": 1,
+      "moduleId": "orders",
+      "kind": "technology",
+      "statement": "开发缓存用途待补查，生产采用与历史原因未知",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "cache-source",
+        "cache-hypothesis"
+      ],
+      "implementation": {
+        "value": "合成开发配置声明；不证明业务接入",
+        "reason": "",
+        "sourceRefs": [
+          "cache-source"
+        ],
+        "scope": "开发环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "无生产部署或业务调用链证据",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供缓存规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "proposed",
+        "sourceRefs": []
+      },
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "未重验历史合成包"
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [],
+      "relatedModuleIds": []
+    },
+    {
+      "id": "project-solution",
+      "version": 1,
+      "moduleId": null,
+      "kind": "solution",
+      "statement": "以订单为中心，支付结果异步回写订单状态",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "owner-confirm"
+      ],
+      "implementation": {
+        "value": null,
+        "reason": "仅文档或推演陈述，不代表实现",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "未调查生产使用",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "confirmed",
+        "sourceRefs": [
+          "owner-confirm"
+        ]
+      },
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [],
+      "relatedModuleIds": [
+        "orders"
+      ]
+    },
+    {
+      "id": "orders-solution-doc",
+      "version": 1,
+      "moduleId": "orders",
+      "kind": "solution",
+      "statement": "定时轮询支付网关同步支付结果",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "doc-sync"
+      ],
+      "implementation": {
+        "value": null,
+        "reason": "仅文档或推演陈述，不代表实现",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "未调查生产使用",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "proposed",
+        "sourceRefs": []
+      },
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [
+        "orders-solution-code@1"
+      ],
+      "relatedModuleIds": []
+    },
+    {
+      "id": "orders-solution-code",
+      "version": 1,
+      "moduleId": "orders",
+      "kind": "solution",
+      "statement": "支付回调幂等对账更新订单",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "code-callback"
+      ],
+      "implementation": {
+        "value": "回调入口按幂等键对账",
+        "reason": "",
+        "sourceRefs": [
+          "code-callback"
+        ],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "未调查生产使用",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "proposed",
+        "sourceRefs": []
+      },
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [
+        "orders-solution-doc@1"
+      ],
+      "relatedModuleIds": []
+    },
+    {
+      "id": "orders-design",
+      "version": 1,
+      "moduleId": "orders",
+      "kind": "design",
+      "statement": "取消前必须校验支付状态，已付款订单只能走退款",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "design-guess"
+      ],
+      "implementation": {
+        "value": null,
+        "reason": "仅文档或推演陈述，不代表实现",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "未调查生产使用",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "proposed",
+        "sourceRefs": []
+      },
+      "validity": {
+        "status": "not-revalidated",
+        "reason": "保留输入包/对象有效性；未重验仓库"
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [],
+      "relatedModuleIds": []
+    },
+    {
+      "id": "project-design",
+      "version": 1,
+      "moduleId": null,
+      "kind": "design",
+      "statement": "订单状态只由订单模块自身回写，其他模块经交接通知",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "owner-judge"
+      ],
+      "implementation": {
+        "value": null,
+        "reason": "仅文档或推演陈述，不代表实现",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "未调查生产使用",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "confirmed",
+        "sourceRefs": [
+          "owner-judge"
+        ]
+      },
+      "validity": {
+        "status": "current",
+        "reason": ""
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [
+        "project-design-doc@1"
+      ],
+      "relatedModuleIds": [
+        "orders"
+      ]
+    },
+    {
+      "id": "project-design-doc",
+      "version": 1,
+      "moduleId": null,
+      "kind": "design",
+      "statement": "订单状态由支付模块直接写入",
+      "scope": "合成订单范围",
+      "sourceRefs": [
+        "doc-old"
+      ],
+      "implementation": {
+        "value": null,
+        "reason": "仅文档或推演陈述，不代表实现",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "usage": {
+        "value": null,
+        "reason": "未调查生产使用",
+        "sourceRefs": [],
+        "scope": "生产环境",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "planning": {
+        "value": null,
+        "reason": "负责人未提供规划",
+        "sourceRefs": [],
+        "scope": "合成订单范围",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "review": {
+        "status": "proposed",
+        "sourceRefs": []
+      },
+      "validity": {
+        "status": "stale",
+        "reason": "负责人判定该文档描述已被替换的旧方案"
+      },
+      "freezeRefs": [],
+      "relatedEntryRefs": [
+        "project-design@1"
+      ],
+      "relatedModuleIds": [
+        "orders"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "cache-rationale",
+      "question": "为什么当时选用缓存？",
+      "reason": "未读到决策记录，合成负责人也不记得",
+      "impact": "不能解释历史权衡",
+      "neededFrom": "决策记录或当时参与者",
+      "scope": "历史选型",
+      "next": "有决策记录时补查",
+      "route": "both",
+      "moduleIds": [
+        "orders"
+      ],
+      "entryRefs": [
+        "cache@1"
+      ],
+      "sourceRefs": [
+        "owner-report"
+      ],
+      "relatedQuestionIds": [],
+      "answer": {
+        "value": null,
+        "reason": "合成负责人不记得，材料未含决策依据",
+        "sourceRefs": [
+          "owner-report"
+        ],
+        "scope": "历史选型",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "status": "open",
+      "statusReason": "",
+      "resolutionSourceRefs": []
+    },
+    {
+      "id": "q-orders-solution",
+      "question": "文档写定时轮询，代码是回调幂等对账，现行方案是哪一个？",
+      "reason": "文档与已读实现描述两种不同方案",
+      "impact": "方案环不能确认；可能存在过期文档或旧方案残留",
+      "neededFrom": "项目负责人",
+      "scope": "订单支付结果同步方案",
+      "next": "请负责人判定现行方案",
+      "route": "both",
+      "moduleIds": [
+        "orders"
+      ],
+      "entryRefs": [
+        "orders-solution-doc@1",
+        "orders-solution-code@1"
+      ],
+      "sourceRefs": [
+        "doc-sync",
+        "code-callback"
+      ],
+      "relatedQuestionIds": [],
+      "answer": {
+        "value": null,
+        "reason": "负责人尚未答复",
+        "sourceRefs": [],
+        "scope": "订单支付结果同步方案",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "status": "open",
+      "statusReason": "",
+      "resolutionSourceRefs": []
+    },
+    {
+      "id": "q-project-design",
+      "question": "architecture.md 写支付模块直接写订单状态，与实现不一致，哪一方现行？",
+      "reason": "文档与实现冲突",
+      "impact": "项目设计环不能确认",
+      "neededFrom": "项目负责人",
+      "scope": "订单状态写入设计",
+      "next": "已判定，过期文档待清理工作包处理",
+      "route": "both",
+      "moduleIds": [
+        "orders"
+      ],
+      "entryRefs": [
+        "project-design-doc@1",
+        "project-design@1"
+      ],
+      "sourceRefs": [
+        "doc-old"
+      ],
+      "relatedQuestionIds": [],
+      "answer": {
+        "value": "现行设计为订单自行回写，文档过期",
+        "reason": "",
+        "sourceRefs": [
+          "owner-judge"
+        ],
+        "scope": "订单状态写入设计",
+        "date": "2026-11-04T00:00:00+08:00"
+      },
+      "status": "resolved",
+      "statusReason": "负责人判定文档过期",
+      "resolutionSourceRefs": [
+        "owner-judge"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-project-design",
+      "statement": "docs/architecture.md 描述旧方案，标为过期；现行设计为订单自行回写状态",
+      "reason": "负责人在对齐中明确判定",
+      "scope": "订单状态写入设计",
+      "date": "2026-11-04T00:00:00+08:00",
+      "questionIds": [
+        "q-project-design"
+      ],
+      "entryRefs": [
+        "project-design@1",
+        "project-design-doc@1"
+      ],
+      "sourceRefs": [
+        "owner-judge"
+      ]
+    }
+  ],
+  "freezes": [],
+  "revisions": [],
+  "impacts": [],
+  "moduleMappings": [],
+  "followups": [],
+  "handoff": {
+    "scope": "只交接本轮理解草案",
+    "next": [
+      "方案环冲突待负责人判定；设计环推演待确认"
+    ],
+    "limitations": [
+      "全为合成角色，非真实负责人记录",
+      "过期文档仅标注，未改动业务仓库文件"
+    ]
+  },
+  "checks": {
+    "mechanical": {
+      "status": "not-run",
+      "source": "合成示例",
+      "date": "2026-11-04T00:00:00+08:00",
+      "reason": "示例不是验收结果"
+    },
+    "host": {
+      "status": "not-run",
+      "source": "合成示例",
+      "date": "2026-11-04T00:00:00+08:00",
+      "reason": "示例不是验收结果"
+    },
+    "independent": {
+      "status": "not-run",
+      "source": "合成示例",
+      "date": "2026-11-04T00:00:00+08:00",
+      "reason": "示例不是验收结果"
+    }
+  }
+}

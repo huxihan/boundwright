@@ -4,9 +4,11 @@ import {
   buildRoundedOrthogonalPath,
   estimateTextPx,
   layoutBoundaryPanorama,
+  layoutRuleFlowGraph,
   layoutStatechartGraph,
 } from '../src/layout/elkLayout';
-import type { DiagnosticStatus, IrBoundary, IrModule, IrStateMachine } from '../src/types';
+import communityIrJson from './fixtures/community-ir.sample.json';
+import type { DiagnosticStatus, IrBoundary, IrModule, IrStateMachine, StatechartIR } from '../src/types';
 
 interface Box {
   id: string;
@@ -184,7 +186,6 @@ describe('elkLayout deterministic orthogonal geometry', () => {
       const res = await layoutStatechartGraph(sm, {
         direction,
         visibleStatuses: allVisible,
-        engineerMode: false,
       });
 
       assert.ok(Number.isFinite(res.bounds.width) && res.bounds.width > 0);
@@ -291,16 +292,10 @@ describe('elkLayout deterministic orthogonal geometry', () => {
         evidenceRefs: [],
       },
     ];
-    const res = await layoutBoundaryPanorama(
-      modules,
-      boundaries,
-      new Map([['orders', { title: '微创抽核', tag: 'L2' }]]),
-      {
-        direction: 'RIGHT',
-        visibleStatuses: new Set<DiagnosticStatus>(['VERIFIED', 'DRIFT', 'PLAN', 'GAP', 'FORBIDDEN']),
-        engineerMode: false,
-      },
-    );
+    const res = await layoutBoundaryPanorama(modules, boundaries, {
+      direction: 'RIGHT',
+      visibleStatuses: new Set<DiagnosticStatus>(['VERIFIED', 'DRIFT', 'PLAN', 'GAP', 'FORBIDDEN']),
+    });
     const modNodes = res.nodes.filter((n) => n.type === 'moduleNode');
     assert.equal(modNodes.length, 3);
     assert.equal(res.edges.length, 2);
@@ -313,6 +308,37 @@ describe('elkLayout deterministic orthogonal geometry', () => {
           ),
           0,
         );
+      }
+    }
+  });
+
+  it('7.3 generates non-empty collision-free input -> rule -> outcome flow graph for pure-rule modules', async () => {
+    const ir = communityIrJson as unknown as StatechartIR;
+    // diet 模块无状态机，仅有业务场景、规则与规划
+    const dietMod = ir.modules.find((m) => m.id === 'diet')!;
+    assert.equal(dietMod.stateMachineIds.length, 0);
+
+    for (const direction of ['RIGHT', 'DOWN'] as const) {
+      const res = await layoutRuleFlowGraph(ir, 'diet', { direction });
+      const ruleNodes = res.nodes.filter((n) => n.type === 'ruleNode');
+      assert.ok(ruleNodes.length >= 3, `纯规则模块节点数不足: ${ruleNodes.length}`);
+      const kinds = new Set(ruleNodes.map((n) => n.data.stepKind));
+      assert.equal(kinds.has('input'), true);
+      assert.equal(kinds.has('rule'), true);
+      assert.equal(kinds.has('outcome'), true);
+      assert.ok(res.edges.length >= 2, `纯规则模块连线数不足: ${res.edges.length}`);
+
+      const boxes: Box[] = ruleNodes.map((n) => ({
+        id: n.id,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.width!,
+        height: n.height!,
+      }));
+      for (let i = 0; i < boxes.length; i += 1) {
+        for (let j = i + 1; j < boxes.length; j += 1) {
+          assert.equal(overlapArea(boxes[i], boxes[j]), 0, `Rule nodes overlapped: ${boxes[i].id} <-> ${boxes[j].id}`);
+        }
       }
     }
   });

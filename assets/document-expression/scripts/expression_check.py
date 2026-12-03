@@ -301,6 +301,10 @@ def blueprint_diff(old_ir, new_ir):
             detail='无主实现已完成业务澄清并转为正式需求对齐项或计划清理项',
         ))
 
+    rationale_progress, rationale_regressions = rationale_diff(old_ir, new_ir)
+    progress += rationale_progress
+    regressions += rationale_regressions
+
     has_reg = bool(regressions)
     return dict(
         diffVersion='1.0',
@@ -311,6 +315,60 @@ def blueprint_diff(old_ir, new_ir):
         regressions=regressions,
         summary=dict(progressCount=len(progress), regressionCount=len(regressions), hasRegression=has_reg),
     )
+
+
+def _rationale_layers(ir):
+    r = (ir.get('understanding') or {}).get('rationale') or {}
+    layers = {}
+    project = r.get('project') or {}
+    for name, key in (('requirement', 'problem'), ('solution', 'approach'), ('design', 'design')):
+        if project.get(key):
+            layers[('project', name)] = project[key]
+    for m in r.get('modules', ()):
+        for name in ('requirement', 'solution', 'design'):
+            layers[(m['moduleId'], name)] = m[name]
+    stale = {(d['targetId'], d['statement']) for d in project.get('staleDocs', ())}
+    stale |= {(d['targetId'], d['statement']) for m in r.get('modules', ()) for d in m['implementation']['staleDocs']}
+    drift = {(m['moduleId'], d['kind'], d['id']): d for m in r.get('modules', ()) for d in m['implementation']['designDrift']}
+    return layers, stale, drift
+
+
+def rationale_diff(old_ir, new_ir):
+    """设计脉络进退：确认、冲突判定、文档隔离为进展；新增文档与代码冲突、实现偏离已确认设计为回退。
+
+    一次判定只计一条：冲突判定同时隔离过期文档时记为文档隔离，不重复计冲突判定。
+    """
+    progress, regressions = [], []
+    if not all((ir.get('understanding') or {}).get('rationale') for ir in (old_ir, new_ir)):
+        return progress, regressions  # 旧快照尚无脉络投影：不把首次建立的脉络误计为进退
+    old_layers, old_stale, old_drift = _rationale_layers(old_ir)
+    new_layers, new_stale, new_drift = _rationale_layers(new_ir)
+    new_stale_targets = {t for t, _ in new_stale - old_stale}
+    for key in sorted(set(old_layers) | set(new_layers)):
+        o, n = old_layers.get(key), new_layers.get(key)
+        ost, nst = (o or {}).get('status', 'missing'), (n or {}).get('status', 'missing')
+        if ost == nst:
+            continue
+        label = f'{key[0]}:{key[1]}'
+        if ost == 'conflict' and nst != 'conflict':
+            if (n or {}).get('targetId') in new_stale_targets:
+                continue
+            progress.append(dict(kind='rationale-conflict-resolved', scope='understanding', ref=label, before=ost, after=nst,
+                                 detail='文档与代码冲突已由负责人判定现行方案'))
+        elif nst == 'conflict':
+            regressions.append(dict(kind='rationale-conflict-added', scope='understanding', ref=label, before=ost, after=nst,
+                                    detail='新增文档与代码冲突，设计脉络待重新对齐'))
+        elif nst == 'confirmed' and ost in ('inferred', 'pending', 'missing'):
+            progress.append(dict(kind='rationale-confirmed', scope='understanding', ref=label, before=ost, after=nst,
+                                 detail='待确认的设计脉络已经负责人确认'))
+    for target, statement in sorted(new_stale - old_stale):
+        progress.append(dict(kind='doc-stale-isolated', scope='understanding', ref=target, before='CLAIMED', after='STALE',
+                             detail=f'过期文档已隔离：{statement}'))
+    for key in sorted(set(new_drift) - set(old_drift)):
+        regressions.append(dict(kind='rationale-design-drift', scope='understanding', ref=f'{key[0]}:{key[2]}',
+                                before='CONFORMS', after='DRIFT',
+                                detail='实现偏离已确认设计：' + new_drift[key]['reason']))
+    return progress, regressions
 
 
 def impact_report(files, new_model):

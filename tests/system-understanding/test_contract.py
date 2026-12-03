@@ -61,3 +61,28 @@ class ContractTests(unittest.TestCase):
 
     def test_duplicate_id(self):
         b=example();b['sources'].append(copy.deepcopy(b['sources'][0]));self.reject(b,'重复标识')
+
+    def rationale_entry(self,b,**changes):
+        e=copy.deepcopy(b['entries'][0]);e.update(id='rationale-solution',version=1,kind='solution',freezeRefs=[],
+            statement='以回调幂等对账处理支付结果',review=dict(status='proposed',sourceRefs=[]))
+        e.update(changes);return e
+
+    def test_solution_and_design_kinds_pass(self):
+        b=example();mid=b['modules'][0]['id']
+        b['entries'].append(self.rationale_entry(b,moduleId=mid))
+        b['entries'].append(self.rationale_entry(b,id='rationale-design',kind='design',moduleId=mid,statement='取消前必须校验支付状态'))
+        self.assertEqual([],validate(b))
+
+    def test_project_level_rationale_requires_related_modules(self):
+        b=example();mid=b['modules'][0]['id']
+        ok=self.rationale_entry(b,moduleId=None,relatedModuleIds=[mid]);b['entries'].append(ok)
+        self.assertEqual([],validate(b))
+        ok['relatedModuleIds']=[];self.reject(b,'项目级脉络条目必须列出涉及模块')
+
+    def test_only_rationale_kinds_may_be_project_level(self):
+        b=example();mid=b['modules'][0]['id']
+        b['entries'].append(self.rationale_entry(b,id='rule-x',kind='rule',moduleId=None,relatedModuleIds=[mid]))
+        self.reject(b,'仅方案或设计条目可为项目级')
+
+    def test_rationale_module_must_exist(self):
+        b=example();b['entries'].append(self.rationale_entry(b,moduleId='ghost'));self.reject(b,'悬空引用 ghost')

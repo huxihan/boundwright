@@ -17,7 +17,13 @@ from . import __version__
 from .bootstrap import BootstrapError, run_bootstrap
 from .hook_runner import main as hook_main
 from .installer import InstallerError, install_skills, uninstall_skills
-from .intent_store import BaselineMismatchError, IntentError, apply_intent
+from .intent_store import (
+    BaselineMismatchError,
+    IntentError,
+    apply_intent,
+    list_rationale_items,
+    resolve_rationale_decisions_file,
+)
 from .mcp_server import main as mcp_main
 from .paths import ensure_module_scripts_on_path
 from .playground import PlaygroundError, initialize_playground
@@ -31,6 +37,19 @@ from .server import (
     stop_running_server,
     sync_current_branch_slot,
 )
+from .workpacks import (
+    WORKPACK_ADAPTERS,
+    WORKPACK_GATES,
+    WORKPACK_KINDS,
+    WorkpackError,
+    adapter_status,
+    complete_workpack,
+    confirm_gate,
+    create_workpack,
+    get_workpack,
+    list_workpacks,
+    workpack_status_line,
+)
 from .workspace_status import (
     format_doctor_text,
     format_status_text,
@@ -38,6 +57,14 @@ from .workspace_status import (
     locate_latest_blueprint,
     run_doctor,
 )
+
+
+def _is_interactive_tty(args: argparse.Namespace) -> bool:
+    if getattr(args, 'json', False):
+        return False
+    in_tty = bool(getattr(sys.stdin, 'isatty', lambda: False)())
+    out_tty = bool(getattr(sys.stdout, 'isatty', lambda: False)())
+    return in_tty and out_tty
 
 
 def _cmd_install(args: argparse.Namespace) -> int:
@@ -49,6 +76,8 @@ def _cmd_install(args: argparse.Namespace) -> int:
             plugin_dir=args.plugin_dir,
             all_skills=args.all_skills,
             bind_local_checkout=args.bind_local_checkout,
+            workpack_adapter=args.workpack_adapter,
+            interactive=_is_interactive_tty(args),
         )
     except InstallerError as exc:
         print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -59,6 +88,13 @@ def _cmd_install(args: argparse.Namespace) -> int:
         print(f"已安装至 ({result['mode']}): {result['targetRoot']}")
         for item in result['installedSkills']:
             print(f'  + {item}')
+        wp = result.get('workpackAdapter')
+        if isinstance(wp, dict):
+            print(f"  工作包适配器: {wp['selected']}")
+            if not wp.get('prompted') and wp.get('recommendation'):
+                print(f"  提示: {wp['recommendation']}")
+            for w in wp.get('warnings') or ():
+                print(f'  告警: {w}')
     return 0
 
 
@@ -284,6 +320,8 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
             auto_host=bool(args.auto_host),
             start_server=args.serve,
             port=args.port,
+            workpack_adapter=args.workpack_adapter,
+            interactive=_is_interactive_tty(args),
         )
     except BootstrapError as exc:
         print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -294,9 +332,169 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
         print(f"已完成一键自举绑定: {res['workspace']['path']} (分支: {res['workspace']['branch']})")
         for m in res['hostMounts']:
             print(f"  + [{m['target']}] {m['status']} {m.get('root', '')}".rstrip())
+        wp = res.get('workpackAdapter')
+        if isinstance(wp, dict):
+            print(f"  + 工作包适配器: {wp['selected']}")
+            if not wp.get('prompted') and wp.get('recommendation'):
+                print(f"    提示: {wp['recommendation']}")
         if res.get('server'):
             print(f"  + 交互式蓝图实时服务: {res['server']['url']}")
     return 0
+
+
+def _cmd_workpack(args: argparse.Namespace) -> int:
+    ws = Path(args.workspace).resolve()
+    action = args.workpack_action or 'list'
+    as_json = bool(getattr(args, 'json', False))
+    try:
+        if action == 'list':
+            items = list_workpacks(ws)
+            adp = adapter_status(ws)
+            if as_json:
+                print(
+                    json.dumps(
+                        {'status': 'ok', 'workspace': str(ws), 'workpackAdapter': adp, 'workpacks': items},
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            else:
+                print(f"工作包适配器: {adp['selected']} ({ws})")
+                if not items:
+                    print('暂无已立项工作包')
+                for item in items:
+                    print('  ' + workpack_status_line(item))
+            return 0
+
+        if action == 'show':
+            wp = get_workpack(ws, args.name)
+            if as_json:
+                print(json.dumps(wp, ensure_ascii=False, indent=2))
+            else:
+                print(workpack_status_line(wp))
+                print(f"  位置: {wp['location']} (适配器: {wp['adapter']})")
+                print(f"  影响模块: {', '.join(wp['impactModuleIds']) or '未指定'}")
+                if wp.get('confirmedRationale'):
+                    for cr in wp['confirmedRationale']:
+                        parts = [f"{k}={cr[k]}" for k in ('solution', 'design') if cr.get(k)]
+                        if parts:
+                            print(f"  已确认脉络 ({cr['moduleName']}): {'；'.join(parts)}")
+                if wp['blockers']:
+                    print(f"  待处理: {'；'.join(wp['blockers'])}")
+                print(f"  下一步: {wp['nextStep']}")
+            return 0
+
+        if action == 'new':
+            origin = {
+                'moduleIds': args.module or [],
+                'refs': args.ref or [],
+                'summary': args.summary or '',
+            }
+            wp = create_workpack(
+                ws,
+                title=args.title,
+                kind=args.kind,
+                name=args.name,
+                origin=origin,
+                impact_module_ids=args.module,
+                adapter=args.adapter,
+            )
+            if as_json:
+                print(json.dumps({'status': 'created', 'workpack': wp}, ensure_ascii=False, indent=2))
+            else:
+                print('已立项: ' + workpack_status_line(wp))
+                print(f"  位置: {wp['location']}")
+                print(f"  下一步: {wp['nextStep']}")
+            return 0
+
+        if action == 'confirm':
+            wp = confirm_gate(ws, args.name, args.gate, by=args.by)
+            if as_json:
+                print(json.dumps({'status': 'ok', 'workpack': wp}, ensure_ascii=False, indent=2))
+            else:
+                print(f"已确认门禁 ({args.gate}): " + workpack_status_line(wp))
+                print(f"  下一步: {wp['nextStep']}")
+            return 0
+
+        if action == 'complete':
+            wp = complete_workpack(ws, args.name)
+            if as_json:
+                print(json.dumps({'status': 'completed', 'workpack': wp}, ensure_ascii=False, indent=2))
+            else:
+                print('已完成验收归档: ' + workpack_status_line(wp))
+            return 0
+    except WorkpackError as exc:
+        err_payload = {'status': 'error', 'code': exc.code, 'error': str(exc), **exc.details}
+        print(
+            json.dumps(err_payload, ensure_ascii=False, indent=2),
+            file=sys.stdout if as_json else sys.stderr,
+        )
+        return 1
+    return 1
+
+
+def _cmd_rationale(args: argparse.Namespace) -> int:
+    ws = Path(args.workspace).resolve()
+    action = args.rationale_action or 'list'
+    as_json = bool(getattr(args, 'json', False))
+    try:
+        if action == 'list':
+            report = list_rationale_items(
+                ws,
+                module_ids=getattr(args, 'module', None),
+                pending_only=bool(getattr(args, 'pending', False)),
+            )
+            if as_json:
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+            else:
+                if not report['hasRationale']:
+                    print(f'当前工作区尚未建立设计脉络投影 ({ws})')
+                    return 0
+                s = report['summary']
+                print(
+                    f"设计脉络摘要: 待确认 {s.get('pendingCount', 0)} "
+                    f"(推测 {s.get('inferredCount', 0)} / 冲突 {s.get('conflictCount', 0)}) · "
+                    f"过期文档 {s.get('staleDocCount', 0)} · 旧方案残留 {s.get('residueCount', 0)}"
+                )
+                for item in report['items']:
+                    print(
+                        f"  [{item['status']}] {item['moduleName']}·{item['layer']} "
+                        f"({item['targetId'] or 'default'}): {item['statement'] or item['missingReason'] or ''}"
+                    )
+                    if item['evidenceSummary']:
+                        print(f"    证据: {item['evidenceSummary']}")
+            return 0
+
+        if action == 'resolve':
+            applied = resolve_rationale_decisions_file(ws, args.file)
+            if as_json:
+                print(json.dumps(applied, ensure_ascii=False, indent=2))
+            else:
+                res = applied.get('result') or {}
+                print(
+                    f"已执行设计脉络对齐意图单 {applied['intent']['intentId']}: "
+                    f"蓝图 r{res.get('blueprintRevision')} · 剩余待确认 {res.get('remainingPendingRationaleCount', 0)}"
+                )
+            return 0
+    except BaselineMismatchError as exc:
+        err_payload = {
+            'status': 'blocked-baseline',
+            'error': str(exc),
+            'baselineCheck': exc.details,
+        }
+        print(
+            json.dumps(err_payload, ensure_ascii=False, indent=2),
+            file=sys.stdout if as_json else sys.stderr,
+        )
+        return 1
+    except IntentError as exc:
+        err_payload = {'status': 'error', 'error': str(exc)}
+        print(
+            json.dumps(err_payload, ensure_ascii=False, indent=2),
+            file=sys.stdout if as_json else sys.stderr,
+        )
+        return 1
+    return 1
 
 
 def _cmd_mcp_serve(args: argparse.Namespace) -> int:
@@ -377,6 +575,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_inst.add_argument('--plugin-dir', help='导出完整原生 Agent 插件包（含 plugin.json 与 assets/logo.svg）至目标目录')
     p_inst.add_argument('--all-skills', action='store_true', help='同时展开全部 6 个底层子模块为独立技能目录')
     p_inst.add_argument('--bind-local-checkout', action='store_true', help='写入本机 Python 解释器与源码绝对回退路径（适合本机个人开发）')
+    p_inst.add_argument(
+        '--workpack-adapter',
+        choices=('auto', *WORKPACK_ADAPTERS),
+        default='auto',
+        help='工作包承载适配器：auto（自动检测并推荐 OpenSpec）/ openspec / builtin',
+    )
     p_inst.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_inst.set_defaults(handler=_cmd_install)
 
@@ -458,10 +662,73 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help='自动探测并非破坏性安装宿主插件与工作区技能（默认开启，可用 --no-auto-host 关闭）',
     )
+    p_boot.add_argument(
+        '--workpack-adapter',
+        choices=('auto', *WORKPACK_ADAPTERS),
+        default='auto',
+        help='工作包承载适配器：auto（自动检测并推荐 OpenSpec）/ openspec / builtin',
+    )
     p_boot.add_argument('--serve', action='store_true', help='同时在后台幂等启动或复用 bw serve 实时蓝图服务')
     p_boot.add_argument('--port', type=int, default=0, help='指定后台蓝图服务端口（默认自动分配）')
     p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_boot.set_defaults(handler=_cmd_bootstrap)
+
+    p_wp = sub.add_parser('workpack', help='管理 SDD + TDD 四阶段工作包（list / show / new / confirm / complete）')
+    p_wp.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_wp.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    wp_sub = p_wp.add_subparsers(dest='workpack_action', required=True)
+
+    wp_ls = wp_sub.add_parser('list', help='列出当前工作区全部工作包及所处阶段')
+    wp_ls.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_ls.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_show = wp_sub.add_parser('show', help='查看单个工作包的阶段、门禁、任务进度与证据详情')
+    wp_show.add_argument('name', help='工作包名称（slug）')
+    wp_show.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_show.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_new = wp_sub.add_parser('new', help='立项新功能、偏差修复或模块硬化工作包')
+    wp_new.add_argument('--title', required=True, help='工作包面向人的标题')
+    wp_new.add_argument('--kind', choices=WORKPACK_KINDS, required=True, help='工作包类型：feature / fix / harden')
+    wp_new.add_argument('--name', help='显式工作包名称（省略时按标题生成 slug）')
+    wp_new.add_argument('--module', action='append', help='关联影响模块 ID（可多次传入）')
+    wp_new.add_argument('--ref', action='append', help='可选来源元素引用（可多次传入）')
+    wp_new.add_argument('--summary', help='来源背景摘要')
+    wp_new.add_argument('--adapter', choices=WORKPACK_ADAPTERS, help='单次覆盖工作包适配器（openspec / builtin）')
+    wp_new.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_new.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_cf = wp_sub.add_parser('confirm', help='人工确认影响范围（scope）或规格（spec）门禁')
+    wp_cf.add_argument('name', help='工作包名称')
+    wp_cf.add_argument('--gate', choices=WORKPACK_GATES, required=True, help='确认门禁：scope / spec')
+    wp_cf.add_argument('--by', help='确认人标识（默认 user）')
+    wp_cf.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_cf.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_done = wp_sub.add_parser('complete', help='核验最小回归与新蓝图快照无回退后归档完成工作包')
+    wp_done.add_argument('name', help='工作包名称')
+    wp_done.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_done.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    p_wp.set_defaults(handler=_cmd_workpack)
+
+    p_rat = sub.add_parser('rationale', help='查询与对齐项目及模块的四环设计脉络（list / resolve）')
+    p_rat.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_rat.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    rat_sub = p_rat.add_subparsers(dest='rationale_action', required=True)
+
+    rat_ls = rat_sub.add_parser('list', help='列出项目与模块的设计脉络、状态标记与证据摘要')
+    rat_ls.add_argument('--module', action='append', help='仅筛选指定模块 ID（可多次传入）')
+    rat_ls.add_argument('--pending', action='store_true', help='仅列出待确认（推测或冲突）的脉络项')
+    rat_ls.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    rat_ls.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    rat_res = rat_sub.add_parser('resolve', help='从决策 JSON 文件创建并执行设计脉络对齐意图单')
+    rat_res.add_argument('--file', required=True, help='脉络对齐决策 JSON 文件路径')
+    rat_res.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    rat_res.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    p_rat.set_defaults(handler=_cmd_rationale)
 
     p_mcp = sub.add_parser('mcp-serve', help='启动纯标准库 stdio JSON-RPC MCP Server（含 aux_pane 蓝图面板资源）')
     p_mcp.add_argument('--workspace', help='默认绑定的工作区根目录')

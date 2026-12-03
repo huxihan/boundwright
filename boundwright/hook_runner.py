@@ -28,6 +28,7 @@ from .git_watcher import (
 )
 from .intent_store import append_live_event, intents_dir
 from .paths import ensure_module_scripts_on_path
+from .workpacks import WorkpackError, builtin_root, get_workpack
 
 PATH_ARG_KEYS = (
     'Path',
@@ -187,7 +188,7 @@ def _find_running_mutation_intent(ws: Path, cur_branch: str) -> dict | None:
     return matched[-1]
 
 
-def _is_engineering_doc_or_config_path(rel_path: str) -> bool:
+def _is_engineering_doc_or_config_path(rel_path: str, ws: Path | None = None) -> bool:
     norm = rel_path.strip('/')
     if not norm:
         return True
@@ -201,6 +202,13 @@ def _is_engineering_doc_or_config_path(rel_path: str) -> bool:
         return True
     if re.fullmatch(r'assets/[^/]+/(?:SKILL\.md|contracts/.+|references/.+)', norm):
         return True
+    if ws is not None and norm.endswith('.md'):
+        try:
+            wp_root_rel = builtin_root(ws).relative_to(ws).as_posix().strip('/')
+            if wp_root_rel and (norm == wp_root_rel or norm.startswith(wp_root_rel + '/')):
+                return True
+        except ValueError:
+            pass
     return False
 
 
@@ -298,6 +306,33 @@ def evaluate_hook_event(
             intent_id = str(running_intent.get('intentId') or 'ACT-????')
             target_mods = [str(m) for m in (running_intent.get('targetModules') or ()) if m]
             intent_allowed = [str(p) for p in (running_intent.get('allowedPaths') or ()) if p]
+            wp_name = (running_intent.get('payload') or {}).get('workpack')
+            if isinstance(wp_name, str) and wp_name:
+                try:
+                    wp_view = get_workpack(ws, wp_name)
+                except WorkpackError:
+                    wp_view = None
+                if wp_view is not None and wp_view.get('stage') in ('assess', 'spec'):
+                    non_doc_paths = [rel for rel in rel_paths if not _is_engineering_doc_or_config_path(rel, ws)]
+                    if non_doc_paths:
+                        nd_list = sorted(set(non_doc_paths))
+                        reason = (
+                            f"Boundwright 工作包门禁暂停施工：工作包 {wp_name} 当前处于「{wp_view.get('stage')}」阶段"
+                            f"（{'；'.join(wp_view.get('blockers') or ())}），请先确认规格后再修改代码路径 {', '.join(nd_list)}。"
+                        )
+                        append_live_event(
+                            ws,
+                            'hook.blocked',
+                            intent_id=intent_id,
+                            module_ids=sorted(set(target_mods)),
+                            paths=nd_list,
+                            step='pre-tool-workpack-gate-blocked',
+                            status='blocked',
+                            summary=f'工作包 {wp_name} 规格待确认，暂停写入：{", ".join(nd_list)}',
+                            extra={'toolName': tool_name, 'layer': 'workpack-gate', 'workpack': wp_name},
+                        )
+                        return {'decision': 'deny', 'reason': reason}
+
             mod_owned: set[str] = set()
             mod_new_globs: list[str] = []
             glob_matcher = None
@@ -307,7 +342,7 @@ def evaluate_hook_event(
             intent_oot: list[str] = []
             intent_oot_mods: set[str] = set()
             for rel in rel_paths:
-                if _is_engineering_doc_or_config_path(rel) or _is_test_tree_path(rel):
+                if _is_engineering_doc_or_config_path(rel, ws) or _is_test_tree_path(rel):
                     continue
                 if any(_matches_path_or_prefix(rel, ap) for ap in intent_allowed):
                     continue
@@ -346,7 +381,7 @@ def evaluate_hook_event(
             owned_set, new_globs, glob_matcher = _extract_hardening_whitelist(h_manifest, module_ids=None)
             unmanaged_targets: list[str] = []
             for rel in rel_paths:
-                if _is_engineering_doc_or_config_path(rel) or _is_test_tree_path(rel):
+                if _is_engineering_doc_or_config_path(rel, ws) or _is_test_tree_path(rel):
                     continue
                 if rel in owned_set or any(_matches_path_or_prefix(rel, op) for op in owned_set if not posixpath.splitext(op)[1]):
                     continue

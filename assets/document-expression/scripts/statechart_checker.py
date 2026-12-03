@@ -5,6 +5,7 @@
 import argparse
 import copy
 import json
+import re
 import sys
 from collections import deque
 from pathlib import Path
@@ -327,6 +328,8 @@ def boundaries(proj, claims, module_status):
         aligned = all(c['review']['status'] == 'confirmed' for c in related) and \
             all(module_status.get(mid) == 'agreed' for mid in r['moduleIds']) and status != 'GAP'
         source, target = objects.get(r['fromRef'], {}), objects.get(r['toRef'], {})
+        if r['kind'] == 'precedes' and source.get('kind') == 'stage' and target.get('kind') == 'stage':
+            continue
         result.append(dict(
             id=r['id'], ref=ref(r), kind='relation', relationKind=r['kind'], moduleIds=list(r['moduleIds']),
             fromModuleIds=source.get('moduleIds', [source.get('id')]) if source else [],
@@ -406,8 +409,13 @@ def _orphan_options(purpose):
     ]
 
 
-def build_understanding(model, ir):
-    """在不改动模块 3 单轨契约的前提下，确定性组装「先需求、后实现、双向锚定」投影与 ORPHAN_IMPL 待办。"""
+def build_understanding(model, ir, *, groups=None):
+    """在不改动模块 3 单轨契约的前提下，确定性组装「先需求、后实现、双向锚定」投影与 ORPHAN_IMPL 待办。
+
+    被设计脉络元素引用的断言只进入 `rationale` 投影，不参与需求追溯、实现锚定与计数。
+    """
+    rationale_refs = rationale_claim_refs(model)
+    rationale_only = rationale_only_claim_refs(model)
     claims_map = {ref(c): c for c in current(model['claims'])}
     elements = current(model['elements'])
     elements_map = {ref(e): e for e in elements}
@@ -488,7 +496,7 @@ def build_understanding(model, ir):
 
     for mod in ir['modules']:
         mid = mod['id']
-        mod_claims = [c for c in claims_map.values() if mid in c['moduleIds']]
+        mod_claims = [c for k, c in claims_map.items() if mid in c['moduleIds'] and k not in rationale_only]
         mod_elements = [e for e in elements if mid in e['moduleIds']]
         mod_machines = [all_machines[sid] for sid in mod['stateMachineIds'] if sid in all_machines]
         mod_ir_machines = [ir_machines[sid] for sid in mod['stateMachineIds'] if sid in ir_machines]
@@ -651,7 +659,7 @@ def build_understanding(model, ir):
         covered_claim_refs = set(claim_to_req_ids)
         for cl in sorted(mod_claims, key=lambda x: x['id']):
             ckey = ref(cl)
-            if ckey in covered_claim_refs:
+            if ckey in covered_claim_refs or ckey in rationale_refs:
                 continue
             if cl['kind'] == 'inferred' and cl['review']['status'] != 'confirmed':
                 continue
@@ -715,7 +723,7 @@ def build_understanding(model, ir):
                 return
             for cref in c_refs:
                 cl = claims_map.get(cref)
-                if not cl:
+                if not cl or cref in rationale_only:
                     continue
                 if cl['kind'] == 'inferred' or cl['review']['status'] != 'confirmed':
                     unit_inferred_claims[uid].append(cl)
@@ -1124,6 +1132,7 @@ def build_understanding(model, ir):
         actors=actors,
         modules=module_projections,
         orphanTodos=global_orphan_todos,
+        rationale=build_rationale(model, ir, module_projections, groups=groups),
         summary=dict(
             totalRequirements=sum(m['summary']['requirementCount'] for m in module_projections),
             totalImplementations=sum(m['summary']['implementationCount'] for m in module_projections),
@@ -1135,8 +1144,332 @@ def build_understanding(model, ir):
     )
 
 
-def build_ir(model, *, module_ids=None, decisions=()):
-    """从模型确定性生成 statechart-ir：四态诊断、完备性矩阵、Mini-TLC 结果、L0 边界与治理处方/挡位。"""
+# —— 设计脉络投影（understanding.rationale）——
+# 状态完全由模型推导、不另存：confirmed（采信断言均经负责人确认）、conflict（存在未判定的冲突断言）、
+# inferred（含未确认的 AI 推演，即「推测脉络 · 待确认」）、pending（仅有未确认的文档声称或源码标注）、missing（无对应元素）。
+# 蓝图配置只在阶段回退时提供阅读分组顺序，不新增或覆盖任何脉络陈述。
+RATIONALE_LAYERS = ('requirement', 'solution', 'design')
+RATIONALE_PENDING = ('inferred', 'conflict', 'pending')
+DOC_SUFFIXES = ('.md', '.markdown', '.rst', '.txt', '.adoc', '.org')
+PATH_PATTERN = re.compile(r'(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z0-9]{1,8})(?![\w/-])')
+RATIONALE_MISSING = {
+    'requirement': '尚未记录这部分要解决的业务问题',
+    'solution': '仓库中未找到方案线索，已调查材料也不足以推演核心思路',
+    'design': '仓库中未找到设计线索，已调查材料也不足以推演关键约束',
+}
+
+
+def rationale_claim_refs(model):
+    """被设计脉络元素引用的全部断言（采信、冲突与过期）；需求追溯与计数须排除它们。"""
+    result = set()
+    for e in current(model['elements']):
+        if e['kind'] == 'rationale':
+            d = e.get('details') or {}
+            result.update(e['claimRefs'])
+            result.update(d.get('conflictClaimRefs', ()))
+            result.update(d.get('staleClaimRefs', ()))
+    return result
+
+
+def rationale_only_claim_refs(model):
+    """只被设计脉络引用、未被其他语义对象使用的断言；它们不参与实现锚定，避免脉络陈述改变诊断。"""
+    from understanding_model_api import required_refs
+    used = set()
+    for group in ('elements', 'relations', 'stateMachines', 'architectureSmells'):
+        for obj in current(model[group]):
+            if obj.get('kind') != 'rationale':
+                used |= required_refs(obj)
+    for bucket in BUCKETS:
+        for unit in model['codeOwnership'][bucket]:
+            used.update(unit.get('claimRefs', ()))
+            for dep in unit.get('reverseDependencies', ()):
+                used.update(dep.get('claimRefs', ()))
+    return rationale_claim_refs(model) - used
+
+
+def _text_paths(*texts):
+    found = []
+    for text in texts:
+        for match in PATH_PATTERN.findall(str(text or '')):
+            if '/' in match or match.lower().endswith(DOC_SUFFIXES):
+                found.append(match)
+    return list(dict.fromkeys(found))
+
+
+def _is_doc_path(path):
+    lower = path.lower()
+    return lower.endswith(DOC_SUFFIXES) or lower.startswith(('docs/', 'doc/', 'design/', 'adr/')) or '/adr/' in lower
+
+
+class _RationaleContext:
+    def __init__(self, model):
+        self.claims = {ref(c): c for c in model['claims']}
+        self.sources = {}
+        for inp in model.get('inputs', ()):
+            try:
+                work = json.loads(inp['content'])
+            except (ValueError, TypeError, KeyError):
+                continue
+            for s in work.get('sources', ()):
+                self.sources[f"{inp['id']}#{s['id']}"] = s
+
+    def claim_sources(self, claim):
+        refs = list(claim['sourceRefs']) + list(claim['implementation']['sourceRefs'])
+        return [self.sources[r] for r in dict.fromkeys(refs) if r in self.sources]
+
+    def source_kinds(self, claim):
+        kinds = []
+        for s in self.claim_sources(claim):
+            if s['kind'] == 'interpretation':
+                kinds.append('inference')
+            elif s['kind'] == 'owner':
+                kinds.append('owner')
+            elif claim['implementation']['value'] is not None:
+                kinds.append('code')
+            else:
+                paths = _text_paths(s.get('scope'), s.get('statement'))
+                kinds.append('doc' if not paths or any(_is_doc_path(p) for p in paths) else 'comment')
+        if claim['review']['status'] == 'confirmed':
+            kinds.append('owner')
+        return list(dict.fromkeys(kinds))
+
+    def claim_paths(self, claim):
+        """只从调查来源（及推演所据的调查来源）提取仓库路径；负责人陈述中的路径不作为证据定位。"""
+        found = []
+        refs = list(dict.fromkeys(list(claim['sourceRefs']) + list(claim['implementation']['sourceRefs'])))
+        for key in refs:
+            s = self.sources.get(key)
+            if not s:
+                continue
+            if s['kind'] == 'interpretation':
+                prefix = key.split('#', 1)[0]
+                basis = [self.sources.get(f'{prefix}#{r}') for r in s.get('sourceRefs', ())]
+                found += [x for b in basis if b and b['kind'] == 'investigation' for x in (b.get('scope'), b.get('statement'))]
+            elif s['kind'] == 'investigation':
+                found += [s.get('scope'), s.get('statement')]
+        paths = _text_paths(*found)
+        if not paths and claim['validity']['status'] == 'stale':
+            paths = _text_paths(claim.get('statement'), claim['validity'].get('reason'))
+        return paths
+
+    def confirmation(self, claims):
+        for claim in claims:
+            for r in claim['review']['sourceRefs']:
+                s = self.sources.get(r)
+                if s and s['kind'] == 'owner':
+                    return dict(actor=s['actor'], date=s['date'])
+        return None
+
+
+def _rationale_layer(ctx, element):
+    d = element.get('details') or {}
+    adopted = [ctx.claims[r] for r in element['claimRefs'] if r in ctx.claims]
+    conflicts = [ctx.claims[r] for r in d.get('conflictClaimRefs', ()) if r in ctx.claims]
+    if not adopted:
+        return None
+    kinds = list(dict.fromkeys(k for c in adopted for k in ctx.source_kinds(c)))
+    if conflicts:
+        status = 'conflict'
+    elif all(c['review']['status'] == 'confirmed' for c in adopted):
+        status = 'confirmed'
+    elif any(c['kind'] == 'inferred' for c in adopted):
+        status = 'inferred'
+    else:
+        status = 'pending'
+    lead = adopted[0]
+    if status == 'inferred':
+        basis = next((s['statement'] for c in adopted for s in ctx.claim_sources(c) if s['kind'] == 'interpretation'),
+                     lead.get('reason') or '')
+    elif 'doc' in kinds and 'code' in kinds:
+        basis = '文档与代码一致'
+    elif status == 'pending':
+        basis = next((s['statement'] for c in adopted for s in ctx.claim_sources(c)), '')
+    elif status == 'confirmed':
+        basis = '负责人已确认'
+    else:
+        basis = '文档与代码描述了两种不同方案，需负责人判定现行方案'
+    layer = dict(targetId=element['id'], statement=lead['statement'], status=status, sourceKinds=kinds, basis=basis,
+                 paths=list(dict.fromkeys(p for c in adopted for p in ctx.claim_paths(c))),
+                 confirmation=ctx.confirmation(adopted) if status == 'confirmed' else None, conflict=None,
+                 missingReason=None)
+    if conflicts:
+        doc = conflicts[0]
+        layer['conflict'] = dict(doc=doc['statement'], code=lead['statement'], docPaths=ctx.claim_paths(doc),
+                                 codePaths=ctx.claim_paths(lead))
+    return layer
+
+
+def _rationale_fixed(statement, status, kinds, basis):
+    return dict(targetId=None, statement=statement, status=status, sourceKinds=list(kinds), basis=basis, paths=[],
+                confirmation=None, conflict=None, missingReason=None)
+
+
+def _rationale_missing(layer_name, reason=None):
+    return dict(targetId=None, statement='', status='missing', sourceKinds=[], basis='', paths=[], confirmation=None,
+                conflict=None, missingReason=reason or RATIONALE_MISSING[layer_name])
+
+
+def _rationale_stale(ctx, element):
+    result = []
+    for r in (element.get('details') or {}).get('staleClaimRefs', ()):
+        claim = ctx.claims.get(r)
+        if claim:
+            result.append(dict(targetId=element['id'], statement=claim['statement'], paths=ctx.claim_paths(claim),
+                               reason=claim['validity']['reason']))
+    return result
+
+
+def _ordered_stages(stages, relations):
+    keys = {ref(s): s for s in stages}
+    edges = {k: set() for k in keys}
+    indegree = {k: 0 for k in keys}
+    for r in relations:
+        if r['kind'] == 'precedes' and r['fromRef'] in keys and r['toRef'] in keys and r['toRef'] not in edges[r['fromRef']]:
+            edges[r['fromRef']].add(r['toRef'])
+            indegree[r['toRef']] += 1
+    ready = sorted((k for k, n in indegree.items() if n == 0), key=lambda k: keys[k]['id'])
+    ordered = []
+    while ready:
+        key = ready.pop(0)
+        ordered.append(keys[key])
+        for nxt in edges[key]:
+            indegree[nxt] -= 1
+            if indegree[nxt] == 0:
+                ready.append(nxt)
+        ready.sort(key=lambda k: keys[k]['id'])
+    ordered += sorted((keys[k] for k in keys if keys[k] not in ordered), key=lambda s: s['id'])
+    return ordered
+
+
+def _handoff_stages(module_ids, names, relations):
+    """无阶段元素与阅读分组时按模块交接拓扑分层；只用模块名，不编造阶段名称与说明。"""
+    edges = set()
+    for r in relations:
+        if r['kind'] != 'handoff':
+            continue
+        src, dst = r['fromRef'].split('@')[0], r['toRef'].split('@')[0]
+        if src in names and dst in names and src != dst:
+            edges.add((src, dst))
+    nodes = sorted({m for e in edges for m in e}, key=module_ids.index)
+    indegree = {n: sum(1 for _, d in edges if d == n) for n in nodes}
+    layers, placed = [], set()
+    while len(placed) < len(nodes):
+        layer = [n for n in nodes if n not in placed and indegree[n] == 0] or [n for n in nodes if n not in placed]
+        layers.append(layer)
+        placed.update(layer)
+        for s, d in edges:
+            if s in layer and d not in placed:
+                indegree[d] -= 1
+    return [dict(name='、'.join(names[m] for m in layer), summary='', moduleIds=layer) for layer in layers]
+
+
+def build_rationale(model, ir, module_projections, *, groups=None):
+    """确定性投影项目与各模块四环设计脉络、主干阶段、过期文档与旧方案残留清单。"""
+    ctx = _RationaleContext(model)
+    elements = current(model['elements'])
+    relations = current(model['relations'])
+    machines = current(model['stateMachines'])
+    module_ids = [m['id'] for m in ir['modules']]
+    by_id = {m['id']: m for m in ir['modules']}
+    names = {m['id']: m['name'] for m in ir['modules']}
+    scoped = {}
+    for e in sorted((e for e in elements if e['kind'] == 'rationale'), key=lambda x: x['id']):
+        d = e['details']
+        key = ('project', None, d['layer']) if d['scope'] == 'project' else ('module', e['moduleIds'][0], d['layer'])
+        scoped.setdefault(key, e)
+
+    def layer_for(scope, mid, name):
+        element = scoped.get((scope, mid, name))
+        return (_rationale_layer(ctx, element) if element else None), element
+
+    goal = model['project']['goal']
+    problem, _ = layer_for('project', None, 'requirement')
+    if problem is None:
+        problem = (_rationale_fixed(goal['value'], 'confirmed', ['owner'], '项目目标') if goal.get('value')
+                   else _rationale_missing('requirement', goal.get('reason') or None))
+    approach, approach_el = layer_for('project', None, 'solution')
+    project_design, project_design_el = layer_for('project', None, 'design')
+    approach = approach or _rationale_missing('solution')
+    project_design = project_design or _rationale_missing('design')
+    project_stale = [x for el in (approach_el, project_design_el) if el for x in _rationale_stale(ctx, el)]
+
+    stage_elements = [e for e in elements if e['kind'] == 'stage' and set(e['moduleIds']) & set(module_ids)]
+    if stage_elements:
+        stages = []
+        for s in _ordered_stages(stage_elements, relations):
+            refs = list(s.get('definitionRefs') or ()) + list(s['claimRefs'])
+            summary = next((ctx.claims[r]['statement'] for r in refs if r in ctx.claims), '')
+            stages.append(dict(name=s['name'], summary=summary, moduleIds=[m for m in s['moduleIds'] if m in names]))
+        stage_source = 'stages'
+    elif groups and any(m in names for g in groups for m in g.get('moduleIds', ())):
+        stages = [dict(name=g['label'], summary='', moduleIds=[m for m in g['moduleIds'] if m in names])
+                  for g in groups if any(m in names for m in g['moduleIds'])]
+        stage_source = 'groups'
+    else:
+        stages = _handoff_stages(module_ids, names, relations)
+        stage_source = 'handoff' if stages else 'none'
+
+    projections = {p['moduleId']: p for p in module_projections}
+    modules = []
+    for mid in module_ids:
+        requirement, _ = layer_for('module', mid, 'requirement')
+        if requirement is None:
+            purpose = by_id[mid]['purpose']
+            agreed = by_id[mid]['status'] == 'agreed'
+            requirement = (_rationale_fixed(purpose, 'confirmed' if agreed else 'pending',
+                                            ['owner'] if agreed else ['inference'],
+                                            '模块职责已由负责人认可' if agreed else '模块划分仍为候选，职责待负责人认可')
+                           if purpose else _rationale_missing('requirement'))
+        solution, solution_el = layer_for('module', mid, 'solution')
+        design, design_el = layer_for('module', mid, 'design')
+        stale_docs = [x for el in (solution_el, design_el) if el for x in _rationale_stale(ctx, el)]
+        proj = projections.get(mid, {})
+        impls = proj.get('implementations', ())
+        residues = [dict(unitId=im['id'], name=im['name'], paths=list(im['paths']))
+                    for im in impls if im['alignmentStatus'] == 'CLEANUP_PLANNED']
+        confirmed_design = set()
+        for el, layer in ((design_el, design), (project_design_el, project_design)):
+            if el and layer and layer['status'] == 'confirmed' and mid in el['moduleIds']:
+                confirmed_design.update(el['claimRefs'])
+        drift = []
+        if confirmed_design:
+            for r in sorted((r for r in relations if mid in r['moduleIds']), key=lambda x: x['id']):
+                c = r['conformance']
+                if c['status'] == 'conflicts-intent' and set(c['claimRefs']) & confirmed_design:
+                    drift.append(dict(kind='relation', id=r['id'], reason=c['reason']))
+            for sm in sorted((s for s in machines if mid in s['moduleIds']), key=lambda x: x['id']):
+                for t in sm['transitions']:
+                    c = t['conformance']
+                    if c['status'] == 'conflicts-intent' and set(c['claimRefs']) & confirmed_design:
+                        drift.append(dict(kind='transition', id=f"{sm['id']}#{t['id']}", reason=c['reason']))
+        modules.append(dict(
+            moduleId=mid, moduleName=names[mid], requirement=requirement,
+            solution=solution or _rationale_missing('solution'), design=design or _rationale_missing('design'),
+            implementation=dict(unitCount=len(impls),
+                                alignedCount=sum(1 for im in impls if im['alignmentStatus'] == 'ALIGNED'),
+                                residues=residues, staleDocs=stale_docs, designDrift=drift)))
+
+    layers = [problem, approach, project_design] + [m[k] for m in modules for k in RATIONALE_LAYERS]
+    return dict(
+        project=dict(problem=problem, approach=approach, design=project_design, stages=stages,
+                     stageSource=stage_source, staleDocs=project_stale),
+        modules=modules,
+        summary=dict(
+            pendingCount=sum(1 for x in layers if x['status'] in RATIONALE_PENDING),
+            inferredCount=sum(1 for x in layers if x['status'] == 'inferred'),
+            conflictCount=sum(1 for x in layers if x['status'] == 'conflict'),
+            confirmedCount=sum(1 for x in layers if x['status'] == 'confirmed'),
+            missingCount=sum(1 for x in layers if x['status'] == 'missing'),
+            staleDocCount=len(project_stale) + sum(len(m['implementation']['staleDocs']) for m in modules),
+            residueCount=sum(len(m['implementation']['residues']) for m in modules),
+            driftCount=sum(len(m['implementation']['designDrift']) for m in modules)))
+
+
+def build_ir(model, *, module_ids=None, decisions=(), groups=None):
+    """从模型确定性生成 statechart-ir：四态诊断、完备性矩阵、Mini-TLC 结果、L0 边界与治理处方/挡位。
+
+    `groups` 为蓝图配置的阅读分组，仅在模型没有阶段元素时作为主干阶段的展示回退顺序。
+    """
     require_contract(model)
     modules = [m for m in current(model['modules']) if m['status'] != 'retired']
     ready = {m['id'] for m in modules} if module_ids is None else set(module_ids)
@@ -1175,7 +1508,7 @@ def build_ir(model, *, module_ids=None, decisions=()):
                       deadlocks=sum(sm['summary']['deadlocks'] for sm in mine),
                       unreachable=sum(sm['summary']['unreachable'] for sm in mine),
                       smells=sum(1 for s in smells if m['id'] in s['moduleIds']))))
-    ir['understanding'] = build_understanding(model, ir)
+    ir['understanding'] = build_understanding(model, ir, groups=groups)
     from governance_planner import plan
     ir['governance'] = plan(ir, proj, decisions)
     return ir

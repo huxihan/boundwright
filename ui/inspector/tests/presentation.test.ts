@@ -1,0 +1,552 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import communityIrJson from './fixtures/community-ir.sample.json';
+import sampleDiffJson from './fixtures/blueprint-diff.sample.json';
+import type {
+  BlueprintDiff,
+  IrBoundary,
+  IrMatrixCell,
+  IrStateMachine,
+  IrTransition,
+  StatechartIR,
+  Workpack,
+} from '../src/types';
+import {
+  formatHealthCounts,
+  healthOfBoundary,
+  healthOfDiagnostic,
+  healthOfMatrixCell,
+  healthOfTransition,
+  HEALTH_THEMES,
+  machineHealthCounts,
+  moduleHealthCounts,
+  overallHealth,
+  visibleDiagnostics,
+} from '../src/presentation/health';
+import { deriveHardening, HARDENING_LABEL, HARDENING_SCOPE, moduleHardening } from '../src/presentation/hardening';
+import { containsMachineText, humanText, oneSentence, stripCodeRefs, stripInternalIds, stripSelfProof } from '../src/presentation/copy';
+import { briefVisibleTexts, buildBrief, NO_ACTIVITY_TEXT } from '../src/presentation/brief';
+import { summarizeBlueprintDiff } from '../src/presentation/diff';
+import {
+  computeFlowImpact,
+  computeSystemImpact,
+  impactOriginFromModule,
+  impactOriginFromState,
+  impactOriginFromWorkpack,
+} from '../src/presentation/impact';
+import {
+  buildModuleRationaleStrip,
+  buildPanoramaGuide,
+  computeGuideFocus,
+  guideVisibleTexts,
+  MISSING_RATIONALE_PROMPT,
+  stripVisibleTexts,
+  toGuideLayerView,
+} from '../src/presentation/guide';
+
+const communityIr = communityIrJson as unknown as StatechartIR;
+const sampleDiff = sampleDiffJson as unknown as BlueprintDiff;
+
+describe('6.1 presentation/health 健康度映射与模块计数', () => {
+  it('覆盖映射表全部诊断来源：正常 / 有偏差 / 待确认 / 待实现', () => {
+    assert.equal(healthOfDiagnostic('VERIFIED'), 'ok');
+    assert.equal(healthOfDiagnostic('FORBIDDEN'), 'ok');
+    assert.equal(healthOfDiagnostic('DRIFT'), 'drift');
+    assert.equal(healthOfDiagnostic('GAP'), 'pending');
+    assert.equal(healthOfDiagnostic('PLAN'), 'plan');
+    assert.equal(healthOfDiagnostic(null), 'plan');
+
+    // forbidden kind 即便 diagnosticStatus 为空也属于已确认的正常防呆规则
+    const forbTr = { kind: 'forbidden', diagnosticStatus: null } as unknown as IrTransition;
+    assert.equal(healthOfTransition(forbTr), 'ok');
+
+    // 边界 DRIFT / GAP / PLAN / VERIFIED
+    assert.equal(healthOfBoundary({ diagnosticStatus: 'DRIFT' } as IrBoundary), 'drift');
+    assert.equal(healthOfBoundary({ diagnosticStatus: 'GAP' } as IrBoundary), 'pending');
+    assert.equal(healthOfBoundary({ diagnosticStatus: 'PLAN' } as IrBoundary), 'plan');
+    assert.equal(healthOfBoundary({ diagnosticStatus: 'VERIFIED' } as IrBoundary), 'ok');
+
+    // 矩阵未定义组合 -> 待确认；其余结果 -> 正常
+    assert.equal(healthOfMatrixCell({ result: 'UNHANDLED_GAP' } as IrMatrixCell), 'pending');
+    assert.equal(healthOfMatrixCell({ result: 'TRANSITION' } as IrMatrixCell), 'ok');
+    assert.equal(healthOfMatrixCell({ result: 'FORBIDDEN' } as IrMatrixCell), 'ok');
+    assert.equal(healthOfMatrixCell({ result: 'NOT_APPLICABLE' } as IrMatrixCell), 'ok');
+  });
+
+  it('连线主题同时以文字标签与线型区分健康度（不单靠颜色）', () => {
+    assert.equal(HEALTH_THEMES.drift.edgeTag, '偏差');
+    assert.equal(HEALTH_THEMES.pending.edgeTag, '待确认');
+    assert.notEqual(HEALTH_THEMES.pending.dash, '');
+    assert.equal(HEALTH_THEMES.plan.edgeTag, '待实现');
+    assert.notEqual(HEALTH_THEMES.plan.dash, HEALTH_THEMES.pending.dash);
+  });
+
+  it('汇总不变量反例、死锁、矩阵盲区与无主实现，规划项不计入偏差或待确认', () => {
+    const sm: IrStateMachine = {
+      id: 'sm-1',
+      ref: 'sm-1@1',
+      name: '支付流程',
+      kind: 'entity-lifecycle',
+      moduleIds: ['pay'],
+      subjectRef: null,
+      states: [],
+      regions: [],
+      events: [],
+      transitions: [
+        { id: 't0', entry: true, kind: 'allowed', diagnosticStatus: null } as unknown as IrTransition,
+        { id: 't1', entry: false, kind: 'allowed', diagnosticStatus: 'VERIFIED' } as unknown as IrTransition,
+        { id: 't2', entry: false, kind: 'forbidden', diagnosticStatus: 'FORBIDDEN' } as unknown as IrTransition,
+        { id: 't3', entry: false, kind: 'allowed', diagnosticStatus: 'PLAN' } as unknown as IrTransition,
+        { id: 't4', entry: false, kind: 'allowed', diagnosticStatus: 'DRIFT' } as unknown as IrTransition,
+        { id: 't5', entry: false, kind: 'allowed', diagnosticStatus: 'GAP' } as unknown as IrTransition,
+      ],
+      invariants: [],
+      matrix: [
+        {
+          stateId: 's1',
+          cells: [
+            { eventId: 'e1', result: 'UNHANDLED_GAP', transitionIds: [], targets: [], guardRefs: [], diagnostics: [], inheritedFrom: null },
+            { eventId: 'e2', result: 'TRANSITION', transitionIds: ['t1'], targets: ['s2'], guardRefs: [], diagnostics: ['VERIFIED'], inheritedFrom: null },
+          ],
+        },
+      ],
+      verification: {
+        explored: 2,
+        reachable: ['s1'],
+        unreachable: [],
+        deadlocks: [{ stateId: 's1', reason: '无离开路径' }],
+        violations: [
+          {
+            invariantId: 'inv-1',
+            kind: 'guard-bypass',
+            targetStateId: 's2',
+            missingGuardRefs: [],
+            claimRefs: [],
+            shortestCounterexample: [],
+            transitionIds: ['t4'],
+            events: [],
+          },
+        ],
+        complete: true,
+        limits: [],
+        statement: '',
+      },
+      summary: {
+        VERIFIED: 1,
+        PLAN: 1,
+        DRIFT: 1,
+        GAP: 1,
+        FORBIDDEN: 1,
+        UNHANDLED_GAP: 1,
+        deadlocks: 1,
+        unreachable: 0,
+        counterexamples: 1,
+        nondeterminism: 0,
+      },
+      structurallyClean: false,
+    };
+
+    const mCounts = machineHealthCounts(sm);
+    // 1 条 DRIFT + 1 处不变量反例 + 1 处死锁 = 3 处偏差；1 条 GAP + 1 格 UNHANDLED_GAP = 2 处待确认；1 条 PLAN
+    assert.deepEqual(mCounts, { drift: 3, pending: 2, plan: 1 });
+    assert.equal(formatHealthCounts(mCounts), '3 处偏差 · 2 处待确认');
+    assert.equal(overallHealth(mCounts), 'drift');
+    assert.equal(formatHealthCounts({ drift: 0, pending: 0, plan: 4 }), '正常');
+    assert.equal(overallHealth({ drift: 0, pending: 0, plan: 4 }), 'ok');
+
+    // 模块级计数叠加跨模块边界与无主实现
+    const irWithOrphan: StatechartIR = {
+      ...communityIr,
+      understanding: {
+        ...communityIr.understanding!,
+        modules: communityIr.understanding!.modules.map((um) =>
+          um.moduleId === 'im'
+            ? {
+                ...um,
+                orphanTodos: [
+                  {
+                    clusterId: 'cluster-orphan-1',
+                    moduleId: 'im',
+                    moduleName: '即时通讯',
+                    title: '未挂靠推送分支',
+                    unitIds: ['unit-im-push'],
+                    paths: ['src/im/push.py'],
+                    symbols: ['push_silent'],
+                    pinned: false,
+                    questionId: null,
+                    claimRefs: [],
+                    hypothesis: { inferredPurpose: '静默推送降级处理', evidenceSummary: '', confidenceNote: '' },
+                    options: [],
+                  },
+                ],
+              }
+            : um,
+        ),
+      },
+    };
+    const imBase = moduleHealthCounts(communityIr, 'im');
+    const imWithOrphan = moduleHealthCounts(irWithOrphan, 'im');
+    assert.equal(imWithOrphan.pending, imBase.pending + 1);
+    assert.equal(visibleDiagnostics('issues').has('PLAN'), false);
+    assert.equal(visibleDiagnostics('issues').has('DRIFT'), true);
+    assert.equal(visibleDiagnostics('issues').has('GAP'), true);
+  });
+});
+
+describe('6.2 presentation/hardening 固化度分级与缺省退化', () => {
+  it('覆盖黑盒保护 / 规则已理清 / 测试已固化三档判定，且不暴露 L0-L3 代号', () => {
+    // 未就绪 -> 黑盒保护
+    assert.equal(deriveHardening({ ready: false }, null, { mode: 'active-hardening', lastRunPassed: true, lastRunAt: 't' }), 'blackbox');
+    // 治理决策 L0 或 deferred -> 黑盒保护
+    assert.equal(
+      deriveHardening({ ready: true }, { decision: { status: 'approved', level: 'L0', owner: 'u', reason: '', approvedDigest: null } }, null),
+      'blackbox',
+    );
+    assert.equal(
+      deriveHardening({ ready: true }, { decision: { status: 'deferred', level: null, owner: 'u', reason: '', approvedDigest: null } }, null),
+      'blackbox',
+    );
+    // 硬化清单黑盒模式 -> 黑盒保护
+    assert.equal(
+      deriveHardening(
+        { ready: true },
+        { decision: { status: 'approved', level: 'L2', owner: 'u', reason: '', approvedDigest: null } },
+        { mode: 'black-box-protected-zone', lastRunPassed: true, lastRunAt: 't' },
+      ),
+      'blackbox',
+    );
+    // 主动硬化且最近一次实跑通过 -> 测试已固化
+    assert.equal(
+      deriveHardening(
+        { ready: true },
+        { decision: { status: 'approved', level: 'L2', owner: 'u', reason: '', approvedDigest: null } },
+        { mode: 'active-hardening', lastRunPassed: true, lastRunAt: '2026-12-01T00:00:00Z' },
+      ),
+      'locked',
+    );
+    // 主动硬化但最近一次实跑失败或尚未实跑 -> 规则已理清
+    assert.equal(
+      deriveHardening(
+        { ready: true },
+        { decision: { status: 'approved', level: 'L2', owner: 'u', reason: '', approvedDigest: null } },
+        { mode: 'active-hardening', lastRunPassed: false, lastRunAt: '2026-12-01T00:00:00Z' },
+      ),
+      'clarified',
+    );
+
+    // 字段缺失（如未硬化的外部仓库或旧离线快照）-> 退化为规则已理清，不显示测试已固化
+    const degraded = moduleHardening(communityIr, 'posts', undefined);
+    assert.equal(degraded.level, 'clarified');
+    assert.equal(degraded.label, '规则已理清');
+
+    const locked = moduleHardening(communityIr, 'posts', {
+      hardening: { posts: { mode: 'active-hardening', lastRunPassed: true, lastRunAt: '2026-12-01T00:00:00Z' } },
+    });
+    assert.equal(locked.level, 'locked');
+    assert.equal(locked.label, '测试已固化');
+
+    for (const txt of [...Object.values(HARDENING_LABEL), ...Object.values(HARDENING_SCOPE)]) {
+      assert.doesNotMatch(txt, /\bL[0-3]\b/);
+    }
+  });
+});
+
+describe('6.3 presentation/copy & brief 零自证人话表达与四层简报', () => {
+  it('剔除源码位置、内部编号、契约枚举与自证套话，并截取首句', () => {
+    const noisy =
+      'goal:orders-pay 与 unit-orders-core 在 `src/orders/service.ts:42-58` 触发 ACT-0007（提交 a1b2c3d4e5）违背 L2 门禁 DRIFT，已对齐 12 项断言且经确定性核验通过。第二句不应保留。';
+    const cleaned = humanText(noisy);
+    assert.equal(containsMachineText(cleaned), false, `残留机器文本: ${cleaned}`);
+    assert.doesNotMatch(cleaned, /第二句/);
+    assert.doesNotMatch(cleaned, /service\.ts|goal:|unit-|ACT-|a1b2c3d4e5|L2|DRIFT|对齐\s*\d+\s*项断言|确定性/);
+
+    assert.equal(stripCodeRefs('在 orders/service.py:19 直接改表'), '在 直接改表');
+    assert.equal(stripInternalIds('conflicts-intent：绕过审核直达发布（post-lifecycle#p-legacy，c-1@1）'), '绕过审核直达发布');
+    assert.equal(stripSelfProof('输出带回执的确定性制品，绝不编造默认结果'), '输出 制品');
+    assert.equal(oneSentence('第一句说明业务职责。第二句是冗长补充。'), '第一句说明业务职责。');
+  });
+
+  it('生成模块 / 状态 / 连线 / 边界四层简报，关联动态来自真实工作包，且全部可见文字零编号零套话', () => {
+    const wp: Workpack = {
+      contractVersion: '1.0',
+      name: 'fix-post-bypass',
+      title: '修复草稿绕过审核直接发布',
+      kind: 'fix',
+      adapter: 'builtin',
+      location: '.boundwright/workpacks/items/fix-post-bypass',
+      origin: { moduleIds: ['posts'], refs: ['post-lifecycle#p-legacy'], summary: '绕过内容审核直达已发布' },
+      stage: 'build',
+      gates: { scope: { confirmedAt: 't', by: 'u', digest: 'd1' }, spec: { confirmedAt: 't', by: 'u', digest: 'd2' } },
+      progress: { tasksDone: 1, tasksTotal: 3 },
+      evidence: { red: [{ testId: 't', at: 't', exitCode: 1 }], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      specSummary: '禁止从草稿直接发布',
+      executionRef: 'ACT-0012',
+      resultDiff: null,
+      updatedAt: '2026-12-01T00:00:00Z',
+    };
+
+    // 1) 有工作包触及的偏差连线
+    const driftBrief = buildBrief(
+      { ir: communityIr, workpacks: [wp] },
+      { kind: 'transition', machineId: 'post-lifecycle', transitionId: 'p-legacy' },
+    );
+    assert.ok(driftBrief);
+    assert.equal(driftBrief.health, 'drift');
+    assert.equal(driftBrief.activity.items.length, 1);
+    assert.equal(driftBrief.activity.items[0].title, '修复草稿绕过审核直接发布');
+    assert.equal(driftBrief.activity.items[0].stageLabel, '测试与施工');
+    assert.ok(driftBrief.codePaths.length > 0);
+    assert.ok(driftBrief.drafts.some((d) => d.kind === 'fix'));
+
+    // 2) 无相关工作包时显示「暂无进行中的工作」并提供发起入口
+    const imBrief = buildBrief({ ir: communityIr, workpacks: [wp] }, { kind: 'module', moduleId: 'im' });
+    assert.ok(imBrief);
+    assert.equal(imBrief.activity.items.length, 0);
+    assert.equal(imBrief.activity.emptyText, NO_ACTIVITY_TEXT);
+    assert.ok(imBrief.drafts.length > 0);
+
+    // 3) 遍历样例 IR 的所有模块、状态、连线、跨模块交接：断言输出不含编号模式与禁用短语
+    const allBriefs = [
+      ...communityIr.modules.map((m) => buildBrief({ ir: communityIr, workpacks: [wp] }, { kind: 'module', moduleId: m.id })),
+      ...communityIr.boundaries.map((b) => buildBrief({ ir: communityIr, workpacks: [wp] }, { kind: 'boundary', boundaryId: b.id })),
+      ...communityIr.stateMachines.flatMap((sm) => [
+        ...sm.states
+          .filter((s) => s.kind !== 'initial')
+          .map((s) => buildBrief({ ir: communityIr, workpacks: [wp] }, { kind: 'state', machineId: sm.id, stateId: s.id })),
+        ...sm.transitions
+          .filter((t) => !t.entry)
+          .map((t) => buildBrief({ ir: communityIr, workpacks: [wp] }, { kind: 'transition', machineId: sm.id, transitionId: t.id })),
+      ]),
+    ];
+
+    for (const brief of allBriefs) {
+      assert.ok(brief);
+      for (const line of briefVisibleTexts(brief)) {
+        assert.equal(
+          containsMachineText(line),
+          false,
+          `简报「${brief.kicker}:${brief.title}」泄漏机器文本或自证套话: "${line}"`,
+        );
+        assert.doesNotMatch(line, /执行器|ACT-0012/);
+      }
+    }
+  });
+
+  it('按真实样例渲染快照对比摘要，并支持沿交接与共享对象计算影响范围且不改动计数', () => {
+    const diffSummary = summarizeBlueprintDiff(sampleDiff, communityIr);
+    assert.ok(diffSummary);
+    assert.equal(diffSummary.hasRegression, true);
+    assert.ok(diffSummary.progressPhrases.some((p) => p.includes('消除') && p.includes('偏差')));
+    assert.ok(diffSummary.regressionPhrases.some((p) => p.includes('新增') && p.includes('偏差')));
+    for (const line of [...diffSummary.progressLines, ...diffSummary.regressionLines]) {
+      assert.equal(containsMachineText(line), false, `diff 行含机器文本: ${line}`);
+    }
+
+    const beforeCounts = moduleHealthCounts(communityIr, 'diet');
+    const origin = impactOriginFromModule(communityIr, 'diet');
+    const impact = computeSystemImpact(communityIr, origin);
+    // diet 与 posts 既存在交接又共享「帖子」对象，posts 应纳入波及模块，而 im 不与 diet 直接交接
+    assert.equal(impact.moduleIds.has('diet'), true);
+    assert.equal(impact.moduleIds.has('posts'), true);
+    assert.equal(impact.moduleIds.has('im'), false);
+    assert.deepEqual(moduleHealthCounts(communityIr, 'diet'), beforeCounts);
+
+    const sm = communityIr.stateMachines.find((x) => x.id === 'post-lifecycle')!;
+    const stateImpact = computeFlowImpact(sm, impactOriginFromState(communityIr, 'post-lifecycle', 'draft'), impact);
+    assert.equal(stateImpact.stateIds.has('draft'), true);
+    assert.equal(stateImpact.transitionIds.has('p-submit'), true);
+
+    const wpOrigin = impactOriginFromWorkpack({
+      contractVersion: '1.0',
+      name: 'wp-1',
+      title: '修复越权发布',
+      kind: 'fix',
+      adapter: 'builtin',
+      location: 'x',
+      origin: { moduleIds: ['posts'], refs: ['post-lifecycle#p-legacy'], summary: '' },
+      stage: 'build',
+      gates: { scope: null, spec: null },
+      progress: { tasksDone: 0, tasksTotal: 1 },
+      evidence: { red: [], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      specSummary: '',
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: 't',
+    });
+    const wpFlow = computeFlowImpact(sm, wpOrigin, computeSystemImpact(communityIr, wpOrigin));
+    assert.deepEqual([...wpFlow.transitionIds], ['p-legacy']);
+  });
+});
+
+describe('5.1 presentation/guide 脉络状态映射、旧快照退化与零自证表达', () => {
+  it('覆盖已确认 / 推测 / 冲突 / 缺失四种状态映射、确认按钮门禁、旧快照退化及零机器文本', () => {
+    // 1) 四种状态映射与一键确认限制（冲突项绝不提供一键确认）
+    const confirmed = toGuideLayerView({
+      targetId: 'rationale-posts-solution',
+      statement: '先经内容审核再发布，已在 src/posts/publish.py:24 对齐 8 项断言且确定性核验通过。第二句冗余。',
+      status: 'confirmed',
+      sourceKinds: ['owner', 'code'],
+      basis: '负责人已确认',
+      paths: ['src/posts/publish.py'],
+      confirmation: { actor: 'Alice', date: '2026-12-01T08:00:00Z' },
+      conflict: null,
+      missingReason: null,
+    });
+    assert.equal(confirmed.statusLabel, '已确认');
+    assert.equal(confirmed.canOneClickConfirm, false);
+    assert.equal(confirmed.canAlignWithAi, false);
+    assert.equal(containsMachineText(confirmed.statement), false);
+
+    const inferred = toGuideLayerView({
+      targetId: 'rationale-posts-design',
+      statement: '发布迁移必须经审核守卫（post-lifecycle#p-approve，ACT-0003，L2）',
+      status: 'inferred',
+      sourceKinds: ['inference'],
+      basis: 'AI 依据 src/posts/guard.py 推演',
+      paths: ['src/posts/guard.py'],
+      confirmation: null,
+      conflict: null,
+      missingReason: null,
+    });
+    assert.equal(inferred.statusLabel, '推测脉络 · 待确认');
+    assert.equal(inferred.canOneClickConfirm, true);
+    assert.equal(inferred.canAlignWithAi, true);
+    assert.deepEqual(inferred.evidencePaths, ['src/posts/guard.py']);
+    assert.equal(containsMachineText(inferred.statement), false);
+
+    const conflict = toGuideLayerView({
+      targetId: 'rationale-im-solution',
+      statement: '长连接推送会话消息',
+      status: 'conflict',
+      sourceKinds: ['code'],
+      basis: '文档与代码冲突',
+      paths: ['src/im/socket.ts'],
+      confirmation: null,
+      conflict: {
+        doc: '定时轮询拉取消息（见 `docs/im.md`）',
+        code: 'WebSocket 长连接推送（`src/im/socket.ts:10`）',
+        docPaths: ['docs/im.md'],
+        codePaths: ['src/im/socket.ts'],
+      },
+      missingReason: null,
+    });
+    assert.equal(conflict.statusLabel, '文档与代码冲突 · 待确认');
+    assert.equal(conflict.canOneClickConfirm, false);
+    assert.equal(conflict.canAlignWithAi, true);
+    assert.equal(containsMachineText(conflict.conflict!.doc), false);
+    assert.equal(containsMachineText(conflict.conflict!.code), false);
+
+    const missing = toGuideLayerView({
+      targetId: null,
+      statement: '',
+      status: 'missing',
+      sourceKinds: [],
+      basis: '',
+      paths: [],
+      confirmation: null,
+      conflict: null,
+      missingReason: '仓库中未找到方案线索，已调查材料也不足以推演核心思路',
+    });
+    assert.equal(missing.statusLabel, '缺失');
+    assert.equal(missing.statement, '');
+    assert.ok(missing.missingReason.length > 0);
+    assert.equal(missing.canOneClickConfirm, false);
+    assert.equal(missing.canAlignWithAi, true);
+    assert.equal(missing.alignActionLabel, '补全脉络');
+
+    // 2) 旧快照缺少 understanding.rationale 时只显示「尚未建立设计脉络」与补全指令，不编造文字
+    const legacyIr: StatechartIR = {
+      ...communityIr,
+      understanding: { ...communityIr.understanding!, rationale: undefined },
+    };
+    const legacyGuide = buildPanoramaGuide(legacyIr);
+    assert.equal(legacyGuide.hasRationale, false);
+    assert.equal(legacyGuide.emptyPrompt, MISSING_RATIONALE_PROMPT);
+    assert.equal(legacyGuide.cards.length, 0);
+    assert.equal(legacyGuide.clarifyCommand, '/bw clarify');
+    const legacyStrip = buildModuleRationaleStrip(legacyIr, 'posts');
+    assert.equal(legacyStrip.hasRationale, false);
+    assert.equal(legacyStrip.emptyPrompt, MISSING_RATIONALE_PROMPT);
+    assert.equal(legacyStrip.clarifyCommand, '/bw clarify posts');
+
+    // 3) 完整全景导读、待确认汇总、上下游交接与四环脉络条均不含内部编号、源码路径与自证套话
+    const richIr: StatechartIR = {
+      ...communityIr,
+      understanding: {
+        ...communityIr.understanding!,
+        rationale: {
+          ...communityIr.understanding!.rationale!,
+          summary: {
+            pendingCount: 3,
+            inferredCount: 2,
+            conflictCount: 1,
+            confirmedCount: 4,
+            missingCount: 2,
+            staleDocCount: 1,
+            residueCount: 1,
+            driftCount: 0,
+          },
+          modules: communityIr.understanding!.rationale!.modules.map((m) =>
+            m.moduleId === 'posts'
+              ? {
+                  ...m,
+                  solution: {
+                    targetId: 'rationale-posts-solution',
+                    statement: '帖子先审后发，审核通过才可发布（c-review@1，经机械校验通过）',
+                    status: 'confirmed',
+                    sourceKinds: ['owner'],
+                    basis: '负责人已确认',
+                    paths: ['src/posts/publish.py'],
+                    confirmation: { actor: 'Owner', date: '2026-12-01T00:00:00Z' },
+                    conflict: null,
+                    missingReason: null,
+                  },
+                  design: {
+                    targetId: 'rationale-posts-design',
+                    statement: '禁止从草稿绕过审核直接发布（post-lifecycle#p-legacy，DRIFT）',
+                    status: 'inferred',
+                    sourceKinds: ['inference'],
+                    basis: '依据 src/posts/guard.py 推演',
+                    paths: ['src/posts/guard.py'],
+                    confirmation: null,
+                    conflict: null,
+                    missingReason: null,
+                  },
+                  implementation: {
+                    ...m.implementation,
+                    residues: [{ unitId: 'unit-legacy-pub', name: '旧直发入口 CLEANUP_PLANNED', paths: ['src/posts/legacy.py'] }],
+                    staleDocs: [{ targetId: 'rationale-posts-solution', statement: '旧文档 `docs/old.md` 允许直发', paths: ['docs/old.md'], reason: '过期' }],
+                  },
+                }
+              : m,
+          ),
+        },
+      },
+    };
+    const guide = buildPanoramaGuide(richIr);
+    assert.equal(guide.hasRationale, true);
+    assert.equal(guide.pendingBanner?.text, '3 处设计脉络待确认（含 1 处文档与代码冲突）');
+    // diet -> posts -> im 交接顺序与微缩上下游
+    const postsCard = guide.cards.find((c) => c.moduleId === 'posts')!;
+    assert.deepEqual(postsCard.neighbors.upstreamNames, ['饮食适配']);
+    assert.deepEqual(postsCard.neighbors.downstreamNames, ['即时通讯']);
+    assert.match(postsCard.selfCheckPrompt || '', /1 处旧方案残留待清理/);
+
+    for (const line of guideVisibleTexts(guide)) {
+      assert.equal(containsMachineText(line), false, `导读可见文案含机器代号或路径: "${line}"`);
+    }
+    const strip = buildModuleRationaleStrip(richIr, 'posts');
+    assert.equal(strip.rings.length, 3);
+    for (const line of stripVisibleTexts(strip)) {
+      assert.equal(containsMachineText(line), false, `脉络条可见文案含机器代号或路径: "${line}"`);
+    }
+
+    // 导读联动高亮纯函数计算
+    const modFocus = computeGuideFocus(richIr, { kind: 'module', moduleId: 'posts' })!;
+    assert.equal(modFocus.moduleIds.has('posts'), true);
+    assert.equal(modFocus.moduleIds.has('im'), true);
+    assert.equal(modFocus.moduleIds.has('diet'), true);
+  });
+});

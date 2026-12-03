@@ -1,6 +1,7 @@
 """动态交互式蓝图服务（bw serve）、幂等复用、CSRF/Origin 防护、SSE 实时事件推送与离线 HTML 导出单测。"""
 import http.client
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -23,7 +25,9 @@ from boundwright.playground import initialize_playground  # noqa: E402
 from boundwright.server import (  # noqa: E402
     BlueprintLiveServer,
     ensure_daemon_server,
+    load_current_blueprint_payload,
     probe_running_server,
+    render_clean_inspector_bytes,
     server_info_path,
     stop_running_server,
 )
@@ -290,6 +294,384 @@ class LiveBlueprintServerTests(unittest.TestCase):
                 cli_out = ws / 'cli-offline.html'
                 self.assertEqual(0, bw_cli.main(['export-html', '--workspace', str(ws), '--output', str(cli_out), '--json']))
                 self.assertTrue(cli_out.is_file())
+
+    def test_blueprint_payload_hardening_summary_with_and_without_snapshot(self):
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-hardening-payload'
+            initialize_playground(output=ws)
+
+            # 1) 无硬化快照时省略 payload.workbench / hardening
+            payload_plain, _ = load_current_blueprint_payload(ws)
+            self.assertNotIn('workbench', payload_plain)
+            html_plain = render_clean_inspector_bytes(payload_plain).decode('utf-8')
+            m_plain = re.search(r'<script type="application/json" id="statechart-ir-data">(.*?)</script>', html_plain, re.S)
+            self.assertIsNotNone(m_plain)
+            self.assertNotIn('workbench', json.loads(m_plain.group(1)))
+
+            # 2) 存在硬化快照（含 active-hardening 与 black-box 模块及运行回执）时注入 payload.workbench.hardening
+            snap = ws / '.boundwright/hardening/snapshots/snapshot-00000001'
+            snap.mkdir(parents=True)
+            (ws / '.boundwright/hardening/CURRENT.json').write_text(
+                json.dumps({'directory': 'snapshots/snapshot-00000001', 'revision': 1}),
+                encoding='utf-8',
+            )
+            (snap / 'hardening-manifest.json').write_text(
+                json.dumps(
+                    {
+                        'contractVersion': '1.0',
+                        'manifestId': 'h-test',
+                        'modules': [
+                            {
+                                'moduleId': 'orders',
+                                'mode': 'active-hardening',
+                                'testSuites': {'tier1Unit': ['python3 -m unittest tests/test_orders.py']},
+                            },
+                            {
+                                'moduleId': 'coupons',
+                                'mode': 'active-hardening',
+                                'testSuites': {'tier1Unit': ['python3 -m unittest tests/test_coupons.py']},
+                            },
+                            {
+                                'moduleId': 'shared',
+                                'mode': 'black-box-protected-zone',
+                                'testSuites': {},
+                            },
+                        ],
+                    }
+                ),
+                encoding='utf-8',
+            )
+            (snap / 'run-receipts.json').write_text(
+                json.dumps(
+                    {
+                        'receipts': [
+                            {
+                                'command': 'python3 -m unittest tests/test_orders.py',
+                                'moduleIds': ['orders'],
+                                'exitCode': 0,
+                                'executedAt': '2026-12-01T08:00:00+00:00',
+                            },
+                            {
+                                'command': 'python3 -m unittest tests/test_coupons.py',
+                                'moduleIds': ['coupons'],
+                                'exitCode': 1,
+                                'executedAt': '2026-12-01T08:05:00+00:00',
+                            },
+                        ]
+                    }
+                ),
+                encoding='utf-8',
+            )
+
+            with BlueprintLiveServer(ws, poll_interval=0.2) as srv:
+                code, state_data = _http_json(srv, '/api/state')
+                self.assertEqual(200, code)
+                h_map = state_data['payload']['workbench']['hardening']
+                self.assertEqual(
+                    {'mode': 'active-hardening', 'lastRunPassed': True, 'lastRunAt': '2026-12-01T08:00:00+00:00'},
+                    h_map['orders'],
+                )
+                self.assertEqual(
+                    {'mode': 'active-hardening', 'lastRunPassed': False, 'lastRunAt': '2026-12-01T08:05:00+00:00'},
+                    h_map['coupons'],
+                )
+                self.assertEqual(
+                    {'mode': 'black-box-protected-zone', 'lastRunPassed': None, 'lastRunAt': None},
+                    h_map['shared'],
+                )
+
+                html_code, html_raw = _srv_request(srv, '/')
+                self.assertEqual(200, html_code)
+                m_live = re.search(
+                    r'<script type="application/json" id="statechart-ir-data">(.*?)</script>',
+                    html_raw.decode('utf-8'),
+                    re.S,
+                )
+                self.assertIsNotNone(m_live)
+                embedded = json.loads(m_live.group(1))
+                self.assertTrue(embedded['workbench']['hardening']['orders']['lastRunPassed'])
+                self.assertIsNone(embedded['workbench']['hardening']['shared']['lastRunPassed'])
+
+    def test_workpack_endpoints_csrf_confirm_launch_sse_watch_and_offline_export(self):
+        import re
+        from boundwright.workpacks import save_workpack_config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-workpacks-live'
+            initialize_playground(output=ws)
+            save_workpack_config(ws, adapter='builtin')
+
+            with BlueprintLiveServer(ws, poll_interval=0.08) as srv:
+                meta = json.loads(server_info_path(ws).read_text(encoding='utf-8'))
+                token = meta['csrfToken']
+                csrf_hdr = {'X-BW-CSRF-Token': token}
+
+                # 1) GET / 与 GET /api/state 包含 workpacks 与 workpackAdapter，桥接监听含 workpack.updated
+                html_code, html_raw = _srv_request(srv, '/')
+                self.assertEqual(200, html_code)
+                html_txt = html_raw.decode('utf-8')
+                self.assertIn('"workpack.updated"', html_txt)
+                self.assertIn('"workpackAdapter"', html_txt)
+
+                st_code, st_body = _http_json(srv, '/api/state')
+                self.assertEqual(200, st_code)
+                self.assertEqual([], st_body['workpacks'])
+                self.assertEqual('builtin', st_body['workpackAdapter']['selected'])
+                self.assertTrue(st_body['workpackAdapter']['configured'])
+                self.assertIn('openspecAvailable', st_body['workpackAdapter'])
+
+                # 2) 写接口缺失 CSRF 一律 403 拒绝
+                self.assertEqual(
+                    403,
+                    _http_json(srv, '/api/workpacks', method='POST', body={'title': '无令牌', 'kind': 'fix'})[0],
+                )
+                self.assertEqual(
+                    403,
+                    _http_json(srv, '/api/workpacks/demo/confirm', method='POST', body={'gate': 'scope'})[0],
+                )
+                self.assertEqual(
+                    403,
+                    _http_json(srv, '/api/workpacks/demo/launch', method='POST', body={})[0],
+                )
+
+                # 建立 SSE 连接验证创建、确认与修改 tasks.md 均推送 workpack.updated
+                received_wp_events: list[dict] = []
+                sse_ready = threading.Event()
+                stop_reader = threading.Event()
+
+                def _read_sse():
+                    stream, conn = _open_sse_stream(srv)
+                    try:
+                        cur_event = ''
+                        while not stop_reader.is_set():
+                            line = stream.readline().decode('utf-8')
+                            if not line:
+                                break
+                            line = line.rstrip('\r\n')
+                            if line.startswith('event:'):
+                                cur_event = line.split(':', 1)[1].strip()
+                            elif line.startswith('data:'):
+                                data_obj = json.loads(line.split(':', 1)[1].strip())
+                                if cur_event == 'connected':
+                                    sse_ready.set()
+                                elif cur_event == 'workpack.updated':
+                                    received_wp_events.append(data_obj)
+                    finally:
+                        try:
+                            stream.close()
+                        except Exception:
+                            pass
+                        if conn is not None:
+                            conn.close()
+
+                reader_t = threading.Thread(target=_read_sse, daemon=True)
+                reader_t.start()
+                self.assertTrue(sse_ready.wait(timeout=3.0))
+
+                # 3) 创建工作包（201）、非法参数（400）、重名冲突（409）
+                c_bad, _ = _http_json(srv, '/api/workpacks', method='POST', headers=csrf_hdr, body={'title': '', 'kind': 'fix'})
+                self.assertEqual(400, c_bad)
+
+                c_ok, created_res = _http_json(
+                    srv,
+                    '/api/workpacks',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={
+                        'title': '修复订单重复退券',
+                        'kind': 'fix',
+                        'name': 'fix-refund-dup',
+                        'origin': {'moduleIds': ['orders'], 'summary': '取消流转存在重复退券偏差'},
+                    },
+                )
+                self.assertEqual(201, c_ok, created_res)
+                self.assertEqual('created', created_res['status'])
+                wp = created_res['workpack']
+                self.assertEqual('assess', wp['stage'])
+
+                c_dup, _ = _http_json(
+                    srv,
+                    '/api/workpacks',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'title': '同名', 'kind': 'fix', 'name': 'fix-refund-dup'},
+                )
+                self.assertEqual(409, c_dup)
+
+                # 4) 门禁确认：不存在 404，前置不满足 409，补齐评估与规格后依次 200 通过
+                self.assertEqual(
+                    404,
+                    _http_json(srv, '/api/workpacks/no-such-wp/confirm', method='POST', headers=csrf_hdr, body={'gate': 'scope'})[0],
+                )
+                c_pre, pre_body = _http_json(
+                    srv,
+                    '/api/workpacks/fix-refund-dup/confirm',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'gate': 'scope'},
+                )
+                self.assertEqual(409, c_pre)
+                self.assertIn('影响评估', pre_body['error'])
+
+                wp_dir = ws / wp['location']
+                (wp_dir / 'brief.md').write_text('# 影响评估\n波及 `orders` 与退券流程。\n', encoding='utf-8')
+                (wp_dir / 'spec.md').write_text('# 规格\n同一订单仅允许退券一次。\n', encoding='utf-8')
+
+                c_scope, scope_res = _http_json(
+                    srv,
+                    '/api/workpacks/fix-refund-dup/confirm',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'gate': 'scope', 'by': 'owner'},
+                )
+                self.assertEqual(200, c_scope, scope_res)
+                self.assertEqual('spec', scope_res['workpack']['stage'])
+
+                c_spec, spec_res = _http_json(
+                    srv,
+                    '/api/workpacks/fix-refund-dup/confirm',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'gate': 'spec', 'by': 'owner'},
+                )
+                self.assertEqual(200, c_spec, spec_res)
+                self.assertEqual('build', spec_res['workpack']['stage'])
+
+                # 5) 拉起会话：无宿主凭证时回退返回可复制短指令 `/bw workpack fix-refund-dup`
+                auth_file = ws / '.boundwright/runtime/host-auth.json'
+                if auth_file.is_file():
+                    auth_file.unlink()
+                with mock.patch.dict(os.environ, {'ANTIGRAVITY_LS_ADDRESS': '', 'ANTIGRAVITY_CSRF_TOKEN': ''}, clear=False):
+                    c_launch, launch_res = _http_json(
+                        srv,
+                        '/api/workpacks/fix-refund-dup/launch',
+                        method='POST',
+                        headers=csrf_hdr,
+                        body={},
+                    )
+                self.assertEqual(200, c_launch, launch_res)
+                self.assertFalse(launch_res['launched'])
+                self.assertEqual('copy-command-fallback', launch_res['channel'])
+                self.assertEqual('/bw workpack fix-refund-dup', launch_res['shortCommand'])
+
+                # 6) 修改磁盘 tasks.md 后 BlueprintHub 自动轮询感知并广播 workpack.updated
+                prev_count = len(received_wp_events)
+                time.sleep(0.02)
+                (wp_dir / 'tasks.md').write_text(
+                    '# 任务\n- [x] 1.1 编写退券幂等测试\n- [ ] 1.2 实现幂等校验\n',
+                    encoding='utf-8',
+                )
+                deadline = time.monotonic() + 3.0
+                matched_update = None
+                while time.monotonic() < deadline:
+                    for ev_payload in received_wp_events[prev_count:]:
+                        items = ev_payload.get('workpacks') or []
+                        if items and items[0]['progress'] == {'tasksDone': 1, 'tasksTotal': 2}:
+                            matched_update = items[0]
+                            break
+                    if matched_update is not None:
+                        break
+                    time.sleep(0.05)
+                stop_reader.set()
+                self.assertIsNotNone(matched_update, f'未收到 tasks.md 更新后的 workpack.updated 事件: {received_wp_events}')
+
+                # 7) 离线 HTML 导出内嵌 payload.workbench.workpacks 并通过 check_offline_html 校验
+                out_offline = ws / 'offline-with-workpacks.html'
+                exp_code, exp_res = _http_json(
+                    srv,
+                    '/api/export-html',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'outputPath': str(out_offline)},
+                )
+                self.assertEqual(200, exp_code, exp_res)
+                raw_offline = out_offline.read_text(encoding='utf-8')
+                m_off = re.search(r'<script type="application/json" id="statechart-ir-data">(.*?)</script>', raw_offline, re.S)
+                self.assertIsNotNone(m_off)
+                off_payload = json.loads(m_off.group(1))
+                self.assertEqual(['fix-refund-dup'], [w['name'] for w in off_payload['workbench']['workpacks']])
+
+    def test_rationale_launch_endpoint_host_dispatch_fallback_and_csrf_protection(self):
+        import io
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-rationale-launch'
+            initialize_playground(output=ws)
+
+            captured_reqs: list[dict] = []
+
+            class _FakeResp:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+                def read(self) -> bytes:
+                    return json.dumps({'conversation': {'id': 'conv-rationale-01'}}).encode('utf-8')
+
+            def _fake_opener(req, timeout=5.0):
+                captured_reqs.append({
+                    'url': req.full_url,
+                    'body': json.loads(req.data.decode('utf-8')),
+                })
+                return _FakeResp()
+
+            with BlueprintLiveServer(ws, poll_interval=0.2, session_opener=_fake_opener) as srv:
+                token = srv.hub.csrf_token
+                csrf_hdr = {'X-BW-CSRF-Token': token}
+
+                # 1) 缺 CSRF Token 或跨源 Origin 一律 403 拒绝
+                c_no_csrf, _ = _http_json(srv, '/api/rationale/launch', method='POST', body={'moduleIds': ['orders']})
+                self.assertEqual(403, c_no_csrf)
+                c_bad_origin, _ = _http_json(
+                    srv,
+                    '/api/rationale/launch',
+                    method='POST',
+                    headers={**csrf_hdr, 'Origin': 'http://evil.example.com'},
+                    body={'moduleIds': ['orders']},
+                )
+                self.assertEqual(403, c_bad_origin)
+
+                # 2) 无宿主凭证时回退返回可复制短指令（集中对齐与指定模块两种形式）
+                auth_file = ws / '.boundwright/runtime/host-auth.json'
+                if auth_file.is_file():
+                    auth_file.unlink()
+                with mock.patch.dict(os.environ, {'ANTIGRAVITY_LS_ADDRESS': '', 'ANTIGRAVITY_CSRF_TOKEN': ''}, clear=False):
+                    c_fb_all, res_fb_all = _http_json(srv, '/api/rationale/launch', method='POST', headers=csrf_hdr, body={})
+                    c_fb_mod, res_fb_mod = _http_json(
+                        srv, '/api/rationale/launch', method='POST', headers=csrf_hdr, body={'moduleIds': ['orders']}
+                    )
+                self.assertEqual(200, c_fb_all, res_fb_all)
+                self.assertFalse(res_fb_all['launched'])
+                self.assertEqual('copy-command-fallback', res_fb_all['channel'])
+                self.assertEqual('/bw clarify', res_fb_all['shortCommand'])
+                self.assertEqual(200, c_fb_mod, res_fb_mod)
+                self.assertFalse(res_fb_mod['launched'])
+                self.assertEqual('/bw clarify orders', res_fb_mod['shortCommand'])
+
+                # 3) 存在宿主凭证时自动拉起会话并注入 `/bw clarify orders coupons`
+                auth_file.parent.mkdir(parents=True, exist_ok=True)
+                auth_file.write_text(
+                    json.dumps({'lsAddress': '127.0.0.1:49999', 'csrfToken': 'ls-secret'}),
+                    encoding='utf-8',
+                )
+                c_ok, res_ok = _http_json(
+                    srv,
+                    '/api/rationale/launch',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'moduleIds': ['orders', 'coupons']},
+                )
+                self.assertEqual(200, c_ok, res_ok)
+                self.assertTrue(res_ok['launched'])
+                self.assertEqual('conv-rationale-01', res_ok['conversationId'])
+                self.assertEqual('/bw clarify orders coupons', res_ok['shortCommand'])
+                self.assertEqual(1, len(captured_reqs))
+                self.assertIn('/bw clarify orders coupons', json.dumps(captured_reqs[0]['body'], ensure_ascii=False))
 
 
 if __name__ == '__main__':

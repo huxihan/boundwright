@@ -38,6 +38,14 @@ INTENT_STATUSES = (
     'blocked-baseline',
     'failed',
 )
+RATIONALE_DECISIONS = (
+    'confirm',
+    'refine',
+    'adopt-doc',
+    'adopt-code',
+    'defer',
+)
+RATIONALE_CHANNELS = ('ui', 'conversation')
 
 
 class IntentError(ValueError):
@@ -212,6 +220,85 @@ def _hash_existing_files(ws: Path, rel_paths: list[str]) -> dict[str, str]:
     return result
 
 
+def _ir_rationale_targets(latest_ir: dict | None) -> tuple[set[str], dict[str, list[str]]]:
+    """从最新蓝图 IR 提取冲突态脉络目标集合及 targetId -> moduleIds 映射。"""
+    conflicts: set[str] = set()
+    target_modules: dict[str, list[str]] = {}
+    if not isinstance(latest_ir, dict):
+        return conflicts, target_modules
+    rat = ((latest_ir.get('understanding') or {}).get('rationale')) or {}
+    all_mids = [str(m['id']) for m in latest_ir.get('modules', ()) if isinstance(m, dict) and m.get('id')]
+    proj = rat.get('project') or {}
+    for k in ('problem', 'approach', 'design'):
+        layer = proj.get(k)
+        if isinstance(layer, dict) and layer.get('targetId'):
+            tid = str(layer['targetId'])
+            target_modules[tid] = list(all_mids)
+            if layer.get('status') == 'conflict':
+                conflicts.add(tid)
+    for mod in rat.get('modules') or ():
+        if not isinstance(mod, dict) or not mod.get('moduleId'):
+            continue
+        mid = str(mod['moduleId'])
+        for k in ('requirement', 'solution', 'design'):
+            layer = mod.get(k)
+            if isinstance(layer, dict) and layer.get('targetId'):
+                tid = str(layer['targetId'])
+                target_modules[tid] = [mid]
+                if layer.get('status') == 'conflict':
+                    conflicts.add(tid)
+    return conflicts, target_modules
+
+
+def _validate_clarify_payload(payload: dict | None, *, latest_ir: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """校验 clarify-understanding 载荷（支持 clarifications 与 rationaleDecisions，至少含一类）。"""
+    if not isinstance(payload, dict):
+        raise IntentError('clarify-understanding 意图单缺少有效 payload 对象')
+    raw_clar = payload.get('clarifications')
+    raw_rat = payload.get('rationaleDecisions')
+    if raw_clar is not None and not isinstance(raw_clar, list):
+        raise IntentError('payload.clarifications 必须为数组')
+    if raw_rat is not None and not isinstance(raw_rat, list):
+        raise IntentError('payload.rationaleDecisions 必须为数组')
+    clarifications = list(raw_clar or ())
+    rationale_decisions = list(raw_rat or ())
+    if not clarifications and not rationale_decisions:
+        raise IntentError('clarify-understanding 意图单须至少包含 payload.clarifications 或 payload.rationaleDecisions 条目')
+
+    default_channel = payload.get('channel')
+    if default_channel is not None and default_channel not in RATIONALE_CHANNELS:
+        raise IntentError(f'不支持的设计脉络确认通道: {default_channel!r}')
+
+    ir_conflicts, _ = _ir_rationale_targets(latest_ir)
+    for idx, item in enumerate(rationale_decisions):
+        if not isinstance(item, dict):
+            raise IntentError(f'payload.rationaleDecisions[{idx}] 必须为对象')
+        tid = str(item.get('targetId') or '').strip()
+        if not tid:
+            raise IntentError(f'payload.rationaleDecisions[{idx}] 缺少 targetId')
+        dec = str(item.get('decision') or '').strip()
+        if dec not in RATIONALE_DECISIONS:
+            raise IntentError(
+                f"不支持的设计脉络决策类型: {dec!r}（可选: {', '.join(RATIONALE_DECISIONS)}）"
+            )
+        ch = item.get('channel') or default_channel
+        if ch is not None and ch not in RATIONALE_CHANNELS:
+            raise IntentError(f'不支持的设计脉络确认通道: {ch!r}')
+        owner_reply = str(item.get('ownerReply') or '').strip()
+        # 对话通道决策（显式 channel=conversation，或需 AI 归纳的 refine / adopt-doc / adopt-code）必须附负责人原话
+        if (ch == 'conversation' or dec in ('refine', 'adopt-doc', 'adopt-code')) and not owner_reply:
+            raise IntentError(
+                f'对话通道的设计脉络决策（{tid}: {dec}）必须附带负责人原话 ownerReply'
+            )
+        if dec == 'refine' and not str(item.get('statement') or '').strip():
+            raise IntentError(f'脉络项 {tid} 的 refine 决策必须提供修正后的陈述 statement')
+        if dec == 'confirm' and tid in ir_conflicts:
+            raise IntentError(
+                f'脉络项 {tid} 存在文档与代码冲突，不支持直接 confirm，须经对齐判定 adopt-doc 或 adopt-code'
+            )
+    return clarifications, rationale_decisions
+
+
 def create_intent(
     workspace_root: Path | str,
     *,
@@ -236,15 +323,29 @@ def create_intent(
         if bp_info and bp_info.get('statechartIr')
         else None
     )
+    if kind == 'clarify-understanding':
+        _validate_clarify_payload(payload, latest_ir=latest_ir if isinstance(latest_ir, dict) else None)
+
     model_binding = copy.deepcopy(latest_ir.get('model')) if isinstance(latest_ir, dict) and isinstance(latest_ir.get('model'), dict) else None
     starting_ir_path = bp_info.get('statechartIr') if bp_info else None
 
     t_mods = sorted(set(target_modules or ()))
     if not t_mods and isinstance(payload, dict):
+        inferred_mods: set[str] = set()
         if isinstance(payload.get('decisions'), list):
-            t_mods = sorted({d['moduleId'] for d in payload['decisions'] if isinstance(d, dict) and d.get('moduleId')})
-        elif isinstance(payload.get('clarifications'), list):
-            t_mods = sorted({c['moduleId'] for c in payload['clarifications'] if isinstance(c, dict) and c.get('moduleId')})
+            inferred_mods.update(d['moduleId'] for d in payload['decisions'] if isinstance(d, dict) and d.get('moduleId'))
+        if isinstance(payload.get('clarifications'), list):
+            inferred_mods.update(c['moduleId'] for c in payload['clarifications'] if isinstance(c, dict) and c.get('moduleId'))
+        if isinstance(payload.get('rationaleDecisions'), list):
+            _, target_mod_map = _ir_rationale_targets(latest_ir if isinstance(latest_ir, dict) else None)
+            for item in payload['rationaleDecisions']:
+                if not isinstance(item, dict):
+                    continue
+                if item.get('moduleId'):
+                    inferred_mods.add(str(item['moduleId']))
+                tid = str(item.get('targetId') or '').strip()
+                inferred_mods.update(target_mod_map.get(tid, ()))
+        t_mods = sorted(inferred_mods)
 
     auto_allowed, auto_protected = _collect_scope_bounds(ws, t_mods, latest_ir if isinstance(latest_ir, dict) else None)
     final_allowed = sorted(set(allowed_paths if allowed_paths is not None else auto_allowed))
@@ -254,9 +355,17 @@ def create_intent(
     idir = intents_dir(ws)
     intent_id = _next_intent_id(idir)
     now_ts = _utc_now()
+    has_rationale_only = bool(
+        kind == 'clarify-understanding'
+        and isinstance(payload, dict)
+        and payload.get('rationaleDecisions')
+        and not payload.get('clarifications')
+    )
     default_titles = {
         'scope-quickstart': '单模块极速破冰范围锁定',
-        'clarify-understanding': '无主实现（ORPHAN_IMPL）业务意图澄清回流',
+        'clarify-understanding': (
+            '设计脉络确认与三方对账回流' if has_rationale_only else '无主实现（ORPHAN_IMPL）业务意图澄清回流'
+        ),
         'approve-and-harden': '模块治理挡位拍板与硬化落地',
         'implement-solutions': '蓝图偏差修复与架构改造执行',
     }
@@ -377,13 +486,14 @@ def build_tolerant_readiness_request(model: dict, module_ids: list[str], *, sour
     """构造蓝图范围就绪请求：自动将未确认的 ORPHAN_IMPL 候选推断与开放待办问题标记为显式非阻塞排除项。"""
     ensure_module_scripts_on_path('understanding-model', 'document-expression')
     from understanding_model_api import current, ref
-    from document_expression_api import request_for
+    from document_expression_api import rationale_scope, request_for
 
     mids = set(module_ids)
+    rat_scope = rationale_scope(model)
     unconfirmed_claims = {
         ref(c)
         for c in current(model['claims'])
-        if (set(c['moduleIds']) & mids) and c['review']['status'] != 'confirmed'
+        if ref(c) not in rat_scope and (set(c['moduleIds']) & mids) and c['review']['status'] != 'confirmed'
     }
     excluded: list[tuple[str, str]] = [
         (cref, '待澄清或历史候选推断，作为蓝图 ORPHAN_IMPL 待办展示，不混入正式契约')
@@ -391,7 +501,7 @@ def build_tolerant_readiness_request(model: dict, module_ids: list[str], *, sour
     ]
     for grp in ('elements', 'relations'):
         for obj in current(model[grp]):
-            if not (set(obj['moduleIds']) & mids):
+            if ref(obj) in rat_scope or not (set(obj['moduleIds']) & mids):
                 continue
             if set(obj.get('claimRefs', ())) & unconfirmed_claims and all(r in unconfirmed_claims for r in obj.get('claimRefs', ())):
                 excluded.append((ref(obj), '仅绑定未确认候选推断的代码单元/关系，交由项目理解待办澄清'))
@@ -437,8 +547,607 @@ def _locate_active_blueprint_and_model_dirs(ws: Path) -> tuple[Path, Path, Path 
     return bp_dir, m_dir, work_path
 
 
+def _ownership_unit_map(model: dict) -> dict[str, tuple[str, dict]]:
+    own = model.get('codeOwnership') or {}
+    units: dict[str, tuple[str, dict]] = {}
+    for bucket in ('owned', 'sharedInfra', 'entangledDrift'):
+        for u in own.get(bucket) or ():
+            if isinstance(u, dict) and u.get('id'):
+                units[str(u['id'])] = (bucket, u)
+    return units
+
+
+def _prepare_rationale_work_updates(
+    model: dict,
+    work: dict,
+    rationale_decisions: list[dict],
+    *,
+    model_rev: int,
+) -> list[dict]:
+    """在 `receive_work` 之前校验并把设计脉络决策写入模块 2 `work` 记录，返回供模型层回写的执行计划。"""
+    from understanding_model_api import current, ref
+    from document_expression_api import rationale_only_claim_refs
+
+    if not rationale_decisions:
+        return []
+
+    cur_rationale = {
+        e['id']: e
+        for e in current(model['elements'])
+        if e.get('kind') == 'rationale'
+    }
+    cur_claims = {c['id']: c for c in current(model['claims'])}
+    claims_by_ref = {ref(c): c for c in model['claims']}
+    own_units = _ownership_unit_map(model)
+    rat_only_refs = rationale_only_claim_refs(model)
+    shared_entry_ids = {
+        b['entryRef'].split('@', 1)[0]
+        for c in current(model['claims'])
+        if ref(c) not in rat_only_refs
+        for b in c.get('basis', ())
+    }
+
+    # 先完整校验所有决策，确保任一非法输入都不会污染 work/model
+    for item in rationale_decisions:
+        tid = str(item['targetId']).strip()
+        dec = str(item['decision']).strip()
+        if tid not in cur_rationale:
+            raise IntentError(f'找不到设计脉络目标元素: {tid}')
+        el = cur_rationale[tid]
+        conflict_refs = list((el.get('details') or {}).get('conflictClaimRefs') or ())
+        if dec == 'confirm' and conflict_refs:
+            raise IntentError(
+                f'脉络项 {tid} 存在文档与代码冲突，不支持直接 confirm，须经对齐判定 adopt-doc 或 adopt-code'
+            )
+        if dec == 'adopt-doc' and not conflict_refs and not el.get('claimRefs'):
+            raise IntentError(f'脉络项 {tid} 缺少可采信的文档陈述')
+        for uid in item.get('cleanupUnitIds') or ():
+            if str(uid) not in own_units:
+                raise IntentError(f'找不到待清理代码单元: {uid}')
+
+    def _latest_work_entry(eid: str) -> dict | None:
+        cands = [e for e in work['entries'] if e['id'] == eid]
+        return max(cands, key=lambda x: x['version']) if cands else None
+
+    val_rank = {'current': 0, 'not-revalidated': 1, 'unknown': 2, 'stale': 3}
+    work_sources = {s['id']: s for s in work['sources']}
+    stamp = _utc_now()
+    ops: list[dict] = []
+
+    def _ensure_confirmed_entry(
+        old_cl: dict,
+        *,
+        src_id: str,
+        layer: str,
+        scope: str,
+        mids: list[str],
+        new_stmt: str | None,
+        idx_tag: str,
+    ) -> str:
+        dedicated_e: dict | None = None
+        if old_cl.get('basis'):
+            cand_eid = old_cl['basis'][0]['entryRef'].split('@', 1)[0]
+            cand_e = _latest_work_entry(cand_eid)
+            if cand_e is not None and (cand_e['kind'] in ('solution', 'design') or cand_eid not in shared_entry_ids):
+                dedicated_e = cand_e
+
+        orig_src_ids = [
+            r.split('#', 1)[-1]
+            for r in old_cl.get('sourceRefs', ())
+            if r.split('#', 1)[-1] in work_sources
+            and work_sources[r.split('#', 1)[-1]]['validity']['status'] != 'stale'
+        ]
+        if dedicated_e is not None:
+            if new_stmt is None and dedicated_e['validity']['status'] != 'stale':
+                dedicated_e['sourceRefs'] = list(dict.fromkeys([*dedicated_e['sourceRefs'], src_id]))
+                dedicated_e['review'] = {
+                    'status': 'confirmed',
+                    'sourceRefs': list(dict.fromkeys([*dedicated_e['review']['sourceRefs'], src_id])),
+                }
+                return ref(dedicated_e)
+            next_e = copy.deepcopy(dedicated_e)
+            next_e['version'] = dedicated_e['version'] + 1
+            if new_stmt is not None:
+                next_e['statement'] = new_stmt
+            next_e['sourceRefs'] = list(dict.fromkeys([*orig_src_ids, src_id]))
+            next_e['review'] = {'status': 'confirmed', 'sourceRefs': [src_id]}
+            next_e['freezeRefs'] = []
+            all_refs = (
+                next_e['sourceRefs']
+                + next_e['implementation']['sourceRefs']
+                + next_e['usage']['sourceRefs']
+                + next_e['planning']['sourceRefs']
+            )
+            worst = max(
+                (work_sources[s] for s in all_refs if s in work_sources),
+                key=lambda s: val_rank[s['validity']['status']],
+                default=None,
+            )
+            next_e['validity'] = (
+                copy.deepcopy(worst['validity'])
+                if worst and worst['validity']['status'] != 'current'
+                else {'status': 'current', 'reason': ''}
+            )
+            work['entries'].append(next_e)
+            work['revisions'].append({
+                'id': f"wrev-{dedicated_e['id']}-v{next_e['version']}-{idx_tag}",
+                'beforeRefs': [ref(dedicated_e)],
+                'afterRefs': [ref(next_e)],
+                'sourceRefs': [src_id],
+                'reason': '负责人在设计脉络对齐中修正或确认陈述',
+                'impactRefs': [],
+            })
+            return ref(next_e)
+
+        eid = f"re-{old_cl['id']}"
+        prev_e = _latest_work_entry(eid)
+        ekind = 'solution' if layer == 'solution' else ('design' if layer == 'design' else 'purpose')
+        raw_impl_srcs = [
+            r.split('#', 1)[-1]
+            for r in old_cl['implementation'].get('sourceRefs', ())
+            if r.split('#', 1)[-1] in work_sources
+            and work_sources[r.split('#', 1)[-1]]['validity']['status'] != 'stale'
+        ]
+        keep_impl = old_cl['implementation'].get('value') is not None and bool(raw_impl_srcs) and new_stmt is None
+        impl_u = (
+            {
+                'value': old_cl['implementation']['value'],
+                'reason': '',
+                'sourceRefs': raw_impl_srcs,
+                'scope': old_cl['implementation']['scope'],
+                'date': old_cl['implementation']['date'],
+            }
+            if keep_impl
+            else {
+                'value': None,
+                'reason': '设计脉络陈述由负责人确认',
+                'sourceRefs': [],
+                'scope': old_cl['scope'],
+                'date': stamp,
+            }
+        )
+        e_srcs = list(dict.fromkeys([*orig_src_ids, src_id]))
+        worst = max(
+            (work_sources[s] for s in [*e_srcs, *raw_impl_srcs] if s in work_sources),
+            key=lambda s: val_rank[s['validity']['status']],
+            default=None,
+        )
+        new_e = {
+            'id': eid,
+            'version': (prev_e['version'] + 1) if prev_e else 1,
+            'moduleId': mids[0] if scope == 'module' else None,
+            'kind': ekind,
+            'statement': new_stmt if new_stmt is not None else old_cl['statement'],
+            'scope': old_cl['scope'],
+            'sourceRefs': e_srcs,
+            'implementation': impl_u,
+            'usage': {'value': None, 'reason': '设计脉络不单独统计生产运行态', 'sourceRefs': [], 'scope': old_cl['scope'], 'date': stamp},
+            'planning': {'value': None, 'reason': '非未实现规划需求', 'sourceRefs': [], 'scope': old_cl['scope'], 'date': stamp},
+            'review': {'status': 'confirmed', 'sourceRefs': [src_id]},
+            'validity': (
+                copy.deepcopy(worst['validity'])
+                if worst and worst['validity']['status'] != 'current'
+                else {'status': 'current', 'reason': ''}
+            ),
+            'freezeRefs': [],
+            'relatedEntryRefs': [],
+            'relatedModuleIds': [] if scope == 'module' else list(mids),
+        }
+        work['entries'].append(new_e)
+        if prev_e is not None:
+            work['revisions'].append({
+                'id': f"wrev-{eid}-v{new_e['version']}-{idx_tag}",
+                'beforeRefs': [ref(prev_e)],
+                'afterRefs': [ref(new_e)],
+                'sourceRefs': [src_id],
+                'reason': '负责人在设计脉络对齐中更新陈述',
+                'impactRefs': [],
+            })
+        return ref(new_e)
+
+    for idx_r, item in enumerate(rationale_decisions, start=1):
+        tid = str(item['targetId']).strip()
+        dec = str(item['decision']).strip()
+        el = cur_rationale[tid]
+        det = el.get('details') or {}
+        scope = str(det['scope'])
+        layer = str(det['layer'])
+        mids = list(el['moduleIds'])
+        actor = str(item.get('actor') or '项目负责人').strip() or '项目负责人'
+        owner_reply = str(item.get('ownerReply') or '').strip()
+        src_id = f'owner-rationale-r{model_rev}-{idx_r}'
+
+        el_claim_objs = [
+            claims_by_ref[r]
+            for r in [*el.get('claimRefs', ()), *det.get('conflictClaimRefs', ())]
+            if r in claims_by_ref
+        ]
+        el_entry_ids = {
+            b['entryRef'].split('@', 1)[0]
+            for cl in el_claim_objs
+            for b in cl.get('basis', ())
+        }
+
+        if dec == 'defer':
+            defer_reason = str(item.get('reason') or item.get('statement') or owner_reply or '负责人暂不确定，保持待确认').strip()
+            src_stmt = f"暂缓确认脉络 {el['name']}：{defer_reason}"
+            if owner_reply and owner_reply not in src_stmt:
+                src_stmt += f'｜负责人原话：{owner_reply}'
+            src_obj = {
+                'id': src_id,
+                'kind': 'owner',
+                'actor': actor,
+                'date': stamp,
+                'scope': el['name'],
+                'statement': src_stmt,
+                'representation': 'summary' if owner_reply else 'original',
+                'synthetic': bool(work['synthetic']),
+                'intent': 'report',
+                'validity': {'status': 'current', 'reason': ''},
+                'inputRef': None,
+                'sourceRefs': [],
+            }
+            work['sources'].append(src_obj)
+            work_sources[src_id] = src_obj
+
+            matched_q = next(
+                (
+                    q for q in work['questions']
+                    if q['status'] != 'resolved'
+                    and ({r.split('@', 1)[0] for r in q.get('entryRefs', ())} & el_entry_ids or q['id'] == f'q-defer-{tid}')
+                ),
+                None,
+            )
+            if matched_q is not None:
+                matched_q['status'] = 'deferred'
+                matched_q['statusReason'] = defer_reason
+                matched_q['resolutionSourceRefs'] = list(dict.fromkeys([*matched_q.get('resolutionSourceRefs', ()), src_id]))
+            else:
+                work['questions'].append({
+                    'id': f'q-defer-{tid}',
+                    'question': f"设计脉络「{el['name']}」待确认",
+                    'reason': defer_reason,
+                    'impact': '保持原待确认状态，不改变现有模型结论',
+                    'neededFrom': '项目负责人',
+                    'scope': el['name'],
+                    'next': '待负责人后续对齐确认',
+                    'route': 'owner',
+                    'moduleIds': list(mids),
+                    'entryRefs': [ref(e) for eid in sorted(el_entry_ids) for e in [_latest_work_entry(eid)] if e is not None],
+                    'sourceRefs': [src_id],
+                    'relatedQuestionIds': [],
+                    'answer': {'value': None, 'reason': defer_reason, 'sourceRefs': [src_id], 'scope': el['name'], 'date': stamp},
+                    'status': 'deferred',
+                    'statusReason': defer_reason,
+                    'resolutionSourceRefs': [src_id],
+                })
+            ops.append({'decision': 'defer', 'targetId': tid})
+            continue
+
+        new_stmt = str(item.get('statement') or '').strip() if dec == 'refine' else None
+        summary_txt = new_stmt or (claims_by_ref[el['claimRefs'][0]]['statement'] if el.get('claimRefs') else el['name'])
+        src_stmt = (
+            f'AI 归纳负责人脉络决策（{dec}）：{summary_txt}｜负责人原话：{owner_reply}'
+            if owner_reply
+            else f'负责人在蓝图中一键确认设计脉络：{summary_txt}'
+        )
+        src_obj = {
+            'id': src_id,
+            'kind': 'owner',
+            'actor': actor,
+            'date': stamp,
+            'scope': el['name'],
+            'statement': src_stmt,
+            'representation': 'summary' if owner_reply else 'original',
+            'synthetic': bool(work['synthetic']),
+            'intent': 'confirm',
+            'validity': {'status': 'current', 'reason': ''},
+            'inputRef': None,
+            'sourceRefs': [],
+        }
+        work['sources'].append(src_obj)
+        work_sources[src_id] = src_obj
+
+        adopted_refs = list(el.get('claimRefs') or ())
+        conflict_refs = list(det.get('conflictClaimRefs') or ())
+        if dec == 'adopt-doc':
+            chosen_refs = conflict_refs or adopted_refs
+            stale_claim_targets: list[str] = []
+        elif dec == 'adopt-code':
+            chosen_refs = adopted_refs
+            stale_claim_targets = list(conflict_refs)
+        elif dec == 'refine':
+            chosen_refs = adopted_refs[:1]
+            stale_claim_targets = list(conflict_refs) if item.get('staleDocPaths') else []
+        else:  # confirm
+            chosen_refs = adopted_refs
+            stale_claim_targets = []
+
+        confirmed_plan: list[tuple[str, str, str | None]] = []
+        for cref in chosen_refs:
+            cl_id = cref.split('@', 1)[0]
+            old_cl = cur_claims[cl_id]
+            eref = _ensure_confirmed_entry(
+                old_cl,
+                src_id=src_id,
+                layer=layer,
+                scope=scope,
+                mids=mids,
+                new_stmt=new_stmt,
+                idx_tag=str(idx_r),
+            )
+            confirmed_plan.append((cl_id, eref, new_stmt))
+
+        stale_reason = f"负责人判定文档过期：{owner_reply or '现行实现已变更'}"
+        stale_claim_ids: list[str] = []
+        for dref in stale_claim_targets:
+            doc_id = dref.split('@', 1)[0]
+            stale_claim_ids.append(doc_id)
+            doc_cl = cur_claims[doc_id]
+            if doc_cl.get('basis'):
+                de_id = doc_cl['basis'][0]['entryRef'].split('@', 1)[0]
+                de = _latest_work_entry(de_id)
+                if de is not None and de_id not in shared_entry_ids:
+                    de['validity'] = {'status': 'stale', 'reason': stale_reason}
+
+        extra_stale_entries: list[tuple[str, str]] = []
+        explicit_stale_paths = [str(p).strip() for p in (item.get('staleDocPaths') or ()) if str(p).strip()]
+        covered_doc_parts: list[str] = []
+        for cid in stale_claim_ids:
+            covered_doc_parts.append(cur_claims[cid]['statement'])
+            for sref in cur_claims[cid].get('sourceRefs', ()):
+                s_obj = work_sources.get(sref.split('#', 1)[-1])
+                if s_obj:
+                    covered_doc_parts.extend([s_obj.get('scope', ''), s_obj.get('statement', '')])
+        covered_doc_text = ' '.join(covered_doc_parts)
+        for p_idx, doc_path in enumerate(explicit_stale_paths, start=1):
+            # 若工作记录中已有指向该文档路径的调查来源且未被现行有效条目使用，同步标为 stale
+            for s in work['sources']:
+                if s['kind'] == 'investigation' and (doc_path in s.get('scope', '') or doc_path in s.get('statement', '')):
+                    used_elsewhere = any(
+                        s['id'] in (e['sourceRefs'] + e['implementation']['sourceRefs'])
+                        for e in work['entries']
+                        if e['validity']['status'] != 'stale'
+                    )
+                    if not used_elsewhere:
+                        s['validity'] = {'status': 'stale', 'reason': stale_reason}
+            if doc_path in covered_doc_text and stale_claim_ids:
+                continue
+            se_id = f'stale-doc-r{model_rev}-{idx_r}-{p_idx}'
+            ekind = 'solution' if layer == 'solution' else 'design'
+            work['entries'].append({
+                'id': se_id,
+                'version': 1,
+                'moduleId': mids[0] if scope == 'module' else None,
+                'kind': ekind,
+                'statement': f'过期文档 `{doc_path}`：已由负责人判定过期并隔离',
+                'scope': doc_path,
+                'sourceRefs': [src_id],
+                'implementation': {'value': None, 'reason': '已判定为过期文档声称', 'sourceRefs': [], 'scope': doc_path, 'date': stamp},
+                'usage': {'value': None, 'reason': '过期文档不再采信', 'sourceRefs': [], 'scope': doc_path, 'date': stamp},
+                'planning': {'value': None, 'reason': '待清理工作包更新或移除文档', 'sourceRefs': [], 'scope': doc_path, 'date': stamp},
+                'review': {'status': 'proposed', 'sourceRefs': []},
+                'validity': {'status': 'stale', 'reason': f'{stale_reason}（{doc_path}）'},
+                'freezeRefs': [],
+                'relatedEntryRefs': [],
+                'relatedModuleIds': [] if scope == 'module' else list(mids),
+            })
+            extra_stale_entries.append((f'rc-{se_id}', f'{se_id}@1'))
+
+        # 对已被标为 stale 的条目，若其独占调查来源未被任何现行条目或解释来源引用，也将该调查来源标为 stale
+        live_used_srcs = {
+            r
+            for e in work['entries']
+            if e['validity']['status'] != 'stale'
+            for r in (e['sourceRefs'] + e['implementation']['sourceRefs'] + e['usage']['sourceRefs'] + e['planning']['sourceRefs'])
+        } | {
+            r
+            for s in work['sources']
+            if s['kind'] == 'interpretation' and s['validity']['status'] != 'stale'
+            for r in s.get('sourceRefs', ())
+        }
+        for cid in stale_claim_ids:
+            for sref in cur_claims[cid].get('sourceRefs', ()):
+                raw_sid = sref.split('#', 1)[-1]
+                s_obj = work_sources.get(raw_sid)
+                if s_obj and s_obj['kind'] == 'investigation' and raw_sid not in live_used_srcs:
+                    s_obj['validity'] = {'status': 'stale', 'reason': stale_reason}
+
+        cleanup_entries: list[tuple[str, str, str, list[str]]] = []
+        for uid in item.get('cleanupUnitIds') or ():
+            uid_s = str(uid)
+            bucket, unit = own_units[uid_s]
+            u_mid = (
+                unit['moduleId']
+                if bucket == 'owned'
+                else ([m for m in unit.get('moduleIds', ()) if m in mids] or list(unit.get('moduleIds', ())) or mids)[0]
+            )
+            u_paths = list(unit.get('paths') or ())
+            ce_id = f'cleanup-rationale-{uid_s}-r{model_rev}-{idx_r}'
+            work['entries'].append({
+                'id': ce_id,
+                'version': 1,
+                'moduleId': u_mid,
+                'kind': 'plan',
+                'statement': f"历史废弃待清理：代码单元 {uid_s}（{', '.join(u_paths) or uid_s}）属于旧方案残留，待清理",
+                'scope': el['name'],
+                'sourceRefs': [src_id],
+                'implementation': {
+                    'value': None,
+                    'reason': f"保留旧方案残留代码定位：{', '.join(u_paths) or uid_s}",
+                    'sourceRefs': [],
+                    'scope': el['name'],
+                    'date': stamp,
+                },
+                'usage': {'value': '已判定为旧方案遗留，待清理', 'reason': '', 'sourceRefs': [src_id], 'scope': el['name'], 'date': stamp},
+                'planning': {'value': '计划下线清理旧方案残留实现', 'reason': '', 'sourceRefs': [src_id], 'scope': el['name'], 'date': stamp},
+                'review': {'status': 'confirmed', 'sourceRefs': [src_id]},
+                'validity': {'status': 'current', 'reason': ''},
+                'freezeRefs': [],
+                'relatedEntryRefs': [],
+                'relatedModuleIds': [],
+            })
+            cleanup_entries.append((uid_s, u_mid, f'{ce_id}@1', u_paths))
+
+        for q in work['questions']:
+            if q['status'] != 'resolved' and ({r.split('@', 1)[0] for r in q.get('entryRefs', ())} & el_entry_ids):
+                q['status'] = 'resolved'
+                q['statusReason'] = f'负责人已完成设计脉络对齐判定（{dec}）'
+                q['resolutionSourceRefs'] = list(dict.fromkeys([*q.get('resolutionSourceRefs', ()), src_id]))
+                q['answer'] = {
+                    'value': owner_reply or summary_txt,
+                    'reason': '',
+                    'sourceRefs': [src_id],
+                    'scope': q['scope'],
+                    'date': stamp,
+                }
+                work['decisions'].append({
+                    'id': f"dec-rationale-r{model_rev}-{idx_r}-{q['id']}",
+                    'statement': f"设计脉络「{el['name']}」判定：{dec}",
+                    'reason': owner_reply or '负责人在蓝图确认',
+                    'scope': q['scope'],
+                    'date': stamp,
+                    'questionIds': [q['id']],
+                    'entryRefs': list(q.get('entryRefs', ())),
+                    'sourceRefs': [src_id],
+                })
+
+        ops.append({
+            'decision': dec,
+            'targetId': tid,
+            'confirmedPlan': confirmed_plan,
+            'staleClaimIds': stale_claim_ids,
+            'staleReason': stale_reason,
+            'extraStaleEntries': extra_stale_entries,
+            'cleanupEntries': cleanup_entries,
+        })
+    return ops
+
+
+def _apply_rationale_model_updates(
+    updated_model: dict,
+    work: dict,
+    new_iid: str,
+    ops: list[dict],
+) -> None:
+    """在 `receive_work` 之后将设计脉络确认、过期文档隔离与计划清理断言回写至模型。"""
+    from understanding_model_api import claim_from_entry, current, element, ref
+
+    if not ops:
+        return
+    work_sources = {s['id']: s for s in work['sources']}
+    work_entries = {ref(e): e for e in work['entries']}
+    own_units = _ownership_unit_map(updated_model)
+
+    for idx_op, op in enumerate(ops, start=1):
+        if op['decision'] == 'defer':
+            continue
+        tid = op['targetId']
+        dec = op['decision']
+        cur_claims = {c['id']: c for c in current(updated_model['claims'])}
+        cur_elements = {e['id']: e for e in current(updated_model['elements'])}
+        el = cur_elements[tid]
+        det = el.get('details') or {}
+
+        new_adopted_refs: list[str] = []
+        for cl_id, eref, new_stmt in op['confirmedPlan']:
+            prev_cl = cur_claims[cl_id]
+            entry_obj = work_entries[eref]
+            has_inv = any(work_sources.get(s, {}).get('kind') == 'investigation' for s in entry_obj['sourceRefs'])
+            if new_stmt is not None:
+                ckind = 'observed' if has_inv else 'reported'
+            elif prev_cl['kind'] == 'inferred':
+                ckind = 'inferred'
+            elif prev_cl['kind'] == 'observed' and has_inv:
+                ckind = 'observed'
+            else:
+                ckind = 'reported'
+            next_cl = claim_from_entry(updated_model, new_iid, eref, cl_id, kind=ckind)
+            next_cl['version'] = prev_cl['version'] + 1
+            if ckind == 'inferred':
+                next_cl['reason'] = prev_cl.get('reason') or 'AI 推演初稿已经负责人确认'
+            updated_model['claims'].append(next_cl)
+            updated_model['revisions'].append({
+                'id': f"rev-{cl_id}-v{next_cl['version']}-op{idx_op}",
+                'beforeRef': ref(prev_cl),
+                'afterRef': ref(next_cl),
+                'reason': f'设计脉络确认回写（{dec}）',
+            })
+            new_adopted_refs.append(ref(next_cl))
+
+        new_stale_refs: list[str] = list(det.get('staleClaimRefs') or ())
+        for doc_id in op['staleClaimIds']:
+            prev_doc = cur_claims[doc_id]
+            next_doc = copy.deepcopy(prev_doc)
+            next_doc['version'] = prev_doc['version'] + 1
+            next_doc['validity'] = {'status': 'stale', 'reason': op['staleReason']}
+            updated_model['claims'].append(next_doc)
+            updated_model['revisions'].append({
+                'id': f"rev-{doc_id}-v{next_doc['version']}-op{idx_op}",
+                'beforeRef': ref(prev_doc),
+                'afterRef': ref(next_doc),
+                'reason': '负责人判定文档过期并从有效脉络中隔离',
+            })
+            new_stale_refs.append(ref(next_doc))
+
+        for new_cid, eref in op['extraStaleEntries']:
+            stale_cl = claim_from_entry(updated_model, new_iid, eref, new_cid, kind='reported')
+            updated_model['claims'].append(stale_cl)
+            new_stale_refs.append(ref(stale_cl))
+
+        cur_elements = {e['id']: e for e in current(updated_model['elements'])}
+        for uid_s, u_mid, eref, _u_paths in op['cleanupEntries']:
+            clean_cid = f"c-{eref.split('@', 1)[0]}"
+            clean_cl = claim_from_entry(updated_model, new_iid, eref, clean_cid, kind='design-intent')
+            updated_model['claims'].append(clean_cl)
+            clean_ref = ref(clean_cl)
+            if uid_s in cur_elements and cur_elements[uid_s]['kind'] == 'code-unit':
+                prev_cu = cur_elements[uid_s]
+                next_cu = copy.deepcopy(prev_cu)
+                next_cu['version'] = prev_cu['version'] + 1
+                next_cu['claimRefs'] = list(dict.fromkeys([*prev_cu['claimRefs'], clean_ref]))
+                next_cu['definitionRefs'] = list(dict.fromkeys([*prev_cu['definitionRefs'], clean_ref]))
+                updated_model['elements'].append(next_cu)
+                updated_model['revisions'].append({
+                    'id': f"rev-{uid_s}-v{next_cu['version']}-op{idx_op}",
+                    'beforeRef': ref(prev_cu),
+                    'afterRef': ref(next_cu),
+                    'reason': '设计脉络对齐判定为旧方案残留待清理',
+                })
+            else:
+                _, unit_raw = own_units[uid_s]
+                updated_model['elements'].append(
+                    element(
+                        uid_s,
+                        'code-unit',
+                        unit_raw.get('name') or uid_s,
+                        [u_mid],
+                        [clean_ref],
+                        definition_refs=[clean_ref],
+                    )
+                )
+
+        next_el = copy.deepcopy(el)
+        next_el['version'] = el['version'] + 1
+        next_el['claimRefs'] = new_adopted_refs
+        next_el['definitionRefs'] = new_adopted_refs
+        next_el['details'] = {
+            'scope': det['scope'],
+            'layer': det['layer'],
+            'conflictClaimRefs': [],
+            'staleClaimRefs': list(dict.fromkeys(new_stale_refs)),
+        }
+        updated_model['elements'].append(next_el)
+        updated_model['revisions'].append({
+            'id': f"rev-{el['id']}-v{next_el['version']}-op{idx_op}",
+            'beforeRef': ref(el),
+            'afterRef': ref(next_el),
+            'reason': f'设计脉络对齐更新（{dec}）',
+        })
+
+
 def _apply_clarify_understanding(ws: Path, intent: dict) -> dict:
-    """将无主实现澄清意图单确定性回写至模块 2 工作记录、模块 3 标准模型与模块 4 蓝图快照。"""
+    """将无主实现澄清与设计脉络对齐意图单确定性回写至模块 2 工作记录、模块 3 标准模型与模块 4 蓝图快照。"""
     ensure_module_scripts_on_path('system-understanding', 'understanding-model', 'document-expression')
     from orphan_clustering import resolve_orphan_cluster
     from understanding_model_api import (
@@ -461,20 +1170,28 @@ def _apply_clarify_understanding(ws: Path, intent: dict) -> dict:
         evaluate_readiness,
         generate,
         load_blueprint,
-        request_for,
         save_blueprint,
     )
 
-    clarifications = (intent.get('payload') or {}).get('clarifications') or []
-    if not clarifications:
-        raise IntentError('clarify-understanding 意图单缺少 payload.clarifications 条目')
+    clarifications, rationale_decisions = _validate_clarify_payload(intent.get('payload') or {})
 
     bp_dir, m_dir, work_path = _locate_active_blueprint_and_model_dirs(ws)
     if not (bp_dir / 'CURRENT.json').is_file() or not (m_dir / 'CURRENT.json').is_file():
         # 若工作区尚未生成完整模型/蓝图存储，仅落盘澄清回执供下游建图读取
         out_path = intents_dir(ws) / f"{intent['intentId']}.clarified.json"
-        _atomic_write_json(out_path, {'intentId': intent['intentId'], 'clarifications': clarifications})
-        return {'mode': 'recorded-only', 'clarifiedPath': str(out_path), 'appliedCount': len(clarifications)}
+        _atomic_write_json(
+            out_path,
+            {
+                'intentId': intent['intentId'],
+                'clarifications': clarifications,
+                'rationaleDecisions': rationale_decisions,
+            },
+        )
+        return {
+            'mode': 'recorded-only',
+            'clarifiedPath': str(out_path),
+            'appliedCount': len(clarifications) + len(rationale_decisions),
+        }
 
     old_bp_files, bp_meta = load_blueprint(ws, bp_dir)
     old_ir = json.loads(old_bp_files['statechart-ir.json'])
@@ -486,6 +1203,12 @@ def _apply_clarify_understanding(ws: Path, intent: dict) -> dict:
     # 从模型最新 input 恢复上游模块 2 工作记录并逐条执行澄清沉淀
     latest_inp = model['inputs'][-1]
     work = json.loads(latest_inp['content'])
+    rationale_ops = _prepare_rationale_work_updates(
+        model,
+        work,
+        rationale_decisions,
+        model_rev=model_rev,
+    )
     for item in clarifications:
         cid = item['clusterId']
         decision = item['decision']
@@ -511,6 +1234,7 @@ def _apply_clarify_understanding(ws: Path, intent: dict) -> dict:
 
     updated_model, updated_tasks = receive_work(model, tasks, target_work_path)
     new_iid = updated_model['inputs'][-1]['id']
+    _apply_rationale_model_updates(updated_model, work, new_iid, rationale_ops)
 
     for idx_c, item in enumerate(clarifications, start=1):
         cid = item['clusterId']
@@ -652,11 +1376,15 @@ def _apply_clarify_understanding(ws: Path, intent: dict) -> dict:
             controlled_paths=intent['allowedPaths'],
             protected_paths=intent['protectedPaths'],
         )
+    rat_summary = ((new_ir.get('understanding') or {}).get('rationale') or {}).get('summary') or {}
     return {
         'mode': 'model-and-blueprint-updated',
         'modelRevision': saved_model['revision'],
         'blueprintRevision': new_bp_meta['revision'],
         'remainingOrphanCount': new_ir['understanding']['summary']['orphanUnitCount'],
+        'remainingPendingRationaleCount': rat_summary.get('pendingCount', 0),
+        'staleDocCount': rat_summary.get('staleDocCount', 0),
+        'residueCount': rat_summary.get('residueCount', 0),
         'blueprintDiff': diff,
     }
 
@@ -828,12 +1556,18 @@ def apply_intent(
         return {'status': 'completed', 'intent': intent, 'result': qs_res}
 
     if kind == 'clarify-understanding':
-        clar_res = _apply_clarify_understanding(ws, intent)
+        try:
+            clar_res = _apply_clarify_understanding(ws, intent)
+        except IntentError:
+            intent['status'] = 'failed'
+            intent['updatedAt'] = _utc_now()
+            _atomic_write_json(intent_path, intent)
+            raise
         intent['status'] = 'completed'
         intent['updatedAt'] = _utc_now()
         intent['executionSummary'] = clar_res
         _atomic_write_json(intent_path, intent)
-        if clar_res.get('blueprintDiff'):
+        if clar_res.get('blueprintDiff') is not None:
             append_live_event(
                 ws,
                 'snapshot.updated',
@@ -841,7 +1575,7 @@ def apply_intent(
                 module_ids=intent['targetModules'],
                 step='clarification-projected',
                 status='completed',
-                summary=f'无主实现澄清已回流生成新蓝图版本 r{clar_res.get("blueprintRevision")}',
+                summary=f'理解与设计脉络澄清已回流生成新蓝图版本 r{clar_res.get("blueprintRevision")}',
                 extra={'blueprintDiff': clar_res['blueprintDiff']},
             )
         append_live_event(
@@ -851,7 +1585,10 @@ def apply_intent(
             module_ids=intent['targetModules'],
             step='completed',
             status='completed',
-            summary=f'已完成无主实现业务意图澄清（剩余 ORPHAN_IMPL={clar_res.get("remainingOrphanCount", 0)}）',
+            summary=(
+                f"已完成理解与脉络澄清（剩余 ORPHAN_IMPL={clar_res.get('remainingOrphanCount', 0)}，"
+                f"待确认脉络={clar_res.get('remainingPendingRationaleCount', 0)}）"
+            ),
         )
         return {'status': 'completed', 'intent': intent, 'result': clar_res}
 
@@ -893,7 +1630,10 @@ def apply_intent(
     _atomic_write_json(exec_path, exec_packet)
     execution_result = {'executionPacketPath': str(exec_path), 'executionPacket': exec_packet}
 
-    if kind == 'approve-and-harden' and not (payload.get('selectedActionIds') or payload.get('selectedPrescriptionIds')):
+    # 工作包施工边界（payload.workpack）即使没有勾选方案也保持 running，使写前门禁按允许路径拦截
+    if kind == 'approve-and-harden' and not (
+        payload.get('selectedActionIds') or payload.get('selectedPrescriptionIds') or payload.get('workpack')
+    ):
         intent['status'] = 'completed'
         intent['updatedAt'] = _utc_now()
         intent['executionSummary'] = execution_result
@@ -923,3 +1663,163 @@ def apply_intent(
         summary=f'已生成受控改造施工包 {exec_path.name}，等待完成修改与最小回归验证',
     )
     return {'status': 'running', 'intent': intent, 'result': execution_result}
+
+
+def _format_rationale_evidence(layer: dict) -> str:
+    status = layer.get('status')
+    if status == 'missing':
+        return str(layer.get('missingReason') or '尚未记录')
+    parts: list[str] = []
+    if layer.get('basis'):
+        parts.append(str(layer['basis']))
+    conflict = layer.get('conflict')
+    if isinstance(conflict, dict):
+        doc_paths = '、'.join(conflict.get('docPaths') or ())
+        code_paths = '、'.join(conflict.get('codePaths') or ())
+        parts.append(
+            f"文档声称：{conflict.get('doc', '')}" + (f'（{doc_paths}）' if doc_paths else '')
+            + f"；代码观察：{conflict.get('code', '')}" + (f'（{code_paths}）' if code_paths else '')
+        )
+    elif layer.get('paths'):
+        parts.append('证据路径：' + '、'.join(layer['paths']))
+    return '｜'.join(parts) or str(layer.get('statement') or '')
+
+
+def list_rationale_items(
+    workspace_root: Path | str,
+    *,
+    module_ids: list[str] | None = None,
+    pending_only: bool = False,
+) -> dict:
+    """读取当前工作区最新蓝图中的设计脉络投影及证据摘要（供 `bw rationale list` 与 `/bw clarify` 消费）。"""
+    ws = Path(workspace_root).resolve()
+    bp_info = locate_latest_blueprint(ws)
+    if not bp_info or not bp_info.get('statechartIr'):
+        return {
+            'status': 'ok',
+            'workspace': str(ws),
+            'hasRationale': False,
+            'project': None,
+            'modules': [],
+            'items': [],
+            'summary': {'pendingCount': 0, 'inferredCount': 0, 'conflictCount': 0, 'staleDocCount': 0, 'residueCount': 0},
+        }
+    ir = _read_json(Path(bp_info['statechartIr']))
+    rationale = ((ir.get('understanding') or {}).get('rationale')) if isinstance(ir, dict) else None
+    if not isinstance(rationale, dict):
+        return {
+            'status': 'ok',
+            'workspace': str(ws),
+            'hasRationale': False,
+            'project': None,
+            'modules': [],
+            'items': [],
+            'summary': {'pendingCount': 0, 'inferredCount': 0, 'conflictCount': 0, 'staleDocCount': 0, 'residueCount': 0},
+        }
+
+    filter_mods = {str(m).strip() for m in (module_ids or ()) if str(m).strip()}
+    pending_statuses = {'inferred', 'conflict', 'pending'}
+    items: list[dict] = []
+
+    proj = rationale.get('project') or {}
+    if not filter_mods:
+        for l_name, p_key in (('requirement', 'problem'), ('solution', 'approach'), ('design', 'design')):
+            layer = proj.get(p_key)
+            if not isinstance(layer, dict):
+                continue
+            if pending_only and layer.get('status') not in pending_statuses:
+                continue
+            items.append({
+                'scope': 'project',
+                'moduleId': None,
+                'moduleName': '项目整体',
+                'layer': l_name,
+                'targetId': layer.get('targetId'),
+                'status': layer.get('status'),
+                'statement': layer.get('statement', ''),
+                'sourceKinds': list(layer.get('sourceKinds') or ()),
+                'basis': layer.get('basis', ''),
+                'paths': list(layer.get('paths') or ()),
+                'conflict': copy.deepcopy(layer.get('conflict')),
+                'missingReason': layer.get('missingReason'),
+                'evidenceSummary': _format_rationale_evidence(layer),
+            })
+
+    filtered_modules: list[dict] = []
+    for mod in rationale.get('modules') or ():
+        if not isinstance(mod, dict):
+            continue
+        mid = str(mod.get('moduleId') or '')
+        if filter_mods and mid not in filter_mods:
+            continue
+        filtered_modules.append(mod)
+        for l_name in ('requirement', 'solution', 'design'):
+            layer = mod.get(l_name)
+            if not isinstance(layer, dict):
+                continue
+            if pending_only and layer.get('status') not in pending_statuses:
+                continue
+            items.append({
+                'scope': 'module',
+                'moduleId': mid,
+                'moduleName': mod.get('moduleName') or mid,
+                'layer': l_name,
+                'targetId': layer.get('targetId'),
+                'status': layer.get('status'),
+                'statement': layer.get('statement', ''),
+                'sourceKinds': list(layer.get('sourceKinds') or ()),
+                'basis': layer.get('basis', ''),
+                'paths': list(layer.get('paths') or ()),
+                'conflict': copy.deepcopy(layer.get('conflict')),
+                'missingReason': layer.get('missingReason'),
+                'evidenceSummary': _format_rationale_evidence(layer),
+            })
+
+    return {
+        'status': 'ok',
+        'workspace': str(ws),
+        'hasRationale': True,
+        'project': proj if not filter_mods else None,
+        'modules': filtered_modules,
+        'items': items,
+        'summary': rationale.get('summary') or {},
+    }
+
+
+def resolve_rationale_decisions_file(
+    workspace_root: Path | str,
+    decisions_file: Path | str,
+) -> dict:
+    """从 JSON 文件读取脉络对齐决策，按对话通道创建并立即执行 `clarify-understanding` 意图单。"""
+    ws = Path(workspace_root).resolve()
+    fpath = Path(decisions_file).expanduser().resolve()
+    if not fpath.is_file():
+        raise IntentError(f'找不到脉络决策文件: {fpath}')
+    try:
+        raw = json.loads(fpath.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise IntentError(f'无法解析脉络决策 JSON: {exc}') from exc
+
+    title = ''
+    channel = 'conversation'
+    if isinstance(raw, list):
+        decisions = raw
+    elif isinstance(raw, dict):
+        decisions = raw.get('rationaleDecisions') if raw.get('rationaleDecisions') is not None else raw.get('decisions')
+        title = str(raw.get('title') or '')
+        if raw.get('channel'):
+            channel = str(raw['channel'])
+    else:
+        raise IntentError('脉络决策文件必须为决策数组或包含 rationaleDecisions 的对象')
+
+    if not isinstance(decisions, list) or not decisions:
+        raise IntentError('脉络决策文件中缺少非空的 rationaleDecisions 数组')
+
+    intent = create_intent(
+        ws,
+        kind='clarify-understanding',
+        title=title or '设计脉络对话对齐回写',
+        payload={'channel': channel, 'rationaleDecisions': decisions},
+    )
+    applied = apply_intent(ws, intent['intentId'])
+    return applied

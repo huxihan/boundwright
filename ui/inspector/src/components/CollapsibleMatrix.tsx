@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import type { IrStateMachine } from '../types';
-import { splitDisplayTitle, STATUS_THEMES } from '../i18n/humanize';
+import { splitDisplayTitle } from '../i18n/humanize';
+import { healthOfDiagnostic, HEALTH_LABEL } from '../presentation/health';
 
 interface CollapsibleMatrixProps {
   machine: IrStateMachine;
-  engineerMode: boolean;
 }
 
-export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixProps) {
+export function CollapsibleMatrix({ machine }: CollapsibleMatrixProps) {
   const [open, setOpen] = useState(false);
   const stateMap = new Map(machine.states.map((s) => [s.id, splitDisplayTitle(s.name).primary]));
   const unhandledCount = machine.summary.UNHANDLED_GAP;
@@ -22,12 +22,12 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
       >
         <span className="bw-accordion-title">
           <span className="bw-chevron">{open ? '▾' : '▸'}</span>
-          完整状态 × 触发动作核对表（{machine.matrix.length} 个状态 × {machine.events.length} 种动作）
+          完整核对表（{machine.matrix.length} 个状态 × {machine.events.length} 种动作）
           {unhandledCount > 0 && (
-            <span className="bw-unhandled-badge">{unhandledCount} 处边界未定义</span>
+            <span className="bw-unhandled-badge">{unhandledCount} 处待确认</span>
           )}
         </span>
-        <span className="bw-accordion-hint">{open ? '收起表格' : '按需展开逐格核查'}</span>
+        <span className="bw-accordion-hint">{open ? '收起' : '展开'}</span>
       </button>
 
       <div className="bw-accordion-body" hidden={!open} id="matrix-stage">
@@ -39,7 +39,6 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
                 {machine.events.map((ev) => (
                   <th key={ev.id}>
                     <div>{ev.name}</div>
-                    {engineerMode && <code>{ev.id}</code>}
                   </th>
                 ))}
               </tr>
@@ -48,28 +47,23 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
               {machine.matrix.map((row) => (
                 <tr key={row.stateId}>
                   <td>
-                    <strong>{stateMap.get(row.stateId) || row.stateId}</strong>
-                    {engineerMode && (
-                      <div>
-                        <code>{row.stateId}</code>
-                      </div>
-                    )}
+                    <strong>{stateMap.get(row.stateId) || '状态'}</strong>
                   </td>
                   {row.cells.map((cell) => {
-                    const inh = cell.inheritedFrom
-                      ? `（沿用「${stateMap.get(cell.inheritedFrom) || cell.inheritedFrom}」规则）`
-                      : '';
+                    const inhParent = cell.inheritedFrom ? stateMap.get(cell.inheritedFrom) : null;
+                    const inh = inhParent ? `（沿用「${inhParent}」规则）` : '';
                     if (cell.result === 'TRANSITION') {
                       const diag = cell.diagnostics.find(Boolean) || 'PLAN';
+                      const health = healthOfDiagnostic(diag);
                       const targets = cell.targets
-                        .map((t) => (t === 'GAP' ? '待查明去向' : stateMap.get(t) || t))
+                        .map((t) => (t === 'GAP' ? '待查明去向' : stateMap.get(t) || '后续状态'))
                         .join(' / ');
                       return (
                         <td key={cell.eventId} className={`cell-${diag}`}>
                           <span className={`bw-cell-dot dot-${diag}`} />
                           <span>
                             → {targets}
-                            {diag !== 'VERIFIED' ? `（${STATUS_THEMES[diag].shortBadge || STATUS_THEMES[diag].label}）` : ''}
+                            {health !== 'ok' ? `（${HEALTH_LABEL[health]}）` : ''}
                           </span>
                           {inh && <div className="bw-cell-sub">{inh}</div>}
                         </td>
@@ -78,7 +72,7 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
                     if (cell.result === 'FORBIDDEN') {
                       return (
                         <td key={cell.eventId} className="cell-forbidden">
-                          🛡 拦截拒绝
+                          拦截拒绝
                           {inh && <div className="bw-cell-sub">{inh}</div>}
                         </td>
                       );
@@ -92,7 +86,7 @@ export function CollapsibleMatrix({ machine, engineerMode }: CollapsibleMatrixPr
                     }
                     return (
                       <td key={cell.eventId} className="cell-unhandled">
-                        <strong>❓ 未定义</strong>
+                        <strong>待确认</strong>
                       </td>
                     );
                   })}

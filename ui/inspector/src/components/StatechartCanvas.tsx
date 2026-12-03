@@ -20,13 +20,18 @@ import {
   type GraphBounds,
   type ModuleNodeData,
   type OrthogonalEdgeData,
+  type RuleFlowNodeData,
   type StateNodeData,
 } from '../layout/elkLayout';
-import { STATUS_THEMES } from '../i18n/humanize';
+import { HEALTH_THEMES, type HealthStatus } from '../presentation/health';
+import { EllipsisText } from './EllipsisText';
+
+export type AnyCanvasNodeData = StateNodeData | ModuleNodeData | RuleFlowNodeData;
 
 interface CanvasInteractionCallbacks {
   onSelectNode: (nodeId: string, kind: string) => void;
   onSelectEdge: (edgeId: string, kind: string) => void;
+  onEnterModule?: (moduleId: string) => void;
 }
 
 const CanvasInteractionContext = createContext<CanvasInteractionCallbacks>({
@@ -58,7 +63,6 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
         >
           <span className="bw-compound-kicker">阶段组</span>
           <span className="bw-compound-title">{data.primary}</span>
-          {data.engineerMode && <code className="bw-eng-tag">{data.stateId}</code>}
         </div>
         <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
       </div>
@@ -93,7 +97,7 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
         }}
       >
         <Handle type="target" position={Position.Top} className="bw-hidden-handle" />
-        <div className="bw-state-primary">❓ {data.primary}</div>
+        <div className="bw-state-primary">{data.primary}</div>
         <div className="bw-state-secondary">点击连线查看待确认项</div>
       </div>
     );
@@ -123,47 +127,106 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
           className="bw-forbidden-chip"
           title={data.forbiddenActions.map((f) => `已拦截：${f.eventName}`).join('；')}
         >
-          🛡 拦截 {data.forbiddenActions[0].eventName}
+          拦截 {data.forbiddenActions[0].eventName}
           {data.forbiddenActions.length > 1 ? ` +${data.forbiddenActions.length - 1}` : ''}
         </div>
       )}
-      {data.engineerMode && <code className="bw-eng-tag">{data.stateId}</code>}
       <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
     </div>
   );
 }
 
 function ModuleNodeComponent({ data }: NodeProps<Node<ModuleNodeData>>) {
-  const { onSelectNode } = useContext(CanvasInteractionContext);
+  const { onSelectNode, onEnterModule } = useContext(CanvasInteractionContext);
   const m = data.module;
-  const opacity = data.dimmed ? 0.22 : 1;
-  const hasDrift = m.risk.DRIFT > 0 || m.risk.counterexamples > 0;
+  const opacity = data.dimmed ? 0.2 : 1;
 
   return (
     <div
-      className={`bw-module-card inspector-node ${!m.ready ? 'is-pending' : ''} ${
-        hasDrift ? 'has-drift' : ''
-      } ${data.selected ? 'is-selected' : ''}`}
+      className={`bw-module-card inspector-node health-${data.health} hardening-${data.hardening.level} ${
+        !m.ready ? 'is-pending' : ''
+      } ${data.health === 'drift' ? 'has-drift' : ''} ${data.selected ? 'is-selected' : ''} ${
+        data.highlighted ? 'is-highlighted' : ''
+      }`}
       data-kind="module"
       data-id={m.id}
+      data-health={data.health}
+      data-hardening={data.hardening.level}
       style={{ width: data.width, height: data.height, opacity }}
       onClick={(e) => {
         e.stopPropagation();
         onSelectNode(m.id, 'module');
       }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (onEnterModule) onEnterModule(m.id);
+      }}
     >
       <Handle type="target" position={Position.Left} className="bw-hidden-handle" />
       <div className="bw-module-header">
-        <span className="bw-module-title">{data.displayName}</span>
-        <span className={`bw-module-badge ${m.ready ? (hasDrift ? 'is-alert' : 'is-ready') : 'is-muted'}`}>
-          {m.ready ? (data.attentionCount > 0 ? `${data.attentionCount} 项待关注` : '已核实') : '保护边界'}
+        <EllipsisText className="bw-module-title" text={data.displayName} />
+        <span className={`bw-hardening-pill level-${data.hardening.level}`} data-hardening-label={m.id}>
+          {data.hardening.label}
         </span>
       </div>
-      <div className="bw-module-purpose">{m.purpose}</div>
+      <EllipsisText as="div" lines={2} className="bw-module-purpose" text={data.purposeSummary} />
       <div className="bw-module-footer">
-        <span className="bw-gov-mini">方案：{data.governanceTitle}</span>
-        {data.engineerMode && <code className="bw-eng-tag">{m.id}</code>}
+        <span
+          className={`bw-module-badge ${
+            !m.ready
+              ? 'is-muted'
+              : data.health === 'drift'
+                ? 'is-alert'
+                : data.health === 'pending'
+                  ? 'is-warn'
+                  : 'is-ready'
+          }`}
+          data-module-health={m.id}
+        >
+          {data.healthText}
+        </span>
+        {onEnterModule && (
+          <button
+            type="button"
+            className="bw-module-enter-btn"
+            data-enter-module={m.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEnterModule(m.id);
+            }}
+          >
+            {data.canDrillDown ? '进入子图 →' : '查看说明 →'}
+          </button>
+        )}
       </div>
+      <Handle type="source" position={Position.Right} className="bw-hidden-handle" />
+    </div>
+  );
+}
+
+function RuleFlowNodeComponent({ data }: NodeProps<Node<RuleFlowNodeData>>) {
+  const opacity = data.dimmed ? 0.2 : 1;
+  return (
+    <div
+      className={`bw-rule-card step-${data.stepKind} health-${data.health} ${
+        data.highlighted ? 'is-highlighted' : ''
+      }`}
+      data-kind="rule-step"
+      data-step={data.stepKind}
+      data-id={data.nodeId}
+      style={{ width: data.width, height: data.height, opacity }}
+    >
+      <Handle type="target" position={Position.Left} className="bw-hidden-handle" />
+      <div className="bw-rule-top">
+        <span className={`bw-rule-kicker step-${data.stepKind}`}>{data.stepKicker}</span>
+        {data.health !== 'ok' && (
+          <span className={`bw-rule-health health-${data.health}`}>
+            {HEALTH_THEMES[data.health].label}
+          </span>
+        )}
+      </div>
+      <div className="bw-state-primary">{data.primary}</div>
+      {data.secondary && <div className="bw-state-secondary">{data.secondary}</div>}
       <Handle type="source" position={Position.Right} className="bw-hidden-handle" />
     </div>
   );
@@ -172,14 +235,16 @@ function ModuleNodeComponent({ data }: NodeProps<Node<ModuleNodeData>>) {
 function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) {
   const { onSelectEdge } = useContext(CanvasInteractionContext);
   if (!data || data.points.length < 2) return null;
-  const theme = STATUS_THEMES[data.status] || STATUS_THEMES.VERIFIED;
+  const health: HealthStatus = data.health || 'ok';
+  const theme = HEALTH_THEMES[health];
   const pathD = buildRoundedOrthogonalPath(data.points, 8);
   const opacity = data.dimmed ? 0.14 : 1;
-  const strokeWidth = data.highlighted || data.selected ? 3.2 : data.status === 'DRIFT' ? 2.6 : 1.9;
-  const markerId = `url(#bw-arrow-${data.status})`;
+  const strokeWidth = data.highlighted || data.selected ? theme.strokeWidth + 0.8 : theme.strokeWidth;
+  const markerId = `url(#bw-arrow-health-${health})`;
+  const interactive = !data.entry && data.edgeKind !== 'rule';
 
   const handleEdgeClick = (e: React.MouseEvent) => {
-    if (data.entry) return;
+    if (!interactive) return;
     e.stopPropagation();
     onSelectEdge(data.rawId, data.edgeKind);
   };
@@ -187,15 +252,16 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
   return (
     <>
       <g
-        className={`bw-edge-group ${data.entry ? '' : 'inspector-edge'} ${
+        className={`bw-edge-group ${interactive ? 'inspector-edge' : ''} health-${health} ${
           data.highlighted ? 'is-spotlight' : ''
         }`}
         data-kind={data.edgeKind}
         data-id={data.rawId}
+        data-health={health}
         style={{ opacity }}
         onClick={handleEdgeClick}
       >
-        {!data.entry && (
+        {interactive && (
           <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} className="bw-edge-hit" />
         )}
         <path
@@ -211,11 +277,12 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
       {!data.entry && data.labelBox && data.actionLabel && (
         <EdgeLabelRenderer>
           <div
-            className={`bw-edge-label inspector-edge status-${data.status} ${
+            className={`bw-edge-label ${interactive ? 'inspector-edge' : ''} status-${data.status} health-${health} ${
               data.labelBox.height > 30 ? 'is-multiline' : ''
             } ${data.selected ? 'is-selected' : ''} ${data.highlighted ? 'is-highlighted' : ''}`}
             data-kind={data.edgeKind}
             data-id={data.rawId}
+            data-health={health}
             title={data.fullEventName}
             onClick={handleEdgeClick}
             style={{
@@ -224,7 +291,7 @@ function OrthogonalEdgeComponent({ data }: EdgeProps<Edge<OrthogonalEdgeData>>) 
               width: `${data.labelBox.width}px`,
               height: `${data.labelBox.height}px`,
               opacity,
-              pointerEvents: 'all',
+              pointerEvents: interactive ? 'all' : 'none',
             }}
           >
             <span className="bw-edge-label-text">{data.actionLabel}</span>
@@ -242,6 +309,7 @@ function BoundsAnchorComponent() {
 const NODE_TYPES = {
   stateNode: StateNodeComponent,
   moduleNode: ModuleNodeComponent,
+  ruleNode: RuleFlowNodeComponent,
   boundsAnchor: BoundsAnchorComponent,
 };
 
@@ -260,8 +328,8 @@ function FitViewTrigger({ layoutKey, canvasHeight }: { layoutKey: string; canvas
   return null;
 }
 
-interface CanvasInnerProps {
-  nodes: Array<Node<StateNodeData | ModuleNodeData>>;
+export interface CanvasInnerProps {
+  nodes: Array<Node<AnyCanvasNodeData>>;
   edges: Array<Edge<OrthogonalEdgeData>>;
   bounds: GraphBounds;
   layoutKey: string;
@@ -273,6 +341,7 @@ interface CanvasInnerProps {
   onClearSelection: () => void;
   onSelectNode: (nodeId: string, kind: string) => void;
   onSelectEdge: (edgeId: string, kind: string) => void;
+  onEnterModule?: (moduleId: string) => void;
 }
 
 function escapeAttr(val: string): string {
@@ -295,6 +364,7 @@ function CanvasInner({
   onClearSelection,
   onSelectNode,
   onSelectEdge,
+  onEnterModule,
 }: CanvasInnerProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -352,7 +422,7 @@ function CanvasInner({
       bodyEl.querySelector(`[data-id="${esc}"]`);
 
     if (!anchorEl) {
-      setPopoverPos({ left: Math.max(12, W - 364), top: 12, maxHeight: Math.max(220, H - 24) });
+      setPopoverPos({ left: Math.max(12, W - 380), top: 12, maxHeight: Math.max(240, H - 24) });
       return;
     }
 
@@ -362,8 +432,8 @@ function CanvasInner({
     const tw = ar.width;
     const th = ar.height;
 
-    const popW = Math.min(352, W - 24);
-    const popH = popoverWrapRef.current ? popoverWrapRef.current.offsetHeight : 280;
+    const popW = Math.min(368, W - 24);
+    const popH = popoverWrapRef.current ? popoverWrapRef.current.offsetHeight : 300;
     const gap = 14;
 
     const spaceRight = W - (tx + tw) - 12;
@@ -371,10 +441,8 @@ function CanvasInner({
 
     let left: number;
     if (spaceRight >= popW + gap) {
-      // Plenty of room to the right of the node
       left = tx + tw + gap;
     } else if (spaceLeft >= popW + gap) {
-      // Node is toward the right side -> pop out on its left
       left = tx - popW - gap;
     } else if (spaceRight >= spaceLeft) {
       left = Math.max(12, Math.min(W - popW - 12, tx + tw + gap));
@@ -382,8 +450,8 @@ function CanvasInner({
       left = Math.max(12, tx - popW - gap);
     }
 
-    const maxH = Math.max(220, H - 24);
-    const effectiveH = Math.min(popH || 260, maxH);
+    const maxH = Math.max(240, H - 24);
+    const effectiveH = Math.min(popH || 280, maxH);
     const idealTop = ty + th / 2 - effectiveH * 0.35;
     const top = Math.max(12, Math.min(H - effectiveH - 12, Math.round(idealTop)));
 
@@ -403,21 +471,21 @@ function CanvasInner({
   const hasSelection = Boolean(selectedTargetId);
 
   return (
-    <CanvasInteractionContext.Provider value={{ onSelectNode, onSelectEdge }}>
+    <CanvasInteractionContext.Provider value={{ onSelectNode, onSelectEdge, onEnterModule }}>
       <div className="bw-canvas-stage-wrap" ref={wrapperRef}>
         <div className="bw-canvas-toolbar">
-          <div className="bw-legend-bar" aria-label="连线含义图例">
+          <div className="bw-legend-bar" aria-label="健康度图例">
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-verified" /> 已核实
+              <i className="bw-line-sample sample-ok" /> 正常（实线）
             </span>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-drift" /> 实现偏差
+              <i className="bw-line-sample sample-drift" /> 有偏差（点划线）
             </span>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-plan" /> 待实现规划
+              <i className="bw-line-sample sample-pending" /> 待确认（虚线）
             </span>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-gap" /> 待查明
+              <i className="bw-line-sample sample-plan" /> 待实现（点线）
             </span>
           </div>
 
@@ -428,20 +496,22 @@ function CanvasInner({
           <div className="bw-canvas-shell" id="diagram-stage" style={{ height: `${canvasHeight}px` }}>
             <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
               <defs>
-                {Object.entries(STATUS_THEMES).map(([status, st]) => (
-                  <marker
-                    key={status}
-                    id={`bw-arrow-${status}`}
-                    markerWidth="9"
-                    markerHeight="9"
-                    refX="7.5"
-                    refY="4.5"
-                    orient="auto"
-                    markerUnits="userSpaceOnUse"
-                  >
-                    <path d="M0.5,1 L8,4.5 L0.5,8 Z" fill={st.stroke} />
-                  </marker>
-                ))}
+                {(Object.entries(HEALTH_THEMES) as Array<[HealthStatus, (typeof HEALTH_THEMES)[HealthStatus]]>).map(
+                  ([h, theme]) => (
+                    <marker
+                      key={h}
+                      id={`bw-arrow-health-${h}`}
+                      markerWidth="9"
+                      markerHeight="9"
+                      refX="7.5"
+                      refY="4.5"
+                      orient="auto"
+                      markerUnits="userSpaceOnUse"
+                    >
+                      <path d="M0.5,1 L8,4.5 L0.5,8 Z" fill={theme.stroke} />
+                    </marker>
+                  ),
+                )}
               </defs>
             </svg>
 
@@ -457,16 +527,17 @@ function CanvasInner({
               maxZoom={1.8}
               proOptions={{ hideAttribution: true }}
               onPaneClick={() => {
-                if (hasSpotlight) onClearSpotlight();
                 if (hasSelection) onClearSelection();
+                else if (hasSpotlight) onClearSpotlight();
               }}
               onNodeClick={(_, node) => {
-                const d = node.data as StateNodeData | ModuleNodeData;
+                const d = node.data as AnyCanvasNodeData;
                 if ('module' in d) onSelectNode(node.id, 'module');
-                else onSelectNode(node.id, d.kind);
+                else if ('stateId' in d) onSelectNode(node.id, (d as StateNodeData).kind);
               }}
               onEdgeClick={(_, edge) => {
                 const d = edge.data as OrthogonalEdgeData | undefined;
+                if (d?.edgeKind === 'rule') return;
                 onSelectEdge(edge.id, d?.edgeKind || 'transition');
               }}
             >

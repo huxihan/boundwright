@@ -44,6 +44,7 @@ def required_refs(obj):
         'scenario': ('triggerRefs', 'actorRefs', 'preconditionRefs', 'outcomeRefs', 'ruleRefs'),
         'rule': ('conditionRefs', 'effectRefs', 'exceptionRefs'),
         'stage': ('prerequisiteRefs', 'outcomeRefs'),
+        'rationale': ('conflictClaimRefs', 'staleClaimRefs'),
     }.get(kind, ())
     for field in fields:
         result.update(d.get(field, ()))

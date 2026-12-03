@@ -1,0 +1,4549 @@
+{
+ "boundaries": [
+  {
+   "aligned": true,
+   "claims": [],
+   "conditionRefs": [],
+   "conformance": null,
+   "diagnosticStatus": "DRIFT",
+   "evidenceRefs": [
+    "input-8028fcbd4962ac37c562200f#inv-code"
+   ],
+   "fromModuleIds": [],
+   "fromName": "公共数据库中间件",
+   "fromRef": "db-middleware",
+   "gaps": [],
+   "id": "db-middleware#reverse-0",
+   "kind": "shared-infra-reverse",
+   "moduleIds": [
+    "posts"
+   ],
+   "paths": [
+    "server/db/middleware.py",
+    "server/posts/review_rules.py"
+   ],
+   "reasons": [
+    "共享底座反向依赖业务模块，违反单向依赖"
+   ],
+   "ref": null,
+   "relationKind": "depends-on",
+   "resultRefs": [],
+   "roles": [],
+   "toModuleIds": [
+    "posts"
+   ],
+   "toName": "posts",
+   "toRef": "posts"
+  },
+  {
+   "aligned": false,
+   "claims": [
+    {
+     "kind": "design-intent",
+     "ref": "c-diet-handoff-plan@1",
+     "review": "proposed",
+     "statement": "饮食适配结果应通过帖子模块公开的标签接口交接。"
+    },
+    {
+     "kind": "design-intent",
+     "ref": "c-diet-handoff-plan@1",
+     "review": "proposed",
+     "statement": "饮食适配结果应通过帖子模块公开的标签接口交接。"
+    },
+    {
+     "kind": "design-intent",
+     "ref": "c-diet-handoff-plan@1",
+     "review": "proposed",
+     "statement": "饮食适配结果应通过帖子模块公开的标签接口交接。"
+    }
+   ],
+   "conditionRefs": [
+    "c-diet-handoff-plan@1"
+   ],
+   "conformance": {
+    "claimRefs": [],
+    "reason": "",
+    "status": "conforms"
+   },
+   "diagnosticStatus": "PLAN",
+   "evidenceRefs": [
+    "input-8028fcbd4962ac37c562200f#owner-report"
+   ],
+   "fromModuleIds": [
+    "diet"
+   ],
+   "fromName": "饮食适配",
+   "fromRef": "diet@1",
+   "gaps": [],
+   "id": "diet-tag-handoff",
+   "kind": "relation",
+   "moduleIds": [
+    "diet",
+    "posts"
+   ],
+   "reasons": [
+    "已记录目标设计，尚无当前实现依据"
+   ],
+   "ref": "diet-tag-handoff@1",
+   "relationKind": "handoff",
+   "resultRefs": [
+    "c-diet-handoff-plan@1"
+   ],
+   "roles": [
+    {
+     "moduleId": "diet",
+     "role": "计算标签并调用公开接口"
+    },
+    {
+     "moduleId": "posts",
+     "role": "校验并写入标签"
+    }
+   ],
+   "toModuleIds": [
+    "posts"
+   ],
+   "toName": "帖子",
+   "toRef": "posts@1"
+  },
+  {
+   "aligned": true,
+   "claims": [
+    {
+     "kind": "observed",
+     "ref": "c-diet-direct-write@1",
+     "review": "confirmed",
+     "statement": "饮食适配流程末尾直接更新帖子存储表的推荐标签字段。"
+    },
+    {
+     "kind": "observed",
+     "ref": "c-diet-flow@1",
+     "review": "confirmed",
+     "statement": "帖子发布后饮食适配器按人群规则计算标签。"
+    }
+   ],
+   "conditionRefs": [
+    "c-diet-flow@1"
+   ],
+   "conformance": {
+    "claimRefs": [
+     "c-post-object@1"
+    ],
+    "reason": "帖子存储只由帖子模块写入，饮食适配越权直写",
+    "status": "conflicts-intent"
+   },
+   "diagnosticStatus": "DRIFT",
+   "evidenceRefs": [
+    "input-8028fcbd4962ac37c562200f#inv-code",
+    "input-8028fcbd4962ac37c562200f#owner-report"
+   ],
+   "fromModuleIds": [
+    "diet"
+   ],
+   "fromName": "饮食适配器",
+   "fromRef": "diet-adapter@1",
+   "gaps": [],
+   "id": "diet-writes-post",
+   "kind": "relation",
+   "moduleIds": [
+    "diet",
+    "posts"
+   ],
+   "reasons": [
+    "conflicts-intent：帖子存储只由帖子模块写入，饮食适配越权直写"
+   ],
+   "ref": "diet-writes-post@1",
+   "relationKind": "writes",
+   "resultRefs": [],
+   "roles": [],
+   "toModuleIds": [
+    "posts",
+    "diet"
+   ],
+   "toName": "帖子",
+   "toRef": "post@1"
+  },
+  {
+   "aligned": true,
+   "claims": [],
+   "conditionRefs": [],
+   "conformance": null,
+   "diagnosticStatus": "DRIFT",
+   "evidenceRefs": [
+    "input-8028fcbd4962ac37c562200f#inv-code"
+   ],
+   "fromModuleIds": [
+    "posts",
+    "im"
+   ],
+   "fromName": "legacy-service",
+   "fromRef": "legacy-service",
+   "gaps": [],
+   "id": "legacy-service",
+   "kind": "entangled-drift",
+   "moduleIds": [
+    "posts",
+    "im"
+   ],
+   "paths": [
+    "server/services/legacy_service.py"
+   ],
+   "reasons": [
+    "跨模块职责纠缠：同一文件混杂帖子发布与会话消息直写"
+   ],
+   "ref": null,
+   "relationKind": "entangled",
+   "resultRefs": [],
+   "roles": [],
+   "toModuleIds": [
+    "posts",
+    "im"
+   ],
+   "toName": "legacy-service",
+   "toRef": "legacy-service"
+  },
+  {
+   "aligned": true,
+   "claims": [
+    {
+     "kind": "observed",
+     "ref": "c-share-handoff@1",
+     "review": "confirmed",
+     "statement": "帖子模块提供分享卡片，会话模块接收并在会话内展示，不改写帖子。"
+    },
+    {
+     "kind": "observed",
+     "ref": "c-share-handoff@1",
+     "review": "confirmed",
+     "statement": "帖子模块提供分享卡片，会话模块接收并在会话内展示，不改写帖子。"
+    },
+    {
+     "kind": "observed",
+     "ref": "c-share-handoff@1",
+     "review": "confirmed",
+     "statement": "帖子模块提供分享卡片，会话模块接收并在会话内展示，不改写帖子。"
+    }
+   ],
+   "conditionRefs": [
+    "c-share-handoff@1"
+   ],
+   "conformance": {
+    "claimRefs": [],
+    "reason": "",
+    "status": "conforms"
+   },
+   "diagnosticStatus": "VERIFIED",
+   "evidenceRefs": [
+    "input-8028fcbd4962ac37c562200f#inv-code",
+    "input-8028fcbd4962ac37c562200f#owner-report"
+   ],
+   "fromModuleIds": [
+    "posts"
+   ],
+   "fromName": "帖子",
+   "fromRef": "posts@1",
+   "gaps": [],
+   "id": "share-handoff",
+   "kind": "relation",
+   "moduleIds": [
+    "posts",
+    "im"
+   ],
+   "reasons": [
+    "已确认意图且具当前实现依据"
+   ],
+   "ref": "share-handoff@1",
+   "relationKind": "handoff",
+   "resultRefs": [
+    "c-share-handoff@1"
+   ],
+   "roles": [
+    {
+     "moduleId": "posts",
+     "role": "提供分享卡片"
+    },
+    {
+     "moduleId": "im",
+     "role": "只读展示，不改写帖子"
+    }
+   ],
+   "toModuleIds": [
+    "im"
+   ],
+   "toName": "即时通讯",
+   "toRef": "im@1"
+  }
+ ],
+ "contractVersion": "1.0",
+ "governance": {
+  "items": [
+   {
+    "codeLocations": [
+     {
+      "path": "server/diet/adapter.py",
+      "symbol": ""
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code",
+     "input-8028fcbd4962ac37c562200f#owner-report"
+    ],
+    "id": "gov-drift-relation-diet-writes-post",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [],
+       "pattern": "bounded-context-write-gate",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "在越权写入点外包一层目标模块公开入口适配器，原调用改走适配器，直写语句冻结为存量豁免",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "server/diet/adapter.py"
+      ]
+     },
+     "L3": {
+      "action": "物理隔离数据访问：他方存储仅能经公开入口或事件访问，依赖方向由静态检查门禁",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "bounded-context-write-gate",
+    "patternName": "限界上下文聚合根写保护",
+    "pavedRoad": "封禁跨模块直写他方存储，改调目标模块聚合根公开入口或发布领域事件交接；共享底座经端口接口反转依赖，不 import 业务实现",
+    "problem": "饮食适配器 writes 帖子：conflicts-intent：帖子存储只由帖子模块写入，饮食适配越权直写",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "drift-relation",
+     "rule": "no-increase",
+     "scopePaths": [
+      "server/diet/adapter.py"
+     ]
+    },
+    "source": {
+     "kind": "drift-relation",
+     "ref": "diet-writes-post",
+     "smellKind": null
+    },
+    "targetScope": {
+     "moduleIds": [
+      "diet",
+      "posts"
+     ],
+     "paths": [
+      "server/diet/adapter.py"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "server/services/legacy_service.py",
+      "symbol": ""
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code",
+     "input-8028fcbd4962ac37c562200f#owner-report"
+    ],
+    "id": "gov-drift-transition-post-lifecycle#p-legacy",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [
+        "server/services/legacy_service.py"
+       ],
+       "pattern": "state-pattern-kernel",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "原位抽出零 IO 的状态转换纯函数，外层框架不动，并以 State x Event 完备性矩阵生成毫秒级表驱动测试",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "server/services/legacy_service.py"
+      ]
+     },
+     "L3": {
+      "action": "状态核独立成纯模块，所有入口（含旧接口）只能调用该核；无头 Harness 覆盖矩阵与不变量反例",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "state-pattern-kernel",
+    "patternName": "显式状态模式纯核",
+    "pavedRoad": "收敛为显式状态枚举/可辨识联合，所有迁移经集中纯转换函数 transition(state, event) -> state | Rejected，禁止旁路直改状态字段",
+    "problem": "帖子生命周期：draft --legacy-publish--> published 为 DRIFT；conflicts-intent：绕过内容审核直达已发布",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "drift-transition",
+     "rule": "no-increase",
+     "scopePaths": [
+      "server/services/legacy_service.py"
+     ]
+    },
+    "source": {
+     "kind": "drift-transition",
+     "ref": "post-lifecycle#p-legacy",
+     "smellKind": null
+    },
+    "targetScope": {
+     "moduleIds": [
+      "posts"
+     ],
+     "paths": [
+      "server/services/legacy_service.py"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "server/services/legacy_service.py",
+      "symbol": ""
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "id": "gov-entangled-drift-legacy-service",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [
+        "server/services/legacy_service.py"
+       ],
+       "pattern": "bounded-context-write-gate",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "在越权写入点外包一层目标模块公开入口适配器，原调用改走适配器，直写语句冻结为存量豁免",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "server/services/legacy_service.py"
+      ]
+     },
+     "L3": {
+      "action": "物理隔离数据访问：他方存储仅能经公开入口或事件访问，依赖方向由静态检查门禁",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "bounded-context-write-gate",
+    "patternName": "限界上下文聚合根写保护",
+    "pavedRoad": "封禁跨模块直写他方存储，改调目标模块聚合根公开入口或发布领域事件交接；共享底座经端口接口反转依赖，不 import 业务实现",
+    "problem": "跨模块职责纠缠：同一文件混杂帖子发布与会话消息直写",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "entangled-drift",
+     "rule": "no-increase",
+     "scopePaths": [
+      "server/services/legacy_service.py"
+     ]
+    },
+    "source": {
+     "kind": "entangled-drift",
+     "ref": "legacy-service",
+     "smellKind": null
+    },
+    "targetScope": {
+     "moduleIds": [
+      "im",
+      "posts"
+     ],
+     "paths": [
+      "server/services/legacy_service.py"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "server/db/middleware.py",
+      "symbol": ""
+     },
+     {
+      "path": "server/posts/review_rules.py",
+      "symbol": ""
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "id": "gov-shared-infra-reverse-db-middleware#reverse-0",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [],
+       "pattern": "bounded-context-write-gate",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "在越权写入点外包一层目标模块公开入口适配器，原调用改走适配器，直写语句冻结为存量豁免",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "server/db/middleware.py",
+       "server/posts/review_rules.py"
+      ]
+     },
+     "L3": {
+      "action": "物理隔离数据访问：他方存储仅能经公开入口或事件访问，依赖方向由静态检查门禁",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "bounded-context-write-gate",
+    "patternName": "限界上下文聚合根写保护",
+    "pavedRoad": "封禁跨模块直写他方存储，改调目标模块聚合根公开入口或发布领域事件交接；共享底座经端口接口反转依赖，不 import 业务实现",
+    "problem": "共享底座反向依赖业务模块，违反单向依赖",
+    "ratchetPolicy": {
+     "baseline": 2,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "shared-infra-reverse",
+     "rule": "no-increase",
+     "scopePaths": [
+      "server/db/middleware.py",
+      "server/posts/review_rules.py"
+     ]
+    },
+    "source": {
+     "kind": "shared-infra-reverse",
+     "ref": "db-middleware#reverse-0",
+     "smellKind": null
+    },
+    "targetScope": {
+     "moduleIds": [
+      "posts"
+     ],
+     "paths": [
+      "server/db/middleware.py",
+      "server/posts/review_rules.py"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "server/diet/adapter.py",
+      "symbol": "adapt_for_crowd"
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "heavyDependencies": [],
+    "id": "gov-smell-diet-branches",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [],
+       "pattern": "strategy-policy-seam",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "在现有分支入口外抽出策略分派表，旧分支逐个包装为策略实现，新增变体只能新增策略",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "server/diet/adapter.py"
+      ]
+     },
+     "L3": {
+      "action": "策略实现独立注册与测试，主状态机/守卫不出现变体判断",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "strategy-policy-seam",
+    "patternName": "策略/规则插件扩展点",
+    "pavedRoad": "抽离统一策略接口（按业务变体注册实现），主流程只做选择与调用；新增变体以新策略实现挂载，不再膨胀主分支",
+    "problem": "同一守卫函数按人群堆叠长分支，新增人群需修改主流程。",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "variation-branch-sprawl",
+     "rule": "no-increase",
+     "scopePaths": [
+      "server/diet/adapter.py"
+     ]
+    },
+    "source": {
+     "kind": "smell",
+     "ref": "diet-branches",
+     "smellKind": "variation-branch-sprawl"
+    },
+    "targetScope": {
+     "moduleIds": [
+      "diet"
+     ],
+     "paths": [
+      "server/diet/adapter.py"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "server/diet/adapter.py",
+      "symbol": "save_tags"
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "heavyDependencies": [
+     "帖子数据库表"
+    ],
+    "id": "gov-smell-diet-write",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [
+        "server/services/legacy_service.py"
+       ],
+       "pattern": "bounded-context-write-gate",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "在越权写入点外包一层目标模块公开入口适配器，原调用改走适配器，直写语句冻结为存量豁免",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "server/diet/adapter.py"
+      ]
+     },
+     "L3": {
+      "action": "物理隔离数据访问：他方存储仅能经公开入口或事件访问，依赖方向由静态检查门禁",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "bounded-context-write-gate",
+    "patternName": "限界上下文聚合根写保护",
+    "pavedRoad": "封禁跨模块直写他方存储，改调目标模块聚合根公开入口或发布领域事件交接；共享底座经端口接口反转依赖，不 import 业务实现",
+    "problem": "饮食适配直接更新帖子存储表，越过帖子聚合根。",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "cross-aggregate-mutation",
+     "rule": "no-increase",
+     "scopePaths": [
+      "server/diet/adapter.py"
+     ]
+    },
+    "source": {
+     "kind": "smell",
+     "ref": "diet-write",
+     "smellKind": "cross-aggregate-mutation"
+    },
+    "targetScope": {
+     "moduleIds": [
+      "diet",
+      "posts"
+     ],
+     "paths": [
+      "server/diet/adapter.py"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "app/im/useConnection.ts",
+      "symbol": "useConnection"
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "heavyDependencies": [],
+    "id": "gov-smell-im-flags",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [
+        "server/services/legacy_service.py"
+       ],
+       "pattern": "state-pattern-kernel",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "原位抽出零 IO 的状态转换纯函数，外层框架不动，并以 State x Event 完备性矩阵生成毫秒级表驱动测试",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "app/im/useConnection.ts"
+      ]
+     },
+     "L3": {
+      "action": "状态核独立成纯模块，所有入口（含旧接口）只能调用该核；无头 Harness 覆盖矩阵与不变量反例",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "state-pattern-kernel",
+    "patternName": "显式状态模式纯核",
+    "pavedRoad": "收敛为显式状态枚举/可辨识联合，所有迁移经集中纯转换函数 transition(state, event) -> state | Rejected，禁止旁路直改状态字段",
+    "problem": "三个布尔标志组合表达连接阶段，存在非法组合。",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "implicit-state-flags",
+     "rule": "no-increase",
+     "scopePaths": [
+      "app/im/useConnection.ts"
+     ]
+    },
+    "source": {
+     "kind": "smell",
+     "ref": "im-flags",
+     "smellKind": "implicit-state-flags"
+    },
+    "targetScope": {
+     "moduleIds": [
+      "im"
+     ],
+     "paths": [
+      "app/im/useConnection.ts"
+     ]
+    }
+   },
+   {
+    "codeLocations": [
+     {
+      "path": "app/im/useConnection.ts",
+      "symbol": "useEffect"
+     }
+    ],
+    "evidenceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "heavyDependencies": [
+     "React 运行时",
+     "WebSocket"
+    ],
+    "id": "gov-smell-im-hooks",
+    "levels": {
+     "L0": {
+      "action": "记录风险与暂缓依据，不生成强制门禁任务；作为黑盒禁区保护",
+      "gates": [],
+      "label": "风险已知并显式暂缓",
+      "status": "deferred"
+     },
+     "L1": {
+      "action": "冻结存量豁免棘轮基线（只降不升），新增逻辑一律旁路纯单元生芽挂载",
+      "gates": [
+       "ratchet-no-increase",
+       "sprout-only-new-logic"
+      ],
+      "label": "零存量重构",
+      "sprout": {
+       "forbidInlineInto": [
+        "server/services/legacy_service.py"
+       ],
+       "pattern": "functional-core-imperative-shell",
+       "rule": "新增业务逻辑写入新的零依赖纯单元（Sprout），由原调用点单行接入"
+      }
+     },
+     "L2": {
+      "action": "原位剥离决策纯函数接缝，副作用钩子只调用纯函数并执行其结果，挂载毫秒级纯函数测试",
+      "gates": [
+       "ratchet-no-increase",
+       "pure-seam-matrix-tests"
+      ],
+      "label": "微创抽核",
+      "scopePaths": [
+       "app/im/useConnection.ts"
+      ]
+     },
+     "L3": {
+      "action": "决策核与外壳分包，外壳只做 IO 编排；无头 Harness 以录制输入回放决策",
+      "gates": [
+       "ratchet-no-increase",
+       "boundary-isolation",
+       "headless-harness"
+      ],
+      "label": "完全体"
+     }
+    },
+    "pattern": "functional-core-imperative-shell",
+    "patternName": "函数式纯核 + 命令式外壳接缝",
+    "pavedRoad": "把状态/规则判断剥离为零 IO 纯函数（输入快照 → 决策），事务、网络、UI 副作用留在外壳按决策执行",
+    "problem": "状态判断嵌在 UI 钩子与 socket 回调内，无法脱离运行时单测。",
+    "ratchetPolicy": {
+     "baseline": 1,
+     "exemption": "存量违规冻结为豁免基线，只拦截增量；基线只降不升",
+     "metric": "io-entangled-decision",
+     "rule": "no-increase",
+     "scopePaths": [
+      "app/im/useConnection.ts"
+     ]
+    },
+    "source": {
+     "kind": "smell",
+     "ref": "im-hooks",
+     "smellKind": "io-entangled-decision"
+    },
+    "targetScope": {
+     "moduleIds": [
+      "im"
+     ],
+     "paths": [
+      "app/im/useConnection.ts"
+     ]
+    }
+   }
+  ],
+  "modules": [
+   {
+    "bindingDigest": "ec5a8c60dfe2133cf4544f2aeb7af92d964106e2dd7bbe2d936dada64db5c76f",
+    "decision": {
+     "approvedDigest": null,
+     "level": null,
+     "owner": null,
+     "reason": "尚无负责人拍板；保持草案",
+     "status": "draft"
+    },
+    "handoff": null,
+    "itemIds": [
+     "gov-drift-relation-diet-writes-post",
+     "gov-drift-transition-post-lifecycle#p-legacy",
+     "gov-entangled-drift-legacy-service",
+     "gov-shared-infra-reverse-db-middleware#reverse-0",
+     "gov-smell-diet-write"
+    ],
+    "moduleId": "posts",
+    "recommendedLevel": "L2"
+   },
+   {
+    "bindingDigest": "9129dc1b9e2374b02f0b0b280edf61bdc4e89410b0b666e562ab6377f13671ca",
+    "decision": {
+     "approvedDigest": null,
+     "level": null,
+     "owner": null,
+     "reason": "尚无负责人拍板；保持草案",
+     "status": "draft"
+    },
+    "handoff": null,
+    "itemIds": [
+     "gov-entangled-drift-legacy-service",
+     "gov-smell-im-flags",
+     "gov-smell-im-hooks"
+    ],
+    "moduleId": "im",
+    "recommendedLevel": "L2"
+   },
+   {
+    "bindingDigest": "acfe3d66aa130e7bf84d4984aa3f378316c54644b04c14487a80c6246a8ac93d",
+    "decision": {
+     "approvedDigest": null,
+     "level": null,
+     "owner": null,
+     "reason": "尚无负责人拍板；保持草案",
+     "status": "draft"
+    },
+    "handoff": null,
+    "itemIds": [
+     "gov-drift-relation-diet-writes-post",
+     "gov-smell-diet-branches",
+     "gov-smell-diet-write"
+    ],
+    "moduleId": "diet",
+    "recommendedLevel": "L1"
+   }
+  ],
+  "plannerVersion": "1.0",
+  "policy": "只对有本仓证据的病灶与漂移出处方；未经负责人确认的模块保持草案，摘要过期须复核。",
+  "rejected": [],
+  "smellToPattern": {
+   "cross-aggregate-mutation": "bounded-context-write-gate",
+   "implicit-state-flags": "state-pattern-kernel",
+   "io-entangled-decision": "functional-core-imperative-shell",
+   "variation-branch-sprawl": "strategy-policy-seam"
+  },
+  "sourceToPattern": {
+   "drift-relation": "bounded-context-write-gate",
+   "drift-transition": "state-pattern-kernel",
+   "entangled-drift": "bounded-context-write-gate",
+   "shared-infra-reverse": "bounded-context-write-gate"
+  }
+ },
+ "irVersion": "1.0",
+ "limitations": [
+  "四态诊断只来自模型显式断言、确认、缺口与 conformance；检验器不猜测业务语义。",
+  "Mini-TLC 为有界 BFS；存在 GAP 或正交分区时结论受限，不构成全状态空间完备证明。"
+ ],
+ "model": {
+  "contractVersion": "1.0",
+  "digest": "7a62d413a3a3a0f38e1ec907ab40bd3627533439e8818131f3d744b2691d88ae",
+  "modelId": "model-community",
+  "revision": 1
+ },
+ "modules": [
+  {
+   "boundary": "帖子存储只由帖子模块写入",
+   "coverage": {
+    "actors": {
+     "reason": "",
+     "refs": [
+      "author@1"
+     ],
+     "status": "described"
+    },
+    "connections": {
+     "reason": "",
+     "refs": [
+      "share-handoff@1"
+     ],
+     "status": "described"
+    },
+    "objects": {
+     "reason": "",
+     "refs": [
+      "post@1"
+     ],
+     "status": "described"
+    },
+    "planning": {
+     "reason": "尚未按此维度整理理解",
+     "refs": [],
+     "status": "not-analyzed"
+    },
+    "purpose": {
+     "reason": "",
+     "refs": [
+      "c-posts-purpose@1"
+     ],
+     "status": "described"
+    },
+    "rules": {
+     "reason": "",
+     "refs": [
+      "review-rule@1"
+     ],
+     "status": "described"
+    },
+    "scenarios": {
+     "reason": "",
+     "refs": [
+      "post-scene@1"
+     ],
+     "status": "described"
+    },
+    "stateMachines": {
+     "reason": "",
+     "refs": [
+      "post-lifecycle@1"
+     ],
+     "status": "described"
+    },
+    "technology": {
+     "reason": "尚未按此维度整理理解",
+     "refs": [],
+     "status": "not-analyzed"
+    }
+   },
+   "id": "posts",
+   "name": "帖子",
+   "ownership": {
+    "entangledDrift": [
+     {
+      "claimRefs": [
+       "c-legacy-service@1"
+      ],
+      "id": "legacy-service",
+      "moduleIds": [
+       "posts",
+       "im"
+      ],
+      "paths": [
+       "server/services/legacy_service.py"
+      ],
+      "reason": "同一文件混杂帖子发布与会话消息直写",
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ]
+     }
+    ],
+    "owned": [
+     {
+      "id": "posts-core",
+      "moduleId": "posts",
+      "paths": [
+       "server/posts/service.py",
+       "server/posts/models.py"
+      ],
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ],
+      "symbols": [
+       "PostService"
+      ]
+     }
+    ],
+    "sharedInfraReverse": [
+     {
+      "claimRefs": [
+       "c-db-reverse@1"
+      ],
+      "moduleId": "posts",
+      "path": "server/posts/review_rules.py",
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ]
+     }
+    ]
+   },
+   "purpose": "管理帖子从草稿、审核到发布与下架的生命周期",
+   "ready": true,
+   "ref": "posts@1",
+   "risk": {
+    "DRIFT": 4,
+    "GAP": 0,
+    "UNHANDLED_GAP": 6,
+    "counterexamples": 1,
+    "deadlocks": 0,
+    "smells": 1,
+    "unreachable": 0
+   },
+   "smellReview": {
+    "cross-aggregate-mutation": {
+     "reason": "",
+     "refs": [
+      "diet-write@1"
+     ],
+     "status": "found"
+    },
+    "implicit-state-flags": {
+     "reason": "已排查单一枚举状态",
+     "refs": [
+      "c-posts-scan@1"
+     ],
+     "status": "not-found"
+    },
+    "io-entangled-decision": {
+     "reason": "尚未逐类排查该病灶，不能推定代码整洁或可轻量化验证",
+     "refs": [],
+     "status": "not-analyzed"
+    },
+    "variation-branch-sprawl": {
+     "reason": "已排查无变体分支",
+     "refs": [
+      "c-posts-scan@1"
+     ],
+     "status": "not-found"
+    }
+   },
+   "smells": [
+    {
+     "description": "饮食适配直接更新帖子存储表，越过帖子聚合根。",
+     "heavyDependencies": [
+      "帖子数据库表"
+     ],
+     "id": "diet-write",
+     "kind": "cross-aggregate-mutation",
+     "locations": [
+      {
+       "path": "server/diet/adapter.py",
+       "sourceRefs": [
+        "input-8028fcbd4962ac37c562200f#inv-code"
+       ],
+       "symbol": "save_tags"
+      }
+     ],
+     "ref": "diet-write@1"
+    }
+   ],
+   "stateMachineIds": [
+    "post-lifecycle"
+   ],
+   "status": "agreed"
+  },
+  {
+   "boundary": "不改写帖子，只展示分享卡片",
+   "coverage": {
+    "actors": {
+     "reason": "",
+     "refs": [
+      "im-user@1"
+     ],
+     "status": "described"
+    },
+    "connections": {
+     "reason": "",
+     "refs": [
+      "share-handoff@1"
+     ],
+     "status": "described"
+    },
+    "objects": {
+     "reason": "",
+     "refs": [
+      "im-session@1"
+     ],
+     "status": "described"
+    },
+    "planning": {
+     "reason": "尚未按此维度整理理解",
+     "refs": [],
+     "status": "not-analyzed"
+    },
+    "purpose": {
+     "reason": "",
+     "refs": [
+      "c-im-purpose@1"
+     ],
+     "status": "described"
+    },
+    "rules": {
+     "reason": "",
+     "refs": [
+      "retry-rule@1"
+     ],
+     "status": "described"
+    },
+    "scenarios": {
+     "reason": "",
+     "refs": [
+      "im-scene@1"
+     ],
+     "status": "described"
+    },
+    "stateMachines": {
+     "reason": "",
+     "refs": [
+      "connection-lifecycle@1"
+     ],
+     "status": "described"
+    },
+    "technology": {
+     "reason": "尚未按此维度整理理解",
+     "refs": [],
+     "status": "not-analyzed"
+    }
+   },
+   "id": "im",
+   "name": "即时通讯",
+   "ownership": {
+    "entangledDrift": [
+     {
+      "claimRefs": [
+       "c-legacy-service@1"
+      ],
+      "id": "legacy-service",
+      "moduleIds": [
+       "posts",
+       "im"
+      ],
+      "paths": [
+       "server/services/legacy_service.py"
+      ],
+      "reason": "同一文件混杂帖子发布与会话消息直写",
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ]
+     }
+    ],
+    "owned": [
+     {
+      "id": "im-client",
+      "moduleId": "im",
+      "paths": [
+       "app/im/useConnection.ts",
+       "app/im/socket.ts"
+      ],
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ],
+      "symbols": [
+       "useConnection"
+      ]
+     }
+    ],
+    "sharedInfraReverse": []
+   },
+   "purpose": "管理会话连接与消息展示",
+   "ready": true,
+   "ref": "im@1",
+   "risk": {
+    "DRIFT": 1,
+    "GAP": 1,
+    "UNHANDLED_GAP": 3,
+    "counterexamples": 0,
+    "deadlocks": 0,
+    "smells": 2,
+    "unreachable": 0
+   },
+   "smellReview": {
+    "cross-aggregate-mutation": {
+     "reason": "尚未逐类排查该病灶，不能推定代码整洁或可轻量化验证",
+     "refs": [],
+     "status": "not-analyzed"
+    },
+    "implicit-state-flags": {
+     "reason": "",
+     "refs": [
+      "im-flags@1"
+     ],
+     "status": "found"
+    },
+    "io-entangled-decision": {
+     "reason": "",
+     "refs": [
+      "im-hooks@1"
+     ],
+     "status": "found"
+    },
+    "variation-branch-sprawl": {
+     "reason": "尚未逐类排查该病灶，不能推定代码整洁或可轻量化验证",
+     "refs": [],
+     "status": "not-analyzed"
+    }
+   },
+   "smells": [
+    {
+     "description": "三个布尔标志组合表达连接阶段，存在非法组合。",
+     "heavyDependencies": [],
+     "id": "im-flags",
+     "kind": "implicit-state-flags",
+     "locations": [
+      {
+       "path": "app/im/useConnection.ts",
+       "sourceRefs": [
+        "input-8028fcbd4962ac37c562200f#inv-code"
+       ],
+       "symbol": "useConnection"
+      }
+     ],
+     "ref": "im-flags@1"
+    },
+    {
+     "description": "状态判断嵌在 UI 钩子与 socket 回调内，无法脱离运行时单测。",
+     "heavyDependencies": [
+      "React 运行时",
+      "WebSocket"
+     ],
+     "id": "im-hooks",
+     "kind": "io-entangled-decision",
+     "locations": [
+      {
+       "path": "app/im/useConnection.ts",
+       "sourceRefs": [
+        "input-8028fcbd4962ac37c562200f#inv-code"
+       ],
+       "symbol": "useEffect"
+      }
+     ],
+     "ref": "im-hooks@1"
+    }
+   ],
+   "stateMachineIds": [
+    "connection-lifecycle"
+   ],
+   "status": "agreed"
+  },
+  {
+   "boundary": "标签应经帖子模块公开接口交接",
+   "coverage": {
+    "actors": {
+     "reason": "",
+     "refs": [
+      "diet-adapter@1"
+     ],
+     "status": "described"
+    },
+    "connections": {
+     "reason": "",
+     "refs": [
+      "diet-tag-handoff@1"
+     ],
+     "status": "described"
+    },
+    "objects": {
+     "reason": "",
+     "refs": [
+      "post@1"
+     ],
+     "status": "described"
+    },
+    "planning": {
+     "reason": "尚未按此维度整理理解",
+     "refs": [],
+     "status": "not-analyzed"
+    },
+    "purpose": {
+     "reason": "",
+     "refs": [
+      "c-diet-purpose@1"
+     ],
+     "status": "described"
+    },
+    "rules": {
+     "reason": "",
+     "refs": [
+      "diet-rule@1"
+     ],
+     "status": "described"
+    },
+    "scenarios": {
+     "reason": "",
+     "refs": [
+      "diet-scene@1"
+     ],
+     "status": "described"
+    },
+    "stateMachines": {
+     "reason": "纯换算与规则判断，无跨步状态保持",
+     "refs": [
+      "c-diet-stateless@1"
+     ],
+     "status": "not-applicable"
+    },
+    "technology": {
+     "reason": "尚未按此维度整理理解",
+     "refs": [],
+     "status": "not-analyzed"
+    }
+   },
+   "id": "diet",
+   "name": "饮食适配",
+   "ownership": {
+    "entangledDrift": [],
+    "owned": [
+     {
+      "id": "diet-core",
+      "moduleId": "diet",
+      "paths": [
+       "server/diet/adapter.py"
+      ],
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ],
+      "symbols": [
+       "adapt_for_crowd"
+      ]
+     }
+    ],
+    "sharedInfraReverse": []
+   },
+   "purpose": "按人群规则给帖子计算饮食适配标签",
+   "ready": true,
+   "ref": "diet@1",
+   "risk": {
+    "DRIFT": 1,
+    "GAP": 0,
+    "UNHANDLED_GAP": 0,
+    "counterexamples": 0,
+    "deadlocks": 0,
+    "smells": 2,
+    "unreachable": 0
+   },
+   "smellReview": {
+    "cross-aggregate-mutation": {
+     "reason": "",
+     "refs": [
+      "diet-write@1"
+     ],
+     "status": "found"
+    },
+    "implicit-state-flags": {
+     "reason": "无状态机",
+     "refs": [
+      "c-diet-stateless@1"
+     ],
+     "status": "not-applicable"
+    },
+    "io-entangled-decision": {
+     "reason": "尚未逐类排查该病灶，不能推定代码整洁或可轻量化验证",
+     "refs": [],
+     "status": "not-analyzed"
+    },
+    "variation-branch-sprawl": {
+     "reason": "",
+     "refs": [
+      "diet-branches@1"
+     ],
+     "status": "found"
+    }
+   },
+   "smells": [
+    {
+     "description": "同一守卫函数按人群堆叠长分支，新增人群需修改主流程。",
+     "heavyDependencies": [],
+     "id": "diet-branches",
+     "kind": "variation-branch-sprawl",
+     "locations": [
+      {
+       "path": "server/diet/adapter.py",
+       "sourceRefs": [
+        "input-8028fcbd4962ac37c562200f#inv-code"
+       ],
+       "symbol": "adapt_for_crowd"
+      }
+     ],
+     "ref": "diet-branches@1"
+    },
+    {
+     "description": "饮食适配直接更新帖子存储表，越过帖子聚合根。",
+     "heavyDependencies": [
+      "帖子数据库表"
+     ],
+     "id": "diet-write",
+     "kind": "cross-aggregate-mutation",
+     "locations": [
+      {
+       "path": "server/diet/adapter.py",
+       "sourceRefs": [
+        "input-8028fcbd4962ac37c562200f#inv-code"
+       ],
+       "symbol": "save_tags"
+      }
+     ],
+     "ref": "diet-write@1"
+    }
+   ],
+   "stateMachineIds": [],
+   "status": "agreed"
+  }
+ ],
+ "ownership": {
+  "entangledDrift": [
+   {
+    "claimRefs": [
+     "c-legacy-service@1"
+    ],
+    "id": "legacy-service",
+    "moduleIds": [
+     "posts",
+     "im"
+    ],
+    "paths": [
+     "server/services/legacy_service.py"
+    ],
+    "reason": "同一文件混杂帖子发布与会话消息直写",
+    "sourceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ]
+   }
+  ],
+  "owned": [
+   {
+    "id": "posts-core",
+    "moduleId": "posts",
+    "paths": [
+     "server/posts/service.py",
+     "server/posts/models.py"
+    ],
+    "sourceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "symbols": [
+     "PostService"
+    ]
+   },
+   {
+    "id": "im-client",
+    "moduleId": "im",
+    "paths": [
+     "app/im/useConnection.ts",
+     "app/im/socket.ts"
+    ],
+    "sourceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "symbols": [
+     "useConnection"
+    ]
+   },
+   {
+    "id": "diet-core",
+    "moduleId": "diet",
+    "paths": [
+     "server/diet/adapter.py"
+    ],
+    "sourceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ],
+    "symbols": [
+     "adapt_for_crowd"
+    ]
+   }
+  ],
+  "sharedInfra": [
+   {
+    "id": "db-middleware",
+    "name": "公共数据库中间件",
+    "paths": [
+     "server/db/middleware.py"
+    ],
+    "reverseDependencies": [
+     {
+      "claimRefs": [
+       "c-db-reverse@1"
+      ],
+      "moduleId": "posts",
+      "path": "server/posts/review_rules.py",
+      "sourceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code"
+      ]
+     }
+    ],
+    "sourceRefs": [
+     "input-8028fcbd4962ac37c562200f#inv-code"
+    ]
+   }
+  ]
+ },
+ "project": {
+  "id": "community",
+  "name": "合成社区业务"
+ },
+ "readyModuleIds": [
+  "diet",
+  "im",
+  "posts"
+ ],
+ "scope": "合成社区业务（帖子、会话、饮食适配）；纯合成多模块契约示例，不代表真实代码",
+ "sharedObjects": [
+  {
+   "id": "post",
+   "moduleIds": [
+    "posts",
+    "diet"
+   ],
+   "name": "帖子",
+   "ref": "post@1"
+  }
+ ],
+ "stateMachines": [
+  {
+   "events": [
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "connect",
+     "name": "发起连接"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "handshake-ok",
+     "name": "握手成功"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "network-lost",
+     "name": "网络中断"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "retry",
+     "name": "重试"
+    },
+    {
+     "claimRefs": [
+      "c-im-retry-rule@1"
+     ],
+     "id": "retry-exhausted",
+     "name": "重连超限"
+    }
+   ],
+   "gaps": [
+    {
+     "claimRefs": [],
+     "path": "transitions.6.toStateId",
+     "questionRefs": [
+      "question-a8c7fcf54ae8fda0ca09dfc1"
+     ],
+     "reason": "迁移结果尚未查明，不能画入正式路径",
+     "status": "unknown"
+    }
+   ],
+   "id": "connection-lifecycle",
+   "invariants": [],
+   "kind": "entity-lifecycle",
+   "matrix": [
+    {
+     "cells": [
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "connect",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "connecting"
+       ],
+       "transitionIds": [
+        "i-connect"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "handshake-ok",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "network-lost",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "retry",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "retry-exhausted",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      }
+     ],
+     "stateId": "disconnected"
+    },
+    {
+     "cells": [
+      {
+       "diagnostics": [],
+       "eventId": "connect",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "handshake-ok",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "connected"
+       ],
+       "transitionIds": [
+        "i-ok"
+       ]
+      },
+      {
+       "diagnostics": [
+        "GAP"
+       ],
+       "eventId": "network-lost",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "GAP"
+       ],
+       "transitionIds": [
+        "i-connecting-lost"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "retry",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "retry-exhausted",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      }
+     ],
+     "stateId": "connecting"
+    },
+    {
+     "cells": [
+      {
+       "diagnostics": [],
+       "eventId": "connect",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "handshake-ok",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "network-lost",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "reconnecting"
+       ],
+       "transitionIds": [
+        "i-lost"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "retry",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "retry-exhausted",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      }
+     ],
+     "stateId": "connected"
+    },
+    {
+     "cells": [
+      {
+       "diagnostics": [],
+       "eventId": "connect",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "handshake-ok",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-im-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "network-lost",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "retry",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "connecting"
+       ],
+       "transitionIds": [
+        "i-retry"
+       ]
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "retry-exhausted",
+       "guardRefs": [
+        "retry-rule@1"
+       ],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "disconnected"
+       ],
+       "transitionIds": [
+        "i-exhausted"
+       ]
+      }
+     ],
+     "stateId": "reconnecting"
+    }
+   ],
+   "moduleIds": [
+    "im"
+   ],
+   "name": "会话连接生命周期",
+   "nondeterminism": [],
+   "notApplicable": [
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "handshake-ok",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "disconnected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "network-lost",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "disconnected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "retry",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "disconnected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "retry-exhausted",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "disconnected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "retry",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "connecting"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "retry-exhausted",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "connecting"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "handshake-ok",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "connected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "retry",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "connected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "retry-exhausted",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "connected"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "handshake-ok",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "reconnecting"
+    },
+    {
+     "claimRefs": [
+      "c-im-internal@1"
+     ],
+     "eventId": "network-lost",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "reconnecting"
+    }
+   ],
+   "ref": "connection-lifecycle@1",
+   "regions": [],
+   "states": [
+    {
+     "claimRefs": [],
+     "id": "start",
+     "kind": "initial",
+     "name": "开始",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "disconnected",
+     "kind": "normal",
+     "name": "已断开",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "connecting",
+     "kind": "normal",
+     "name": "连接中",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "connected",
+     "kind": "normal",
+     "name": "已连接",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "id": "reconnecting",
+     "kind": "normal",
+     "name": "重连中",
+     "parentStateId": null,
+     "regionId": null
+    }
+   ],
+   "structurallyClean": false,
+   "subjectRef": "im-session@1",
+   "summary": {
+    "DRIFT": 0,
+    "FORBIDDEN": 0,
+    "GAP": 1,
+    "PLAN": 0,
+    "UNHANDLED_GAP": 3,
+    "VERIFIED": 5,
+    "counterexamples": 0,
+    "deadlocks": 0,
+    "nondeterminism": 0,
+    "unreachable": 0
+   },
+   "transitions": [
+    {
+     "claimRefs": [],
+     "claims": [],
+     "codeUnits": [],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": null,
+     "effectRefs": [],
+     "entry": true,
+     "eventId": null,
+     "evidenceRefs": [],
+     "fromStateId": "start",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "i-enter",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "初始伪态进入"
+     ],
+     "target": "disconnected",
+     "toStateId": "disconnected"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-im-flow@1",
+       "review": "confirmed",
+       "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "im-client",
+       "paths": [
+        "app/im/useConnection.ts",
+        "app/im/socket.ts"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "connect",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "disconnected",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "i-connect",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "connecting",
+     "toStateId": "connecting"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-im-flow@1",
+       "review": "confirmed",
+       "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "im-client",
+       "paths": [
+        "app/im/useConnection.ts",
+        "app/im/socket.ts"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "handshake-ok",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "connecting",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "i-ok",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "connected",
+     "toStateId": "connected"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-im-flow@1",
+       "review": "confirmed",
+       "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "im-client",
+       "paths": [
+        "app/im/useConnection.ts",
+        "app/im/socket.ts"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "network-lost",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "connected",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "i-lost",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "reconnecting",
+     "toStateId": "reconnecting"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-im-flow@1",
+       "review": "confirmed",
+       "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "im-client",
+       "paths": [
+        "app/im/useConnection.ts",
+        "app/im/socket.ts"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "retry",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "reconnecting",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "i-retry",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "connecting",
+     "toStateId": "connecting"
+    },
+    {
+     "claimRefs": [
+      "c-im-retry-rule@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-im-retry-rule@1",
+       "review": "confirmed",
+       "statement": "重连超过 5 次后回到断开状态。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "im-client",
+       "paths": [
+        "app/im/useConnection.ts",
+        "app/im/socket.ts"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "retry-exhausted",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "reconnecting",
+     "gaps": [],
+     "guardRefs": [
+      "retry-rule@1"
+     ],
+     "guards": [
+      {
+       "ref": "retry-rule@1",
+       "text": "重连上限规则"
+      }
+     ],
+     "id": "i-exhausted",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "disconnected",
+     "toStateId": "disconnected"
+    },
+    {
+     "claimRefs": [
+      "c-im-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-im-flow@1",
+       "review": "confirmed",
+       "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "im-client",
+       "paths": [
+        "app/im/useConnection.ts",
+        "app/im/socket.ts"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "GAP",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "network-lost",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "connecting",
+     "gaps": [
+      {
+       "claimRefs": [],
+       "path": "transitions.6.toStateId",
+       "questionRefs": [
+        "question-a8c7fcf54ae8fda0ca09dfc1"
+       ],
+       "reason": "迁移结果尚未查明，不能画入正式路径",
+       "status": "unknown"
+      }
+     ],
+     "guardRefs": [],
+     "guards": [],
+     "id": "i-connecting-lost",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [
+      "question-a8c7fcf54ae8fda0ca09dfc1",
+      "question-a8c7fcf54ae8fda0ca09dfc1"
+     ],
+     "reasons": [
+      "触发结果未知，指向显式缺口伪节点",
+      "未决缺口 transitions.6.toStateId",
+      "关联未决问题 question-a8c7fcf54ae8fda0ca09dfc1"
+     ],
+     "target": "gap:i-connecting-lost",
+     "toStateId": null
+    }
+   ],
+   "verification": {
+    "bound": 20000,
+    "complete": false,
+    "deadlocks": [],
+    "engine": "mini-tlc-bfs",
+    "explored": 4,
+    "limits": [
+     "存在 GAP 迁移，未知去向之后的状态空间未检验：i-connecting-lost"
+    ],
+    "reachable": [
+     "connected",
+     "connecting",
+     "disconnected",
+     "reconnecting"
+    ],
+    "statement": "在已知迁移范围内未发现反例；检验受限，不构成全状态空间完备证明",
+    "unreachable": [],
+    "violations": []
+   }
+  },
+  {
+   "events": [
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "submit",
+     "name": "提交审核"
+    },
+    {
+     "claimRefs": [
+      "c-review-rule@1"
+     ],
+     "id": "approve",
+     "name": "审核通过"
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "reject",
+     "name": "审核驳回"
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "archive",
+     "name": "下架"
+    },
+    {
+     "claimRefs": [
+      "c-legacy-publish@1"
+     ],
+     "id": "legacy-publish",
+     "name": "旧接口直发"
+    },
+    {
+     "claimRefs": [
+      "c-scheduled@1"
+     ],
+     "id": "schedule",
+     "name": "设置定时"
+    },
+    {
+     "claimRefs": [
+      "c-scheduled@1"
+     ],
+     "id": "fire",
+     "name": "定时到点"
+    }
+   ],
+   "gaps": [],
+   "id": "post-lifecycle",
+   "invariants": [
+    {
+     "claimRefs": [
+      "c-review-rule@1"
+     ],
+     "id": "inv-review-before-publish",
+     "kind": "required-guard",
+     "requiredGuardRefs": [
+      "review-rule@1"
+     ],
+     "targetStateId": "published"
+    }
+   ],
+   "kind": "entity-lifecycle",
+   "matrix": [
+    {
+     "cells": [
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "submit",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "reviewing"
+       ],
+       "transitionIds": [
+        "p-submit"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "approve",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "reject",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [],
+       "eventId": "archive",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "DRIFT"
+       ],
+       "eventId": "legacy-publish",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "published"
+       ],
+       "transitionIds": [
+        "p-legacy"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "schedule",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "fire",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      }
+     ],
+     "stateId": "draft"
+    },
+    {
+     "cells": [
+      {
+       "diagnostics": [],
+       "eventId": "submit",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "approve",
+       "guardRefs": [
+        "review-rule@1"
+       ],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "published"
+       ],
+       "transitionIds": [
+        "p-approve"
+       ]
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "reject",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "draft"
+       ],
+       "transitionIds": [
+        "p-reject"
+       ]
+      },
+      {
+       "diagnostics": [],
+       "eventId": "archive",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "legacy-publish",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "PLAN"
+       ],
+       "eventId": "schedule",
+       "guardRefs": [
+        "review-rule@1"
+       ],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "scheduled"
+       ],
+       "transitionIds": [
+        "p-schedule"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "fire",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      }
+     ],
+     "stateId": "reviewing"
+    },
+    {
+     "cells": [
+      {
+       "diagnostics": [],
+       "eventId": "submit",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "approve",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "reject",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "VERIFIED"
+       ],
+       "eventId": "archive",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "archived"
+       ],
+       "transitionIds": [
+        "p-archive"
+       ]
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "legacy-publish",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "schedule",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "fire",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      }
+     ],
+     "stateId": "published"
+    },
+    {
+     "cells": [
+      {
+       "diagnostics": [],
+       "eventId": "submit",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "approve",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "reject",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [],
+       "eventId": "archive",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "UNHANDLED_GAP",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "legacy-publish",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "claimRefs": [
+        "c-post-internal@1"
+       ],
+       "diagnostics": [],
+       "eventId": "schedule",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "reason": "该事件不会在此阶段产生",
+       "result": "NOT_APPLICABLE",
+       "targets": [],
+       "transitionIds": []
+      },
+      {
+       "diagnostics": [
+        "PLAN"
+       ],
+       "eventId": "fire",
+       "guardRefs": [],
+       "inheritedFrom": null,
+       "result": "TRANSITION",
+       "targets": [
+        "published"
+       ],
+       "transitionIds": [
+        "p-fire"
+       ]
+      }
+     ],
+     "stateId": "scheduled"
+    }
+   ],
+   "moduleIds": [
+    "posts"
+   ],
+   "name": "帖子生命周期",
+   "nondeterminism": [],
+   "notApplicable": [
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "approve",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "draft"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "reject",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "draft"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "schedule",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "draft"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "fire",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "draft"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "legacy-publish",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "reviewing"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "fire",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "reviewing"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "approve",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "reject",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "schedule",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "fire",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "legacy-publish",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "approve",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "scheduled"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "reject",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "scheduled"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "schedule",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "scheduled"
+    },
+    {
+     "claimRefs": [
+      "c-post-internal@1"
+     ],
+     "eventId": "legacy-publish",
+     "reason": "该事件不会在此阶段产生",
+     "stateId": "scheduled"
+    }
+   ],
+   "ref": "post-lifecycle@1",
+   "regions": [],
+   "states": [
+    {
+     "claimRefs": [],
+     "id": "start",
+     "kind": "initial",
+     "name": "开始",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "draft",
+     "kind": "normal",
+     "name": "草稿",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "reviewing",
+     "kind": "normal",
+     "name": "审核中",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "published",
+     "kind": "normal",
+     "name": "已发布",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-scheduled@1"
+     ],
+     "id": "scheduled",
+     "kind": "normal",
+     "name": "待定时发布",
+     "parentStateId": null,
+     "regionId": null
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "id": "archived",
+     "kind": "terminal",
+     "name": "已下架",
+     "parentStateId": null,
+     "regionId": null
+    }
+   ],
+   "structurallyClean": false,
+   "subjectRef": "post@1",
+   "summary": {
+    "DRIFT": 1,
+    "FORBIDDEN": 0,
+    "GAP": 0,
+    "PLAN": 2,
+    "UNHANDLED_GAP": 6,
+    "VERIFIED": 4,
+    "counterexamples": 1,
+    "deadlocks": 0,
+    "nondeterminism": 0,
+    "unreachable": 0
+   },
+   "transitions": [
+    {
+     "claimRefs": [],
+     "claims": [],
+     "codeUnits": [],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": null,
+     "effectRefs": [],
+     "entry": true,
+     "eventId": null,
+     "evidenceRefs": [],
+     "fromStateId": "start",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "p-enter",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "初始伪态进入"
+     ],
+     "target": "draft",
+     "toStateId": "draft"
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-post-flow@1",
+       "review": "confirmed",
+       "statement": "作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "posts-core",
+       "paths": [
+        "server/posts/service.py",
+        "server/posts/models.py"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "submit",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "draft",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "p-submit",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "reviewing",
+     "toStateId": "reviewing"
+    },
+    {
+     "claimRefs": [
+      "c-review-rule@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-review-rule@1",
+       "review": "confirmed",
+       "statement": "帖子必须经内容审核通过后才可发布。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "posts-core",
+       "paths": [
+        "server/posts/service.py",
+        "server/posts/models.py"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "approve",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "reviewing",
+     "gaps": [],
+     "guardRefs": [
+      "review-rule@1"
+     ],
+     "guards": [
+      {
+       "ref": "review-rule@1",
+       "text": "内容审核规则"
+      }
+     ],
+     "id": "p-approve",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "published",
+     "toStateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-post-flow@1",
+       "review": "confirmed",
+       "statement": "作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "posts-core",
+       "paths": [
+        "server/posts/service.py",
+        "server/posts/models.py"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "reject",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "reviewing",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "p-reject",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "draft",
+     "toStateId": "draft"
+    },
+    {
+     "claimRefs": [
+      "c-post-flow@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-post-flow@1",
+       "review": "confirmed",
+       "statement": "作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "owned",
+       "id": "posts-core",
+       "paths": [
+        "server/posts/service.py",
+        "server/posts/models.py"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "VERIFIED",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "archive",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "published",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "p-archive",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已确认意图且具当前实现依据"
+     ],
+     "target": "archived",
+     "toStateId": "archived"
+    },
+    {
+     "claimRefs": [
+      "c-legacy-publish@1"
+     ],
+     "claims": [
+      {
+       "kind": "observed",
+       "ref": "c-legacy-publish@1",
+       "review": "confirmed",
+       "statement": "旧版管理接口直接把草稿置为已发布，未经过内容审核。"
+      }
+     ],
+     "codeUnits": [
+      {
+       "bucket": "entangledDrift",
+       "id": "legacy-service",
+       "paths": [
+        "server/services/legacy_service.py"
+       ]
+      }
+     ],
+     "conformance": {
+      "claimRefs": [
+       "c-review-rule@1"
+      ],
+      "reason": "绕过内容审核直达已发布",
+      "status": "conflicts-intent"
+     },
+     "diagnosticStatus": "DRIFT",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "legacy-publish",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#inv-code",
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "draft",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "p-legacy",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "conflicts-intent：绕过内容审核直达已发布"
+     ],
+     "target": "published",
+     "toStateId": "published"
+    },
+    {
+     "claimRefs": [
+      "c-scheduled@1"
+     ],
+     "claims": [
+      {
+       "kind": "design-intent",
+       "ref": "c-scheduled@1",
+       "review": "confirmed",
+       "statement": "计划支持定时发布：审核通过后可进入待定时发布，到点自动发布。"
+      }
+     ],
+     "codeUnits": [],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "PLAN",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "schedule",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "reviewing",
+     "gaps": [],
+     "guardRefs": [
+      "review-rule@1"
+     ],
+     "guards": [
+      {
+       "ref": "review-rule@1",
+       "text": "内容审核规则"
+      }
+     ],
+     "id": "p-schedule",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已记录目标设计，尚无当前实现依据"
+     ],
+     "target": "scheduled",
+     "toStateId": "scheduled"
+    },
+    {
+     "claimRefs": [
+      "c-scheduled@1"
+     ],
+     "claims": [
+      {
+       "kind": "design-intent",
+       "ref": "c-scheduled@1",
+       "review": "confirmed",
+       "statement": "计划支持定时发布：审核通过后可进入待定时发布，到点自动发布。"
+      }
+     ],
+     "codeUnits": [],
+     "conformance": {
+      "claimRefs": [],
+      "reason": "",
+      "status": "conforms"
+     },
+     "diagnosticStatus": "PLAN",
+     "effectRefs": [],
+     "entry": false,
+     "eventId": "fire",
+     "evidenceRefs": [
+      "input-8028fcbd4962ac37c562200f#owner-report"
+     ],
+     "fromStateId": "scheduled",
+     "gaps": [],
+     "guardRefs": [],
+     "guards": [],
+     "id": "p-fire",
+     "inheritedScope": [],
+     "kind": "allowed",
+     "questions": [],
+     "reasons": [
+      "已记录目标设计，尚无当前实现依据"
+     ],
+     "target": "published",
+     "toStateId": "published"
+    }
+   ],
+   "verification": {
+    "bound": 20000,
+    "complete": true,
+    "deadlocks": [],
+    "engine": "mini-tlc-bfs",
+    "explored": 7,
+    "limits": [],
+    "reachable": [
+     "archived",
+     "draft",
+     "published",
+     "reviewing",
+     "scheduled"
+    ],
+    "statement": "发现结构风险；见反例、死锁与不可达状态",
+    "unreachable": [],
+    "violations": [
+     {
+      "claimRefs": [
+       "c-review-rule@1"
+      ],
+      "events": [
+       "legacy-publish"
+      ],
+      "invariantId": "inv-review-before-publish",
+      "kind": "required-guard",
+      "missingGuardRefs": [
+       "review-rule@1"
+      ],
+      "shortestCounterexample": [
+       {
+        "diagnostics": [
+         null
+        ],
+        "eventId": null,
+        "fromStateId": "start",
+        "toStateId": "draft",
+        "transitionIds": [
+         "p-enter"
+        ]
+       },
+       {
+        "diagnostics": [
+         "DRIFT"
+        ],
+        "eventId": "legacy-publish",
+        "fromStateId": "draft",
+        "toStateId": "published",
+        "transitionIds": [
+         "p-legacy"
+        ]
+       }
+      ],
+      "targetStateId": "published",
+      "transitionIds": [
+       "p-enter",
+       "p-legacy"
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "synthetic": true,
+ "understanding": {
+  "actors": [
+   {
+    "description": "作者在帖子模块提交草稿并发起审核。",
+    "id": "author",
+    "kind": "actor",
+    "moduleIds": [
+     "posts"
+    ],
+    "name": "作者",
+    "ref": "author@1"
+   },
+   {
+    "description": "饮食适配器是执行人群规则判断的服务能力。",
+    "id": "diet-adapter",
+    "kind": "runtime-participant",
+    "moduleIds": [
+     "diet"
+    ],
+    "name": "饮食适配器",
+    "ref": "diet-adapter@1"
+   },
+   {
+    "description": "会话用户发起连接并收发消息。",
+    "id": "im-user",
+    "kind": "actor",
+    "moduleIds": [
+     "im"
+    ],
+    "name": "会话用户",
+    "ref": "im-user@1"
+   }
+  ],
+  "defaultEntryView": true,
+  "modules": [
+   {
+    "actors": [
+     {
+      "description": "作者在帖子模块提交草稿并发起审核。",
+      "id": "author",
+      "kind": "actor",
+      "moduleIds": [
+       "posts"
+      ],
+      "name": "作者",
+      "ref": "author@1"
+     }
+    ],
+    "boundary": "帖子存储只由帖子模块写入",
+    "callEdges": [
+     {
+      "alignmentStatus": "ALIGNED",
+      "fromId": "posts@1",
+      "id": "edge:posts:posts@1->im@1:handoff",
+      "kind": "handoff",
+      "label": "handoff",
+      "toId": "im@1"
+     },
+     {
+      "alignmentStatus": "DRIFT",
+      "fromId": "diet-adapter@1",
+      "id": "edge:posts:diet-adapter@1->post@1:writes",
+      "kind": "writes",
+      "label": "writes",
+      "toId": "post@1"
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "fromId": "diet@1",
+      "id": "edge:posts:diet@1->posts@1:handoff",
+      "kind": "handoff",
+      "label": "handoff",
+      "toId": "posts@1"
+     }
+    ],
+    "hasStateMachine": true,
+    "implementations": [
+     {
+      "alignmentStatus": "DRIFT",
+      "bucket": "entangledDrift",
+      "callsUnitIds": [],
+      "dataRefs": [],
+      "fulfillsRequirementIds": [
+       "post-scene"
+      ],
+      "id": "legacy-service",
+      "moduleId": "posts",
+      "name": "legacy-service",
+      "orphanClusterId": null,
+      "paths": [
+       "server/services/legacy_service.py"
+      ],
+      "reasons": [
+       "违背需求契约：绕过内容审核直达已发布",
+       "迁移 post-lifecycle#p-legacy 存在实现偏差",
+       "跨模块职责纠缠：同一文件混杂帖子发布与会话消息直写"
+      ],
+      "role": "entrypoint",
+      "stateMachineIds": [
+       "post-lifecycle"
+      ],
+      "summary": "同一文件混杂帖子发布与会话消息直写",
+      "symbols": [],
+      "transitionIds": [
+       "p-legacy"
+      ]
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "bucket": "owned",
+      "callsUnitIds": [],
+      "dataRefs": [],
+      "fulfillsRequirementIds": [
+       "goal:posts",
+       "post-scene",
+       "review-rule"
+      ],
+      "id": "posts-core",
+      "moduleId": "posts",
+      "name": "PostService",
+      "orphanClusterId": null,
+      "paths": [
+       "server/posts/service.py",
+       "server/posts/models.py"
+      ],
+      "reasons": [
+       "已锚定确认的业务需求或提供合规共享基础设施支撑"
+      ],
+      "role": "entrypoint",
+      "stateMachineIds": [
+       "post-lifecycle"
+      ],
+      "summary": "entrypoint 代码单元（server/posts/service.py, server/posts/models.py）",
+      "symbols": [
+       "PostService"
+      ],
+      "transitionIds": [
+       "p-approve",
+       "p-archive",
+       "p-reject",
+       "p-submit"
+      ]
+     },
+     {
+      "alignmentStatus": "DRIFT",
+      "bucket": "sharedInfra",
+      "callsUnitIds": [],
+      "dataRefs": [],
+      "fulfillsRequirementIds": [],
+      "id": "db-middleware",
+      "moduleId": "posts",
+      "name": "公共数据库中间件",
+      "orphanClusterId": null,
+      "paths": [
+       "server/db/middleware.py"
+      ],
+      "reasons": [
+       "共享底座反向依赖业务模块"
+      ],
+      "role": "shared-infra",
+      "stateMachineIds": [],
+      "summary": "shared-infra 代码单元（server/db/middleware.py）",
+      "symbols": [],
+      "transitionIds": []
+     }
+    ],
+    "moduleId": "posts",
+    "moduleName": "帖子",
+    "objects": [
+     {
+      "id": "post",
+      "kind": "object",
+      "name": "帖子",
+      "ref": "post@1"
+     }
+    ],
+    "orphanTodos": [],
+    "purpose": "管理帖子从草稿、审核到发布与下架的生命周期",
+    "ready": true,
+    "requirements": [
+     {
+      "alignmentStatus": "ALIGNED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "职责边界：帖子存储只由帖子模块写入"
+      ],
+      "id": "goal:posts",
+      "implementedByUnitIds": [
+       "posts-core"
+      ],
+      "kind": "goal",
+      "moduleId": "posts",
+      "ref": "posts@1",
+      "stateMachineRefs": [
+       "post-lifecycle"
+      ],
+      "statement": "帖子模块管理帖子从草稿、审核到发布与下架的生命周期。",
+      "steps": [],
+      "title": "帖子 · 模块职责目标",
+      "transitionRefs": []
+     },
+     {
+      "alignmentStatus": "DRIFT",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "关联规则：内容审核规则"
+      ],
+      "id": "post-scene",
+      "implementedByUnitIds": [
+       "legacy-service",
+       "posts-core"
+      ],
+      "kind": "scenario",
+      "moduleId": "posts",
+      "ref": "post-scene@1",
+      "stateMachineRefs": [
+       "post-lifecycle"
+      ],
+      "statement": "作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。",
+      "steps": [
+       {
+        "actorName": "作者",
+        "id": "act",
+        "stateChangeRefs": [],
+        "stateMachineIds": [],
+        "statement": "作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。",
+        "transitionIds": []
+       }
+      ],
+      "title": "提交审核并发布",
+      "transitionRefs": [
+       "p-archive",
+       "p-reject",
+       "p-submit"
+      ]
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "触发/前置条件：帖子必须经内容审核通过后才可发布。",
+       "规则结果：作者提交草稿后进入审核中；审核通过发布，审核驳回退回草稿；已发布帖子可下架。"
+      ],
+      "id": "review-rule",
+      "implementedByUnitIds": [
+       "posts-core"
+      ],
+      "kind": "rule",
+      "moduleId": "posts",
+      "ref": "review-rule@1",
+      "stateMachineRefs": [
+       "post-lifecycle"
+      ],
+      "statement": "帖子必须经内容审核通过后才可发布。",
+      "steps": [],
+      "title": "内容审核规则",
+      "transitionRefs": [
+       "p-approve",
+       "p-schedule"
+      ]
+     },
+     {
+      "alignmentStatus": "UNIMPLEMENTED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [],
+      "id": "plan:c-diet-handoff-plan",
+      "implementedByUnitIds": [],
+      "kind": "plan",
+      "moduleId": "posts",
+      "ref": "c-diet-handoff-plan@1",
+      "stateMachineRefs": [],
+      "statement": "饮食适配结果应通过帖子模块公开的标签接口交接。",
+      "steps": [],
+      "title": "待负责人确认交接契约",
+      "transitionRefs": []
+     },
+     {
+      "alignmentStatus": "UNIMPLEMENTED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [],
+      "id": "plan:c-scheduled",
+      "implementedByUnitIds": [],
+      "kind": "plan",
+      "moduleId": "posts",
+      "ref": "c-scheduled@1",
+      "stateMachineRefs": [
+       "post-lifecycle"
+      ],
+      "statement": "计划支持定时发布：审核通过后可进入待定时发布，到点自动发布。",
+      "steps": [],
+      "title": "第二阶段实现定时发布",
+      "transitionRefs": [
+       "p-fire",
+       "p-schedule"
+      ]
+     }
+    ],
+    "stateMachineIds": [
+     "post-lifecycle"
+    ],
+    "summary": {
+     "alignedCount": 2,
+     "cleanupPlannedCount": 0,
+     "driftCount": 2,
+     "implementationCount": 3,
+     "orphanCount": 0,
+     "requirementCount": 5,
+     "unimplementedCount": 2
+    }
+   },
+   {
+    "actors": [
+     {
+      "description": "会话用户发起连接并收发消息。",
+      "id": "im-user",
+      "kind": "actor",
+      "moduleIds": [
+       "im"
+      ],
+      "name": "会话用户",
+      "ref": "im-user@1"
+     }
+    ],
+    "boundary": "不改写帖子，只展示分享卡片",
+    "callEdges": [
+     {
+      "alignmentStatus": "ALIGNED",
+      "fromId": "posts@1",
+      "id": "edge:im:posts@1->im@1:handoff",
+      "kind": "handoff",
+      "label": "handoff",
+      "toId": "im@1"
+     }
+    ],
+    "hasStateMachine": true,
+    "implementations": [
+     {
+      "alignmentStatus": "ALIGNED",
+      "bucket": "owned",
+      "callsUnitIds": [],
+      "dataRefs": [],
+      "fulfillsRequirementIds": [
+       "goal:im",
+       "im-scene",
+       "retry-rule"
+      ],
+      "id": "im-client",
+      "moduleId": "im",
+      "name": "useConnection",
+      "orphanClusterId": null,
+      "paths": [
+       "app/im/useConnection.ts",
+       "app/im/socket.ts"
+      ],
+      "reasons": [
+       "已锚定确认的业务需求或提供合规共享基础设施支撑"
+      ],
+      "role": "entrypoint",
+      "stateMachineIds": [
+       "connection-lifecycle"
+      ],
+      "summary": "entrypoint 代码单元（app/im/useConnection.ts, app/im/socket.ts）",
+      "symbols": [
+       "useConnection"
+      ],
+      "transitionIds": [
+       "i-connect",
+       "i-connecting-lost",
+       "i-exhausted",
+       "i-lost",
+       "i-ok",
+       "i-retry"
+      ]
+     },
+     {
+      "alignmentStatus": "DRIFT",
+      "bucket": "entangledDrift",
+      "callsUnitIds": [],
+      "dataRefs": [],
+      "fulfillsRequirementIds": [],
+      "id": "legacy-service",
+      "moduleId": "im",
+      "name": "legacy-service",
+      "orphanClusterId": null,
+      "paths": [
+       "server/services/legacy_service.py"
+      ],
+      "reasons": [
+       "跨模块职责纠缠：同一文件混杂帖子发布与会话消息直写"
+      ],
+      "role": "entrypoint",
+      "stateMachineIds": [],
+      "summary": "同一文件混杂帖子发布与会话消息直写",
+      "symbols": [],
+      "transitionIds": []
+     }
+    ],
+    "moduleId": "im",
+    "moduleName": "即时通讯",
+    "objects": [
+     {
+      "id": "im-session",
+      "kind": "object",
+      "name": "会话连接",
+      "ref": "im-session@1"
+     }
+    ],
+    "orphanTodos": [],
+    "purpose": "管理会话连接与消息展示",
+    "ready": true,
+    "requirements": [
+     {
+      "alignmentStatus": "ALIGNED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "职责边界：不改写帖子，只展示分享卡片"
+      ],
+      "id": "goal:im",
+      "implementedByUnitIds": [
+       "im-client"
+      ],
+      "kind": "goal",
+      "moduleId": "im",
+      "ref": "im@1",
+      "stateMachineRefs": [
+       "connection-lifecycle"
+      ],
+      "statement": "即时通讯模块管理会话连接与消息展示。",
+      "steps": [],
+      "title": "即时通讯 · 模块职责目标",
+      "transitionRefs": []
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "关联规则：重连上限规则"
+      ],
+      "id": "im-scene",
+      "implementedByUnitIds": [
+       "im-client"
+      ],
+      "kind": "scenario",
+      "moduleId": "im",
+      "ref": "im-scene@1",
+      "stateMachineRefs": [
+       "connection-lifecycle"
+      ],
+      "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。",
+      "steps": [
+       {
+        "actorName": "会话用户",
+        "id": "act",
+        "stateChangeRefs": [],
+        "stateMachineIds": [],
+        "statement": "会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。",
+        "transitionIds": []
+       }
+      ],
+      "title": "建立并保持会话连接",
+      "transitionRefs": [
+       "i-connect",
+       "i-connecting-lost",
+       "i-lost",
+       "i-ok",
+       "i-retry"
+      ]
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "触发/前置条件：重连超过 5 次后回到断开状态。",
+       "规则结果：会话从断开进入连接中，握手成功进入已连接；网络中断进入重连中，重连超限回到断开。"
+      ],
+      "id": "retry-rule",
+      "implementedByUnitIds": [
+       "im-client"
+      ],
+      "kind": "rule",
+      "moduleId": "im",
+      "ref": "retry-rule@1",
+      "stateMachineRefs": [
+       "connection-lifecycle"
+      ],
+      "statement": "重连超过 5 次后回到断开状态。",
+      "steps": [],
+      "title": "重连上限规则",
+      "transitionRefs": [
+       "i-exhausted"
+      ]
+     }
+    ],
+    "stateMachineIds": [
+     "connection-lifecycle"
+    ],
+    "summary": {
+     "alignedCount": 3,
+     "cleanupPlannedCount": 0,
+     "driftCount": 1,
+     "implementationCount": 2,
+     "orphanCount": 0,
+     "requirementCount": 3,
+     "unimplementedCount": 0
+    }
+   },
+   {
+    "actors": [
+     {
+      "description": "饮食适配器是执行人群规则判断的服务能力。",
+      "id": "diet-adapter",
+      "kind": "runtime-participant",
+      "moduleIds": [
+       "diet"
+      ],
+      "name": "饮食适配器",
+      "ref": "diet-adapter@1"
+     }
+    ],
+    "boundary": "标签应经帖子模块公开接口交接",
+    "callEdges": [
+     {
+      "alignmentStatus": "DRIFT",
+      "fromId": "diet-adapter@1",
+      "id": "edge:diet:diet-adapter@1->post@1:writes",
+      "kind": "writes",
+      "label": "writes",
+      "toId": "post@1"
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "fromId": "diet@1",
+      "id": "edge:diet:diet@1->posts@1:handoff",
+      "kind": "handoff",
+      "label": "handoff",
+      "toId": "posts@1"
+     }
+    ],
+    "hasStateMachine": false,
+    "implementations": [
+     {
+      "alignmentStatus": "DRIFT",
+      "bucket": "owned",
+      "callsUnitIds": [],
+      "dataRefs": [],
+      "fulfillsRequirementIds": [
+       "diet-rule",
+       "goal:diet"
+      ],
+      "id": "diet-core",
+      "moduleId": "diet",
+      "name": "adapt_for_crowd",
+      "orphanClusterId": null,
+      "paths": [
+       "server/diet/adapter.py"
+      ],
+      "reasons": [
+       "跨模块越权直写：饮食适配直接更新帖子存储表，越过帖子聚合根。"
+      ],
+      "role": "entrypoint",
+      "stateMachineIds": [],
+      "summary": "entrypoint 代码单元（server/diet/adapter.py）",
+      "symbols": [
+       "adapt_for_crowd"
+      ],
+      "transitionIds": []
+     }
+    ],
+    "moduleId": "diet",
+    "moduleName": "饮食适配",
+    "objects": [
+     {
+      "id": "post",
+      "kind": "object",
+      "name": "帖子",
+      "ref": "post@1"
+     }
+    ],
+    "orphanTodos": [],
+    "purpose": "按人群规则给帖子计算饮食适配标签",
+    "ready": true,
+    "requirements": [
+     {
+      "alignmentStatus": "DRIFT",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "职责边界：标签应经帖子模块公开接口交接"
+      ],
+      "id": "goal:diet",
+      "implementedByUnitIds": [
+       "diet-core"
+      ],
+      "kind": "goal",
+      "moduleId": "diet",
+      "ref": "diet@1",
+      "stateMachineRefs": [],
+      "statement": "饮食适配模块按人群规则给帖子计算饮食适配标签。",
+      "steps": [],
+      "title": "饮食适配 · 模块职责目标",
+      "transitionRefs": []
+     },
+     {
+      "alignmentStatus": "ALIGNED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "关联规则：人群适配规则"
+      ],
+      "id": "diet-scene",
+      "implementedByUnitIds": [],
+      "kind": "scenario",
+      "moduleId": "diet",
+      "ref": "diet-scene@1",
+      "stateMachineRefs": [],
+      "statement": "帖子发布后饮食适配器按人群规则计算标签。",
+      "steps": [
+       {
+        "actorName": "饮食适配器",
+        "id": "act",
+        "stateChangeRefs": [],
+        "stateMachineIds": [],
+        "statement": "帖子发布后饮食适配器按人群规则计算标签。",
+        "transitionIds": []
+       }
+      ],
+      "title": "计算饮食标签",
+      "transitionRefs": []
+     },
+     {
+      "alignmentStatus": "DRIFT",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#inv-code",
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [
+       "触发/前置条件：饮食适配守卫函数按糖尿病、低脂、素食、孕期人群堆叠 if/else 分支。",
+       "规则结果：帖子发布后饮食适配器按人群规则计算标签。"
+      ],
+      "id": "diet-rule",
+      "implementedByUnitIds": [
+       "diet-core"
+      ],
+      "kind": "rule",
+      "moduleId": "diet",
+      "ref": "diet-rule@1",
+      "stateMachineRefs": [],
+      "statement": "饮食适配守卫函数按糖尿病、低脂、素食、孕期人群堆叠 if/else 分支。",
+      "steps": [],
+      "title": "人群适配规则",
+      "transitionRefs": []
+     },
+     {
+      "alignmentStatus": "UNIMPLEMENTED",
+      "evidenceRefs": [
+       "input-8028fcbd4962ac37c562200f#owner-report"
+      ],
+      "guardsAndExceptions": [],
+      "id": "plan:c-diet-handoff-plan",
+      "implementedByUnitIds": [],
+      "kind": "plan",
+      "moduleId": "diet",
+      "ref": "c-diet-handoff-plan@1",
+      "stateMachineRefs": [],
+      "statement": "饮食适配结果应通过帖子模块公开的标签接口交接。",
+      "steps": [],
+      "title": "待负责人确认交接契约",
+      "transitionRefs": []
+     }
+    ],
+    "stateMachineIds": [],
+    "summary": {
+     "alignedCount": 1,
+     "cleanupPlannedCount": 0,
+     "driftCount": 1,
+     "implementationCount": 1,
+     "orphanCount": 0,
+     "requirementCount": 4,
+     "unimplementedCount": 1
+    }
+   }
+  ],
+  "orphanTodos": [],
+  "projectGoal": {
+   "confirmed": true,
+   "reason": "",
+   "statement": "让帖子、会话与饮食适配的边界与状态可独立核对"
+  },
+  "rationale": {
+   "modules": [
+    {
+     "design": {
+      "basis": "",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": "仓库中未找到设计线索，已调查材料也不足以推演关键约束",
+      "paths": [],
+      "sourceKinds": [],
+      "statement": "",
+      "status": "missing",
+      "targetId": null
+     },
+     "implementation": {
+      "alignedCount": 1,
+      "designDrift": [],
+      "residues": [],
+      "staleDocs": [],
+      "unitCount": 3
+     },
+     "moduleId": "posts",
+     "moduleName": "帖子",
+     "requirement": {
+      "basis": "模块职责已由负责人认可",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": null,
+      "paths": [],
+      "sourceKinds": [
+       "owner"
+      ],
+      "statement": "管理帖子从草稿、审核到发布与下架的生命周期",
+      "status": "confirmed",
+      "targetId": null
+     },
+     "solution": {
+      "basis": "",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": "仓库中未找到方案线索，已调查材料也不足以推演核心思路",
+      "paths": [],
+      "sourceKinds": [],
+      "statement": "",
+      "status": "missing",
+      "targetId": null
+     }
+    },
+    {
+     "design": {
+      "basis": "",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": "仓库中未找到设计线索，已调查材料也不足以推演关键约束",
+      "paths": [],
+      "sourceKinds": [],
+      "statement": "",
+      "status": "missing",
+      "targetId": null
+     },
+     "implementation": {
+      "alignedCount": 1,
+      "designDrift": [],
+      "residues": [],
+      "staleDocs": [],
+      "unitCount": 2
+     },
+     "moduleId": "im",
+     "moduleName": "即时通讯",
+     "requirement": {
+      "basis": "模块职责已由负责人认可",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": null,
+      "paths": [],
+      "sourceKinds": [
+       "owner"
+      ],
+      "statement": "管理会话连接与消息展示",
+      "status": "confirmed",
+      "targetId": null
+     },
+     "solution": {
+      "basis": "",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": "仓库中未找到方案线索，已调查材料也不足以推演核心思路",
+      "paths": [],
+      "sourceKinds": [],
+      "statement": "",
+      "status": "missing",
+      "targetId": null
+     }
+    },
+    {
+     "design": {
+      "basis": "",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": "仓库中未找到设计线索，已调查材料也不足以推演关键约束",
+      "paths": [],
+      "sourceKinds": [],
+      "statement": "",
+      "status": "missing",
+      "targetId": null
+     },
+     "implementation": {
+      "alignedCount": 0,
+      "designDrift": [],
+      "residues": [],
+      "staleDocs": [],
+      "unitCount": 1
+     },
+     "moduleId": "diet",
+     "moduleName": "饮食适配",
+     "requirement": {
+      "basis": "模块职责已由负责人认可",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": null,
+      "paths": [],
+      "sourceKinds": [
+       "owner"
+      ],
+      "statement": "按人群规则给帖子计算饮食适配标签",
+      "status": "confirmed",
+      "targetId": null
+     },
+     "solution": {
+      "basis": "",
+      "confirmation": null,
+      "conflict": null,
+      "missingReason": "仓库中未找到方案线索，已调查材料也不足以推演核心思路",
+      "paths": [],
+      "sourceKinds": [],
+      "statement": "",
+      "status": "missing",
+      "targetId": null
+     }
+    }
+   ],
+   "project": {
+    "approach": {
+     "basis": "",
+     "confirmation": null,
+     "conflict": null,
+     "missingReason": "仓库中未找到方案线索，已调查材料也不足以推演核心思路",
+     "paths": [],
+     "sourceKinds": [],
+     "statement": "",
+     "status": "missing",
+     "targetId": null
+    },
+    "design": {
+     "basis": "",
+     "confirmation": null,
+     "conflict": null,
+     "missingReason": "仓库中未找到设计线索，已调查材料也不足以推演关键约束",
+     "paths": [],
+     "sourceKinds": [],
+     "statement": "",
+     "status": "missing",
+     "targetId": null
+    },
+    "problem": {
+     "basis": "项目目标",
+     "confirmation": null,
+     "conflict": null,
+     "missingReason": null,
+     "paths": [],
+     "sourceKinds": [
+      "owner"
+     ],
+     "statement": "让帖子、会话与饮食适配的边界与状态可独立核对",
+     "status": "confirmed",
+     "targetId": null
+    },
+    "stageSource": "handoff",
+    "stages": [
+     {
+      "moduleIds": [
+       "diet"
+      ],
+      "name": "饮食适配",
+      "summary": ""
+     },
+     {
+      "moduleIds": [
+       "posts"
+      ],
+      "name": "帖子",
+      "summary": ""
+     },
+     {
+      "moduleIds": [
+       "im"
+      ],
+      "name": "即时通讯",
+      "summary": ""
+     }
+    ],
+    "staleDocs": []
+   },
+   "summary": {
+    "confirmedCount": 4,
+    "conflictCount": 0,
+    "driftCount": 0,
+    "inferredCount": 0,
+    "missingCount": 8,
+    "pendingCount": 0,
+    "residueCount": 0,
+    "staleDocCount": 0
+   }
+  },
+  "summary": {
+   "alignedRequirementCount": 6,
+   "orphanTodoCount": 0,
+   "orphanUnitCount": 0,
+   "totalImplementations": 6,
+   "totalRequirements": 12,
+   "unimplementedRequirementCount": 3
+  },
+  "version": "1.0"
+ }
+}

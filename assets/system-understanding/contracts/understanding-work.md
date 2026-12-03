@@ -14,7 +14,7 @@ UTF-8 JSON，顶层 `contractVersion="1.0"`。这是模块 2 的过程记录，�
 | input | id（本地稳定 id）；identity: {contractVersion, seriesId, round, bundleId, digest}（原文件 SHA-256）；locator（显式文件定位，仅定位不授权）；access（accessible/inaccessible）；validity: V；goal；scope（原 scope 对象）；result、seriesResult（原结果，1.0 的系列结果为 null）；limitations；objects 数组（每项 {id, kind, validity: V}）；reason。不可访问包仅保留以前已知的元数据，不生成新观察；不兼容版本拒收 |
 | source | id；kind（investigation/owner/interpretation）；actor、date、scope、statement；representation（original/summary）；synthetic；intent（report/confirm/freeze）；validity: V；inputRef（调查来源为 {inputId, objectId}，其他为 null）；sourceRefs（解释所据来源） |
 | module | id、name、purpose、boundary、basis（字符串）；status（candidate/agreed/retired）；sourceRefs；codeMapping（代码单元字符串数组，只是映射）；relatedModuleIds。agreed 必须有 owner confirm/freeze 来源；retired 模块仍保留 |
-| entry | id、version（正整数）；moduleId；kind（purpose/capability/object/rule/scenario/connection/technology/plan）；statement、scope；sourceRefs；implementation、usage、planning: U（三个独立维度）；review: {status: proposed/confirmed/disputed, sourceRefs}；validity: V；freezeRefs；relatedEntryRefs；relatedModuleIds。confirmed 必须有 owner confirm/freeze 来源 |
+| entry | id、version（正整数）；moduleId（模块 id；仅 solution/design 可为 null 表示项目级脉络，此时 relatedModuleIds 必须非空）；kind（purpose/capability/object/rule/scenario/connection/technology/plan/solution/design）；statement、scope；sourceRefs；implementation、usage、planning: U（三个独立维度）；review: {status: proposed/confirmed/disputed, sourceRefs}；validity: V；freezeRefs；relatedEntryRefs；relatedModuleIds。confirmed 必须有 owner confirm/freeze 来源 |
 | question | id、question、reason、impact、neededFrom、scope、next；route（evidence/owner/both）；moduleIds、entryRefs、sourceRefs、relatedQuestionIds；answer: U；status（open/resolved/deferred）；statusReason；resolutionSourceRefs。resolved 须有已知答案和解决来源；deferred 必须有来源与暂缓理由，仍是未决 |
 | decision | id、statement、reason、scope、date；questionIds、entryRefs、sourceRefs（非空） |
 | freeze | id、entryRefs（非空，精确版本）、confirmationRef（owner、intent=freeze）、date、scope、limitations、sourceRefs（依据）。条目 freezeRefs 与本表双向一致；确认仅针对明确展示的 entryRefs，不从普通认可推断 |
@@ -28,6 +28,15 @@ UTF-8 JSON，顶层 `contractVersion="1.0"`。这是模块 2 的过程记录，�
 条目引用统一为 `id@version`，id 只允许字母、数字、`_`、`-`，版本从 1 递增。历史条目全部保留；当前条目为同 id 的最高版本。source、freeze、revision、impact 等事件 id 在整个系列唯一。不能仅以观察 id 或绝对路径识别外部来源：必须同时绑定 input.identity 和 objectId。导入器保留整个对象索引和对象有效性；读取引用包并不重验原仓库。
 
 业务模块的说明由 `modules` 及其理解条目组成。可单独阅读的跨模块关联使用 `kind=connection`，在 `statement` 和 `scope` 中说明触发条件、参与方责任与结果。`relatedModuleIds` 和 `relatedEntryRefs` 用于定位有关模块、规则及来源。
+
+### 设计脉络条目
+
+「需求 → 方案 → 设计」脉络中，需求沿用模块 `purpose` 与 `kind=purpose` 条目；`kind=solution` 记录选用的解决思路与核心取舍，`kind=design` 记录边界、关键状态或守卫为何如此设置。两类条目可为项目级（`moduleId=null`，以 `relatedModuleIds` 列出涉及模块）或模块级。
+
+- 仓库文档、架构决策记录与源码意图标注只作为文档声称：以 `investigation` 来源记入，`review.status=proposed`。
+- 无线索时由 AI 依据已调查实现推演：以 `interpretation` 来源（`sourceRefs` 指向所据调查来源）记入，`review.status=proposed`，与无主实现推断一致。
+- 文档与实现冲突：两条同 kind 条目（一条文档声称、一条实现观察）以 `relatedEntryRefs` 互指，并由一个 `route=both` 的 `question` 关联；负责人判定后写入 `decision`，过期一方的来源 `validity.status=stale` 并说明原因，原来源与条目保留不删除。
+- 未答复的项保持 `proposed` 与 `open` 问题，交接时不得记为已确认。
 
 ## 保存与变化
 

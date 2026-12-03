@@ -26,6 +26,7 @@ from .server import (
     ensure_daemon_server,
     sync_current_branch_slot,
 )
+from .workpacks import WorkpackError, choose_workpack_adapter
 from .workspace_status import locate_latest_blueprint, run_doctor
 
 
@@ -64,14 +65,59 @@ def workspaces_registry_path(explicit_home: Path | str | None = None) -> Path:
 
 def load_registered_workspaces(explicit_home: Path | str | None = None) -> list[dict]:
     reg_file = workspaces_registry_path(explicit_home)
-    if not reg_file.is_file():
-        return []
     try:
+        if not reg_file.is_file():
+            return []
         data = json.loads(reg_file.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return []
     items = data.get('workspaces') if isinstance(data, dict) else None
     return [x for x in items if isinstance(x, dict) and isinstance(x.get('path'), str)] if isinstance(items, list) else []
+
+
+def list_available_workspaces(
+    current_ws: Path | str | None = None,
+    *,
+    explicit_home: Path | str | None = None,
+) -> list[dict]:
+    """返回本机已登记且仍存在的有效工作区摘要列表（若传入 current_ws 则确保包含在内）。"""
+    seen: set[Path] = set()
+    out: list[dict] = []
+
+    for item in load_registered_workspaces(explicit_home):
+        raw_path = item.get('path')
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            continue
+        try:
+            p = Path(raw_path).expanduser().resolve()
+            if not p.is_dir() or p in seen:
+                continue
+        except OSError:
+            continue
+        seen.add(p)
+        out.append({
+            'path': str(p),
+            'name': str(item.get('name') or p.name),
+            'branch': item.get('branch') if isinstance(item.get('branch'), str) else None,
+        })
+
+    if current_ws is not None and str(current_ws).strip():
+        try:
+            cur = Path(str(current_ws).strip()).expanduser().resolve()
+            if cur.is_dir() and cur not in seen:
+                git_state = probe_git_state(cur)
+                out.insert(
+                    0,
+                    {
+                        'path': str(cur),
+                        'name': cur.name,
+                        'branch': git_state.get('branch'),
+                    },
+                )
+        except OSError:
+            pass
+
+    return out
 
 
 def register_workspace(
@@ -143,6 +189,10 @@ def run_bootstrap(
     auto_host: bool = True,
     start_server: bool = False,
     port: int = 0,
+    workpack_adapter: str = 'auto',
+    interactive: bool = False,
+    input_fn=None,
+    output_fn=None,
     explicit_home: Path | str | None = None,
     explicit_ag_plugins_dir: Path | str | None = None,
 ) -> dict:
@@ -175,7 +225,7 @@ def run_bootstrap(
     if auto_host:
         # 1) 工作区级 .agents/skills/bw 挂载（兼容所有通用 Agent 宿主，与第三方技能安全共存）
         try:
-            ws_install = install_skills(workspace=ws, bind_local_checkout=True)
+            ws_install = install_skills(workspace=ws, bind_local_checkout=True, configure_workpack=False)
             host_mounts.append({'target': 'workspace-skills', 'root': ws_install['targetRoot'], 'status': 'installed'})
         except InstallerError as exc:
             warnings.append(f'工作区技能挂载跳过（保留既有非托管配置）: {exc}')
@@ -236,6 +286,18 @@ def run_bootstrap(
         except (OSError, ValueError):
             branch_sync_info = None
 
+    try:
+        wp_choice = choose_workpack_adapter(
+            ws,
+            workpack_adapter,
+            interactive=interactive,
+            input_fn=input_fn,
+            output_fn=output_fn,
+        )
+    except WorkpackError as exc:
+        raise BootstrapError(str(exc)) from exc
+    warnings.extend(wp_choice.get('warnings') or ())
+
     doctor = run_doctor(ws)
     server_info = None
     if start_server:
@@ -250,6 +312,7 @@ def run_bootstrap(
         'workspace': ws_entry,
         'registryPath': str(workspaces_registry_path(explicit_home)),
         'hostMounts': host_mounts,
+        'workpackAdapter': wp_choice,
         'selfBootstrap': self_bootstrap_info,
         'branchBaseline': branch_sync_info,
         'server': server_info,

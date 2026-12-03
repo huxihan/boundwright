@@ -17,6 +17,7 @@ description: 根据已确定的业务模块逐模块深化系统理解，生成�
 4. **代码归属三桶**：单模块专属路径记 `owned`；共享技术底座记 `sharedInfra`，观察到的反向依赖业务模块写入 `reverseDependencies`；同一文件混杂多个模块核心状态或数据写入的记 `entangledDrift` 并关联全部涉及模块，**不为整洁强行指派单一模块**。
 5. **逐类排查四类病灶**（`implicit-state-flags`、`cross-aggregate-mutation`、`io-entangled-decision`、`variation-branch-sprawl`），有发现即建 `architectureSmells` 并给出代码定位、外部重依赖与来源；在模块 `smellReview` 中逐类记结论。**未排查的类别必须显式记 `not-analyzed`**，不能凭目录整洁推定无病灶或已可零依赖秒级验证。
 6. 观察到实现路径违背已确认意图、绕过守卫或属计划清理时，在迁移或关系的 `conformance` 中标 `conflicts-intent` / `cleanup-planned`，同时保留正常路径与漂移路径的依据，不合并或丢弃任一条。
+7. **设计脉络用 `rationale` 元素承载**：模块 2 的 solution / design 条目经 `model_work.handoff_draft` 自动派生为 `rationale` 元素（推演为 `inferred` + `proposed`，文档声称保留调查来源，冲突登记在 `conflictClaimRefs`，已判定过期的文档断言标 `stale` 后移入 `staleClaimRefs`）。状态由模型推导，**不得用 `design-intent` 断言冒充方案或设计**（它会被投影为未实现的规划需求）。规程见 [设计脉络建模](references/understanding.md#设计脉络建模)。
 
 共享对象和关系只有一个身份，各模块保留自己的职责；同名不能证明同义。图形布局、四态诊断与治理处方留给模块 4。
 

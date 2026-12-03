@@ -6,7 +6,7 @@ from pathlib import Path
 from model_common import (CONTRACT_VERSION, SEMANTIC_GROUPS, ModelError, digest, now, ref, current, filename,
                           records, qualify, work_validator, affected)
 from validate_model import DIMENSIONS, SMELL_KINDS, checked
-from model_authoring import smell_review
+from model_authoring import smell_review, rationale
 
 CONTRIBUTION_KEYS = set(SEMANTIC_GROUPS) | {'codeOwnership'}
 BUCKETS = ('owned', 'sharedInfra', 'entangledDrift')
@@ -167,7 +167,8 @@ def claim_from_entry(model, input_id, entry_ref, claim_id, *, kind='reported'):
     entry = next((e for e in work['entries'] if ref(e) == entry_ref), None)
     if entry is None:
         raise ModelError('条目依据不可定位')
-    claim = dict(id=claim_id, version=1, moduleIds=list(dict.fromkeys([entry['moduleId']] + entry['relatedModuleIds'])),
+    claim = dict(id=claim_id, version=1,
+                 moduleIds=list(dict.fromkeys(m for m in [entry['moduleId']] + entry['relatedModuleIds'] if m)),
                  statement=entry['statement'], scope=entry['scope'], kind=kind, reason='',
                  basis=[dict(inputId=input_id, entryRef=entry_ref)],
                  sourceRefs=[f'{input_id}#{s}' for s in entry['sourceRefs']],
@@ -282,8 +283,117 @@ def contribute(model, tasks, task_id, contribution, expected_digest):
     return m, t
 
 
-def handoff_draft(model, tasks, contribution, expected_digest):
-    """在候选或混合划分下承接上游模块说明、跨模块交接与项目阶段草案，不为候选模块创建子任务。"""
+RATIONALE_KINDS = ('solution', 'design')
+RATIONALE_LABELS = {'solution': '方案', 'design': '设计'}
+INFERRED_REASON = 'AI 依据已调查的实现结构推演，尚待负责人确认'
+
+
+def _rationale_claim_kind(work, entry):
+    kinds = {s['kind'] for s in work['sources'] if s['id'] in entry['sourceRefs']}
+    if 'interpretation' in kinds:
+        return 'inferred'
+    if 'investigation' in kinds:
+        return 'observed'
+    return 'reported'
+
+
+def rationale_contribution(model):
+    """从当前划分所据的模块 2 记录派生设计脉络（纯函数）。
+
+    - 推演条目（interpretation 来源）→ `inferred` 断言，保持 `proposed`；文档线索（investigation 来源）→ `observed` 断言。
+    - 同组条目被未决问题同时引用即为文档与代码冲突：有实现值的一方为采信陈述，另一方登记为冲突。
+    - 有效性已为 `stale` 的条目登记为过期隔离；没有任何采信陈述的组不生成元素（投影为缺失）。
+    """
+    p = model['partition']
+    input_id = p['inputId']
+    work = records(model)[input_id]
+    allowed, candidates = set(p['moduleIds']) | set(p['candidateIds']), set(p['candidateIds'])
+    names = {x['id']: x['name'] for x in work['modules']}
+    groups = {}
+    for entry in current(work['entries']):
+        if entry['kind'] not in RATIONALE_KINDS:
+            continue
+        if entry['moduleId'] is None:
+            mids = [x for x in entry['relatedModuleIds'] if x in allowed]
+            key = ('project', None, entry['kind'])
+        else:
+            mids = [entry['moduleId']] if entry['moduleId'] in allowed else []
+            key = ('module', entry['moduleId'], entry['kind'])
+        if mids:
+            groups.setdefault(key, dict(moduleIds=set(), entries=[]))
+            groups[key]['moduleIds'].update(mids)
+            groups[key]['entries'].append(entry)
+    pending = [{r.split('@', 1)[0] for r in q['entryRefs']} for q in work['questions'] if q['status'] != 'resolved']
+    claims, elements = [], []
+    for (scope, mid, layer), group in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or '', kv[0][2])):
+        ids = {e['id'] for e in group['entries']}
+        disputed = set().union(*[q & ids for q in pending if len(q & ids) >= 2]) if pending else set()
+        by_id = {}
+        for entry in group['entries']:
+            kind = _rationale_claim_kind(work, entry)
+            claim = claim_from_entry(model, input_id, ref(entry), 'rc-' + entry['id'], kind=kind)
+            if kind == 'inferred':
+                claim['reason'] = INFERRED_REASON
+            if set(claim['moduleIds']) & candidates and (claim['review']['status'] == 'confirmed' or claim['freezeRefs']):
+                claim['review'], claim['freezeRefs'] = dict(status='proposed', sourceRefs=[]), []
+            claims.append(claim)
+            by_id[entry['id']] = (entry, ref(claim))
+        stale = [c for e, c in by_id.values() if e['validity']['status'] == 'stale']
+        live = [(e, c) for e, c in by_id.values() if e['validity']['status'] != 'stale']
+        contested = [(e, c) for e, c in live if e['id'] in disputed]
+        code_side = [x for x in contested if x[0]['implementation']['value'] is not None] or contested[:1]
+        conflict = [c for e, c in contested if (e, c) not in code_side]
+        adopted = [c for e, c in live if e['id'] not in disputed] + [c for _, c in code_side]
+        if not adopted:
+            continue
+        owner = '项目' if scope == 'project' else names.get(mid, mid)
+        eid = f'rationale-project-{layer}' if scope == 'project' else f'rationale-{mid}-{layer}'
+        elements.append(rationale(eid, scope, layer, f'{owner}·{RATIONALE_LABELS[layer]}', sorted(group['moduleIds']),
+                                  adopted, conflict_refs=conflict, stale_refs=stale))
+    return dict(claims=claims, elements=elements)
+
+
+def _merge_rationale(m, derived, *, skip_element_ids=()):
+    """按身份追加派生脉络；同身份内容变化时追加新版本并记录修订，旧版本保留不覆盖。"""
+    remap, added = {}, []
+
+    def merge(group, obj):
+        heads = {x['id']: x for x in current(m[group])}
+        old = heads.get(obj['id'])
+        if old is not None:
+            same = {k: v for k, v in old.items() if k != 'version'} == {k: v for k, v in obj.items() if k != 'version'}
+            if same:
+                remap[ref(obj)] = ref(old)
+                return
+            obj['version'] = old['version'] + 1
+            m['revisions'].append(dict(id='revision-' + filename(ref(obj)), beforeRef=ref(old), afterRef=ref(obj),
+                                       reason='模块 2 设计脉络条目或校对状态变化'))
+        m[group].append(obj)
+        added.append(obj)
+
+    for claim in derived['claims']:
+        original = ref(claim)
+        merge('claims', copy.deepcopy(claim))
+        latest = next(x for x in current(m['claims']) if x['id'] == claim['id'])
+        remap[original] = ref(latest)
+    for obj in derived['elements']:
+        if obj['id'] in skip_element_ids:
+            continue
+        obj = copy.deepcopy(obj)
+        obj['claimRefs'] = [remap.get(r, r) for r in obj['claimRefs']]
+        obj['definitionRefs'] = [remap.get(r, r) for r in obj['definitionRefs']]
+        for field in ('conflictClaimRefs', 'staleClaimRefs'):
+            obj['details'][field] = [remap.get(r, r) for r in obj['details'][field]]
+        merge('elements', obj)
+    return added
+
+
+def handoff_draft(model, tasks, contribution, expected_digest, *, derive_rationale=True):
+    """在候选或混合划分下承接上游模块说明、跨模块交接与项目阶段草案，不为候选模块创建子任务。
+
+    默认同时把模块 2 的 solution / design 条目、未决冲突问题与过期来源转换为 `rationale` 元素及其断言；
+    调用者在本次贡献中显式提供的同标识脉络元素优先，不被派生结果覆盖。
+    """
     checked(model, tasks)
     if digest(model) != expected_digest:
         raise ModelError('承接基准版本冲突；原候选仍由调用者保留')
@@ -294,6 +404,9 @@ def handoff_draft(model, tasks, contribution, expected_digest):
     allowed = set(p['moduleIds']) | set(p['candidateIds'])
     active_tasks = {x['moduleId']: x for x in t['tasks'] if x['status'] != 'retired'}
     added, questions = _apply(m, copy.deepcopy(contribution), allowed, allowed, draft=True)
+    if derive_rationale:
+        explicit = {obj['id'] for obj in contribution.get('elements', []) if obj.get('kind') == 'rationale'}
+        added += _merge_rationale(m, rationale_contribution(m), skip_element_ids=explicit)
     for qid, mids in questions:
         for mid in mids:
             if mid in active_tasks and qid not in active_tasks[mid]['questionRefs']:

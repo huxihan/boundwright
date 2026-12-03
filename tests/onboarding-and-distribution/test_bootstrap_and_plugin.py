@@ -215,6 +215,43 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
             self.assertIsNotNone(res['selfBootstrap'])
             self.assertIsNotNone(res['branchBaseline'])
 
+    def test_noninteractive_bootstrap_auto_selects_workpack_adapter_with_recommendation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+
+            # 1) 无 OpenSpec 时自动选用 builtin，不等待输入，结构化输出含推荐信息
+            ws_no_os = base / 'repo-without-openspec'
+            initialize_playground(output=ws_no_os)
+            with (
+                mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False),
+                mock.patch('boundwright.workpacks.openspec_cli_path', return_value=None),
+            ):
+                r_builtin = run_bootstrap(ws_no_os, auto_host=False, start_server=False)
+            self.assertEqual('bootstrapped', r_builtin['status'])
+            self.assertEqual('builtin', r_builtin['workpackAdapter']['selected'])
+            self.assertFalse(r_builtin['workpackAdapter']['prompted'])
+            self.assertIn('OpenSpec', r_builtin['workpackAdapter']['recommendation'])
+            cfg_no_os = json.loads((ws_no_os / '.boundwright/config.json').read_text(encoding='utf-8'))
+            self.assertEqual('builtin', cfg_no_os['workpack']['adapter'])
+
+            # 2) 存在 openspec/ 且检测到 CLI 时自动选用 openspec，结构化输出同样含推荐信息
+            ws_with_os = base / 'repo-with-openspec'
+            initialize_playground(output=ws_with_os)
+            (ws_with_os / 'openspec/changes').mkdir(parents=True)
+            with (
+                mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False),
+                mock.patch('boundwright.workpacks.openspec_cli_path', return_value='/usr/local/bin/openspec'),
+                mock.patch('subprocess.run', return_value=mock.Mock(returncode=0, stdout='1.0.0\n', stderr='')),
+            ):
+                r_os = run_bootstrap(ws_with_os, auto_host=False, start_server=False)
+            self.assertEqual('bootstrapped', r_os['status'])
+            self.assertEqual('openspec', r_os['workpackAdapter']['selected'])
+            self.assertFalse(r_os['workpackAdapter']['prompted'])
+            self.assertIn('OpenSpec', r_os['workpackAdapter']['recommendation'])
+            cfg_os = json.loads((ws_with_os / '.boundwright/config.json').read_text(encoding='utf-8'))
+            self.assertEqual('openspec', cfg_os['workpack']['adapter'])
+
 
 if __name__ == '__main__':
     unittest.main()

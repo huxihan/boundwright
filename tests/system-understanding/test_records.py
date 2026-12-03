@@ -55,6 +55,30 @@ class RecordTests(unittest.TestCase):
         b=example('partial-freeze')
         with self.assertRaises(StoreError): restructure(b,'split',['orders'],[dict(id='a'),dict(id='b')],{},['owner-report'],'缺映射')
 
+    def test_design_rationale_example_records_inference_conflict_and_stale(self):
+        from validate_understanding import validate
+        b=example('design-rationale');self.assertEqual([],validate(b))
+        sources={s['id']:s for s in b['sources']};entries={e['id']:e for e in b['entries']}
+        # 推演：interpretation 来源 + proposed，且推演有所据调查来源
+        guess=entries['orders-design'];src=sources[guess['sourceRefs'][0]]
+        self.assertEqual(('interpretation','proposed'),(src['kind'],guess['review']['status']));self.assertTrue(src['sourceRefs'])
+        # 冲突：两条同 kind 条目互指，由 route=both 的开放问题同时引用
+        doc,code=entries['orders-solution-doc'],entries['orders-solution-code']
+        self.assertEqual(doc['kind'],code['kind']);self.assertIn('orders-solution-code@1',doc['relatedEntryRefs'])
+        q=next(q for q in b['questions'] if set(q['entryRefs'])=={'orders-solution-doc@1','orders-solution-code@1'})
+        self.assertEqual(('both','open'),(q['route'],q['status']))
+        self.assertEqual('investigation',sources[doc['sourceRefs'][0]]['kind']);self.assertIsNone(doc['implementation']['value'])
+        # 过期：负责人判定后文档来源 stale 且保留，条目随之 stale；有 decision 与已解决问题
+        stale=entries['project-design-doc'];self.assertEqual('stale',sources[stale['sourceRefs'][0]]['validity']['status'])
+        self.assertEqual('stale',stale['validity']['status'])
+        self.assertTrue(any('project-design-doc@1' in d['entryRefs'] for d in b['decisions']))
+        # 项目级脉络：moduleId=null 且列出涉及模块
+        self.assertIsNone(entries['project-solution']['moduleId']);self.assertEqual(['orders'],entries['project-solution']['relatedModuleIds'])
+        self.assertEqual('confirmed',entries['project-solution']['review']['status'])
+        # 推演确认仍需负责人来源；记录工具可在示例上正常确认
+        confirmed=confirm(b,['orders-design@1'],'owner-confirm');self.assertEqual('confirmed',find(confirmed,'entries','orders-design@1')['review']['status'])
+        transition(b,confirmed)
+
     def test_prior_response_cannot_be_overwritten_in_raw_record(self):
         from understanding_investigation import receive,export_followup,associate_response
         from test_contract import ROOT

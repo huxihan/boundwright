@@ -34,6 +34,7 @@ from .paths import (
     repo_root_or_none,
     top_skill_path,
 )
+from .workpacks import WORKPACK_ADAPTERS, WorkpackError, choose_workpack_adapter
 
 MANIFEST_FILENAME = '.bw-skill-manifest.json'
 MANAGED_BY = 'boundwright'
@@ -222,8 +223,16 @@ def install_skills(
     plugin_dir: Path | str | None = None,
     all_skills: bool = False,
     bind_local_checkout: bool = False,
+    workpack_adapter: str = 'auto',
+    configure_workpack: bool = True,
+    interactive: bool = False,
+    input_fn=None,
+    output_fn=None,
 ) -> dict:
     """将 Boundwright 技能集非破坏性安装至工作区 `.agents/skills/`、全局技能目录或原生插件包目录。"""
+    req_adapter = (workpack_adapter or 'auto').strip().lower()
+    if req_adapter not in ('auto', *WORKPACK_ADAPTERS):
+        raise InstallerError(f'不支持的工作包适配器: {workpack_adapter}（可选 auto / openspec / builtin）')
     installed_targets: list[str] = []
 
     if plugin_dir is not None:
@@ -303,7 +312,7 @@ def install_skills(
         _write_managed_dir(sdir, sfiles, role=role)
         installed_targets.append(str(sdir))
 
-    return {
+    out = {
         'status': 'installed',
         'mode': mode,
         'targetRoot': str(skills_root),
@@ -311,6 +320,18 @@ def install_skills(
         'bindLocalCheckout': bind_local,
         'installedSkills': installed_targets,
     }
+    if mode == 'workspace' and configure_workpack:
+        try:
+            out['workpackAdapter'] = choose_workpack_adapter(
+                ws,
+                req_adapter,
+                interactive=interactive,
+                input_fn=input_fn,
+                output_fn=output_fn,
+            )
+        except WorkpackError as exc:
+            raise InstallerError(str(exc)) from exc
+    return out
 
 
 def _prune_empty_parents(start_dir: Path, stop_at: Path) -> None:

@@ -14,12 +14,15 @@ from boundwright import cli as bw_cli  # noqa: E402
 from boundwright.git_watcher import probe_git_state, sandbox_git_env  # noqa: E402
 from boundwright.intent_store import (  # noqa: E402
     BaselineMismatchError,
+    IntentError,
     apply_intent,
     build_tolerant_readiness_request,
     create_intent,
     list_intents,
+    list_rationale_items,
     load_intent,
     read_live_events,
+    resolve_rationale_decisions_file,
 )
 from boundwright.paths import ensure_module_scripts_on_path  # noqa: E402
 from boundwright.playground import initialize_playground  # noqa: E402
@@ -356,6 +359,303 @@ class IntentStoreAndApplyTests(unittest.TestCase):
             code_rebind = bw_cli.main(['apply', intent['intentId'], '--workspace', str(ws), '--rebind-baseline', '--json'])
             self.assertEqual(0, code_rebind)
             self.assertEqual('running', load_intent(ws, intent['intentId'])['status'])
+
+    def _seed_rationale_elements_into_workspace(self, ws: Path) -> None:
+        """在已初始化迷你工作区的模型与蓝图中补充推测、冲突两类设计脉络元素。"""
+        ensure_module_scripts_on_path('system-understanding', 'understanding-model', 'document-expression')
+        from understanding_model_api import (
+            REVIEW_CHECKS,
+            checked,
+            current_refs,
+            encode,
+            index,
+            load_model,
+            rationale,
+            receive_model_from_work,
+            record_semantic_review,
+            ref,
+            save_model,
+            claim_from_entry,
+        )
+        from document_expression_api import evaluate_readiness, generate, load_blueprint, save_blueprint
+
+        docs_dir = ws / 'docs'
+        docs_dir.mkdir(parents=True, exist_ok=True)
+        (docs_dir / 'sync.md').write_text('# 旧版同步文档\n定时轮询支付结果。\n', encoding='utf-8')
+        _git(ws, 'add', 'docs/sync.md')
+        _git(ws, 'commit', '-m', 'chore: add legacy sync doc')
+
+        bw_dir = ws / '.boundwright'
+        model, tasks = load_model(ws, bw_dir / 'model')
+        model_rev = model['revision']
+        work = json.loads(model['inputs'][-1]['content'])
+        stamp = work['savedAt']
+        scope = work['handoff']['scope']
+
+        work['sources'].extend([
+            {
+                'id': 'doc-sync', 'kind': 'investigation', 'actor': 'M1', 'date': stamp,
+                'scope': 'docs/sync.md', 'statement': '文档声称：定时轮询同步支付状态',
+                'representation': 'summary', 'synthetic': False, 'intent': 'report',
+                'validity': {'status': 'current', 'reason': ''},
+                'inputRef': {'inputId': 'inp-1', 'objectId': 'obs-1'}, 'sourceRefs': [],
+            },
+            {
+                'id': 'doc-coupon', 'kind': 'investigation', 'actor': 'M1', 'date': stamp,
+                'scope': 'docs/coupon-design.md', 'statement': '文档声称：优惠券仅允许通过钱包事件变更，禁止外部直改',
+                'representation': 'summary', 'synthetic': False, 'intent': 'report',
+                'validity': {'status': 'current', 'reason': ''},
+                'inputRef': {'inputId': 'inp-1', 'objectId': 'obs-1'}, 'sourceRefs': [],
+            },
+            {
+                'id': 'guess-src', 'kind': 'interpretation', 'actor': 'AI', 'date': stamp,
+                'scope': scope, 'statement': '推演：依据守卫结构整理初稿',
+                'representation': 'summary', 'synthetic': False, 'intent': 'report',
+                'validity': {'status': 'current', 'reason': ''},
+                'inputRef': None, 'sourceRefs': ['inv-1'],
+            },
+        ])
+
+        def _entry(eid: str, mid: str | None, kind: str, stmt: str, srcs: list[str], *, impl: str | None = None, rel_mods: list[str] | None = None) -> dict:
+            return {
+                'id': eid, 'version': 1, 'moduleId': mid, 'kind': kind, 'statement': stmt, 'scope': scope,
+                'sourceRefs': srcs,
+                'implementation': {
+                    'value': impl, 'reason': '' if impl else '脉络初稿',
+                    'sourceRefs': ['inv-1'] if impl else [], 'scope': scope, 'date': stamp,
+                },
+                'usage': {'value': None, 'reason': '未统计', 'sourceRefs': [], 'scope': scope, 'date': stamp},
+                'planning': {'value': None, 'reason': '非规划项', 'sourceRefs': [], 'scope': scope, 'date': stamp},
+                'review': {'status': 'proposed', 'sourceRefs': []},
+                'validity': {'status': 'current', 'reason': ''},
+                'freezeRefs': [], 'relatedEntryRefs': [], 'relatedModuleIds': rel_mods or [],
+            }
+
+        work['entries'].extend([
+            _entry('proj-sol', None, 'solution', '以订单状态流转为主干驱动优惠券联动', ['guess-src'], rel_mods=['orders', 'coupons']),
+            _entry('ord-design', 'orders', 'design', '取消前校验支付状态防止已付订单误取消', ['guess-src']),
+            _entry('ord-sol-code', 'orders', 'solution', '支付回调幂等对账更新订单', ['inv-1'], impl='orders/service.py'),
+            _entry('ord-sol-doc', 'orders', 'solution', '定时轮询支付网关同步订单', ['doc-sync']),
+            _entry('cpn-sol', 'coupons', 'solution', '优惠券按批次扣减', ['guess-src']),
+            _entry('cpn-des-code', 'coupons', 'design', '旧钱包入口允许直接覆写券状态', ['inv-1'], impl='coupons/wallet.py'),
+            _entry('cpn-des-doc', 'coupons', 'design', '优惠券状态只经事件核销变更', ['doc-coupon']),
+        ])
+        work['questions'].extend([
+            {
+                'id': 'q-ord-sol', 'question': '订单支付同步以代码还是文档为准？', 'reason': '文档与实现冲突',
+                'impact': '方案待确认', 'neededFrom': '项目负责人', 'scope': scope, 'next': '对齐判定',
+                'route': 'both', 'moduleIds': ['orders'], 'entryRefs': ['ord-sol-code@1', 'ord-sol-doc@1'],
+                'sourceRefs': ['doc-sync', 'inv-1'], 'relatedQuestionIds': [],
+                'answer': {'value': None, 'reason': '待负责人答复', 'sourceRefs': [], 'scope': scope, 'date': stamp},
+                'status': 'open', 'statusReason': '', 'resolutionSourceRefs': [],
+            },
+            {
+                'id': 'q-cpn-des', 'question': '优惠券设计以文档还是现存旧入口为准？', 'reason': '文档与实现冲突',
+                'impact': '设计待确认', 'neededFrom': '项目负责人', 'scope': scope, 'next': '对齐判定',
+                'route': 'both', 'moduleIds': ['coupons'], 'entryRefs': ['cpn-des-code@1', 'cpn-des-doc@1'],
+                'sourceRefs': ['doc-coupon', 'inv-1'], 'relatedQuestionIds': [],
+                'answer': {'value': None, 'reason': '待负责人答复', 'sourceRefs': [], 'scope': scope, 'date': stamp},
+                'status': 'open', 'statusReason': '', 'resolutionSourceRefs': [],
+            },
+        ])
+        work['previousVersion'] = work['snapshotVersion']
+        work['snapshotVersion'] += 1
+        work_path = bw_dir / 'work.json'
+        work_path.write_bytes(encode(work))
+
+        updated_m, updated_t = receive_model_from_work(model, tasks, work_path)
+        iid = updated_m['inputs'][-1]['id']
+        for eid, ckind in (
+            ('proj-sol', 'inferred'),
+            ('ord-design', 'inferred'),
+            ('ord-sol-code', 'observed'),
+            ('ord-sol-doc', 'observed'),
+            ('cpn-sol', 'inferred'),
+            ('cpn-des-code', 'observed'),
+            ('cpn-des-doc', 'observed'),
+        ):
+            cl = claim_from_entry(updated_m, iid, f'{eid}@1', f'rc-{eid}', kind=ckind)
+            if ckind == 'inferred':
+                cl['reason'] = 'AI 依据实现结构推演'
+            updated_m['claims'].append(cl)
+
+        updated_m['elements'].extend([
+            rationale('rationale-project-solution', 'project', 'solution', '项目·方案', ['orders', 'coupons'], ['rc-proj-sol@1']),
+            rationale('rationale-orders-design', 'module', 'design', '订单·设计', ['orders'], ['rc-ord-design@1']),
+            rationale('rationale-orders-solution', 'module', 'solution', '订单·方案', ['orders'], ['rc-ord-sol-code@1'], conflict_refs=['rc-ord-sol-doc@1']),
+            rationale('rationale-coupons-solution', 'module', 'solution', '优惠券·方案', ['coupons'], ['rc-cpn-sol@1']),
+            rationale('rationale-coupons-design', 'module', 'design', '优惠券·设计', ['coupons'], ['rc-cpn-des-code@1'], conflict_refs=['rc-cpn-des-doc@1']),
+        ])
+        for imp in updated_m['impacts']:
+            imp['status'] = 'resolved'
+            imp['resolutionRefs'] = [ref(updated_m['claims'][0])]
+        for ti in updated_t['tasks']:
+            ti['status'] = 'completed'
+            ti['modelRefs'] = sorted(r for r, o in index(updated_m).items() if ti['moduleId'] in o.get('moduleIds', [o['id']]))
+        updated_m = record_semantic_review(
+            updated_m, 'rev-rationale-seed', sorted(current_refs(updated_m)),
+            executor={'kind': 'author', 'id': 'seed'}, status='passed',
+            checks={k: 'passed' for k in REVIEW_CHECKS},
+            source_refs=[f'{iid}#owner-1'], reason='seed rationale', unmeasured=[],
+        )
+        checked(updated_m, updated_t)
+        saved_m, _ = save_model(ws, bw_dir / 'model', updated_m, updated_t, model_rev)
+
+        old_files, bp_meta = load_blueprint(ws, bw_dir / 'blueprint')
+        cfg = json.loads(old_files['config.json'])
+        readiness = [evaluate_readiness(saved_m, build_tolerant_readiness_request(saved_m, ['orders', 'coupons']))]
+        bp_files = generate(saved_m, cfg, readiness, [])
+        save_blueprint(ws, bw_dir / 'blueprint', bp_files, bp_meta['revision'])
+
+    def test_rationale_decisions_all_modes_rejections_and_business_files_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-rationale'
+            initialize_playground(output=ws)
+            _seed_workspace_with_orphan_blueprint(ws)
+            self._seed_rationale_elements_into_workspace(ws)
+
+            def _business_snapshot() -> dict[str, bytes]:
+                snap: dict[str, bytes] = {}
+                for p in sorted(ws.rglob('*')):
+                    if not p.is_file():
+                        continue
+                    rel = p.relative_to(ws).as_posix()
+                    if rel.startswith(('.boundwright/', '.git/')):
+                        continue
+                    snap[rel] = p.read_bytes()
+                return snap
+
+            before_files = _business_snapshot()
+            self.assertIn('docs/sync.md', before_files)
+            self.assertIn('orders/service.py', before_files)
+            self.assertIn('coupons/wallet.py', before_files)
+
+            # 1) 拒绝路径校验：空载荷、冲突目标直接 confirm、对话通道缺 ownerReply、refine 缺 statement
+            with self.assertRaisesRegex(IntentError, '至少包含'):
+                create_intent(ws, kind='clarify-understanding', payload={})
+            with self.assertRaisesRegex(IntentError, '不支持直接 confirm'):
+                create_intent(
+                    ws,
+                    kind='clarify-understanding',
+                    payload={'rationaleDecisions': [{'targetId': 'rationale-orders-solution', 'decision': 'confirm'}]},
+                )
+            with self.assertRaisesRegex(IntentError, 'ownerReply'):
+                create_intent(
+                    ws,
+                    kind='clarify-understanding',
+                    payload={
+                        'channel': 'conversation',
+                        'rationaleDecisions': [{'targetId': 'rationale-orders-design', 'decision': 'confirm'}],
+                    },
+                )
+            with self.assertRaisesRegex(IntentError, 'ownerReply'):
+                create_intent(
+                    ws,
+                    kind='clarify-understanding',
+                    payload={
+                        'rationaleDecisions': [{'targetId': 'rationale-orders-solution', 'decision': 'adopt-code'}],
+                    },
+                )
+            with self.assertRaisesRegex(IntentError, 'statement'):
+                create_intent(
+                    ws,
+                    kind='clarify-understanding',
+                    payload={
+                        'rationaleDecisions': [{
+                            'targetId': 'rationale-coupons-solution',
+                            'decision': 'refine',
+                            'ownerReply': '改成预占锁',
+                        }],
+                    },
+                )
+
+            initial_list = list_rationale_items(ws, pending_only=True)
+            self.assertEqual(5, initial_list['summary']['pendingCount'])
+
+            # 2) defer 暂缓：记录暂缓原因但不改变脉络状态与待确认计数
+            defer_intent = create_intent(
+                ws,
+                kind='clarify-understanding',
+                payload={
+                    'channel': 'conversation',
+                    'rationaleDecisions': [{
+                        'targetId': 'rationale-project-solution',
+                        'decision': 'defer',
+                        'ownerReply': '整体方案等架构评审后再定',
+                    }],
+                },
+            )
+            res_defer = apply_intent(ws, defer_intent['intentId'])
+            self.assertEqual('completed', res_defer['status'])
+            self.assertEqual(5, res_defer['result']['remainingPendingRationaleCount'])
+            proj_after_defer = list_rationale_items(ws)['project']['approach']
+            self.assertEqual('inferred', proj_after_defer['status'])
+
+            # 3) UI 一键 confirm（推测项）：状态转 confirmed，待确认减少，推送 snapshot.updated
+            confirm_intent = create_intent(
+                ws,
+                kind='clarify-understanding',
+                payload={
+                    'channel': 'ui',
+                    'rationaleDecisions': [{'targetId': 'rationale-orders-design', 'decision': 'confirm'}],
+                },
+            )
+            res_confirm = apply_intent(ws, confirm_intent['intentId'])
+            self.assertEqual(4, res_confirm['result']['remainingPendingRationaleCount'])
+            self.assertTrue(
+                any(p['kind'] == 'rationale-confirmed' for p in res_confirm['result']['blueprintDiff']['progress'])
+            )
+
+            # 4) 对话通道集中回写 refine + adopt-code（标过期文档）+ adopt-doc（标计划清理代码单元）
+            decisions_path = Path(tmp) / 'decisions.json'
+            decisions_path.write_text(
+                json.dumps([
+                    {
+                        'targetId': 'rationale-coupons-solution',
+                        'decision': 'refine',
+                        'statement': '优惠券核销采用预占锁加幂等扣减',
+                        'ownerReply': '不是按批次，是预占锁加幂等扣减',
+                    },
+                    {
+                        'targetId': 'rationale-orders-solution',
+                        'decision': 'adopt-code',
+                        'ownerReply': '现在走支付回调幂等对账，docs/sync.md 是老文档已过期',
+                        'staleDocPaths': ['docs/sync.md'],
+                    },
+                    {
+                        'targetId': 'rationale-coupons-design',
+                        'decision': 'adopt-doc',
+                        'ownerReply': '以文档设计为准，钱包旧直改分支准备清理',
+                        'cleanupUnitIds': ['coupons-core'],
+                    },
+                ], ensure_ascii=False),
+                encoding='utf-8',
+            )
+            res_batch = resolve_rationale_decisions_file(ws, decisions_path)
+            self.assertEqual('completed', res_batch['status'])
+            # 仅剩 1 条此前 defer 的项目方案保持待确认
+            self.assertEqual(1, res_batch['result']['remainingPendingRationaleCount'])
+            self.assertEqual(1, res_batch['result']['staleDocCount'])
+            self.assertEqual(1, res_batch['result']['residueCount'])
+            diff_kinds = {p['kind'] for p in res_batch['result']['blueprintDiff']['progress']}
+            self.assertIn('doc-stale-isolated', diff_kinds)
+            self.assertIn('rationale-confirmed', diff_kinds)
+
+            final_rat = list_rationale_items(ws)
+            mods_by_id = {m['moduleId']: m for m in final_rat['modules']}
+            self.assertEqual('confirmed', mods_by_id['orders']['design']['status'])
+            self.assertEqual('confirmed', mods_by_id['orders']['solution']['status'])
+            self.assertEqual(['docs/sync.md'], [p for d in mods_by_id['orders']['implementation']['staleDocs'] for p in d['paths']])
+            self.assertEqual('优惠券核销采用预占锁加幂等扣减', mods_by_id['coupons']['solution']['statement'])
+            self.assertEqual('confirmed', mods_by_id['coupons']['design']['status'])
+            self.assertIn('事件核销', mods_by_id['coupons']['design']['statement'])
+            self.assertEqual(['coupons-core'], [r['unitId'] for r in mods_by_id['coupons']['implementation']['residues']])
+
+            events = read_live_events(ws)
+            self.assertTrue(any(e['type'] == 'snapshot.updated' for e in events))
+
+            # 5) 定性与动刀分离：业务仓全部文件（含过期文档 docs/sync.md 与残留代码 coupons/wallet.py）逐字节不变
+            self.assertEqual(before_files, _business_snapshot())
 
 
 if __name__ == '__main__':

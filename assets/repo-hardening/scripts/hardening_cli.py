@@ -12,6 +12,8 @@
 import argparse
 import copy
 import json
+import os
+import re
 import shlex
 import subprocess
 import sys
@@ -250,13 +252,115 @@ def cmd_route(args):
     raise SystemExit(0 if route['status'] == 'ready' else 1)
 
 
+_WORKPACK_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}$')
+
+
+def _validate_workpack_slug(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    name = str(raw).strip()
+    if not name or not _WORKPACK_SLUG_RE.fullmatch(name):
+        raise HardeningError(
+            f'非法的工作包名称: {raw!r}（仅允许小写字母、数字和连字符，字母或数字开头，最长 63 位）'
+        )
+    return name
+
+
+def _append_workpack_run_records(workspace: Path, records: list[dict]) -> None:
+    if not records:
+        return
+    log_path = workspace / '.boundwright/workpacks/runs.jsonl'
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = ''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n' for r in records).encode('utf-8')
+    fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        os.write(fd, payload)
+    finally:
+        os.close(fd)
+
+
+def _execute_host_command(ws: Path, cmd_str: str) -> tuple[int, int, str, str]:
+    argv = shlex.split(cmd_str)
+    if argv and argv[0] in ('python', 'python3'):
+        argv[0] = sys.executable
+    t0 = time.monotonic()
+    try:
+        proc = subprocess.run(argv, cwd=ws, capture_output=True, text=True)
+        exit_code = proc.returncode
+        out_tail = (proc.stdout or '')[-1000:]
+        err_tail = (proc.stderr or '')[-1000:]
+    except FileNotFoundError as exc:
+        exit_code = 127
+        out_tail = ''
+        err_tail = str(exc)
+    dur_ms = int((time.monotonic() - t0) * 1000)
+    return exit_code, dur_ms, out_tail, err_tail
+
+
 def cmd_record_run(args):
     ws = Path(args.workspace).resolve()
+    wp_name = _validate_workpack_slug(getattr(args, 'workpack', None))
+    explicit_cmds = [c.strip() for c in (getattr(args, 'command', None) or ()) if isinstance(c, str) and c.strip()]
+
+    if explicit_cmds:
+        new_receipts = []
+        any_failed = False
+        for idx, cmd_str in enumerate(explicit_cmds, start=1):
+            exit_code, dur_ms, out_tail, err_tail = _execute_host_command(ws, cmd_str)
+            if exit_code != 0:
+                any_failed = True
+            new_receipts.append(dict(
+                receiptId=f'rcpt-cmd-{idx:03d}',
+                command=cmd_str,
+                tier='targeted',
+                moduleIds=sorted(set(args.module or ())),
+                exitCode=exit_code,
+                executedAt=now(),
+                durationMs=dur_ms,
+                stdoutTail=out_tail,
+                stderrTail=err_tail,
+            ))
+        if wp_name:
+            wp_records = [
+                dict(
+                    type='receipt',
+                    workpack=wp_name,
+                    testId=r['command'],
+                    command=r['command'],
+                    tier=r['tier'],
+                    moduleIds=r['moduleIds'],
+                    exitCode=r['exitCode'],
+                    at=r['executedAt'],
+                    durationMs=r['durationMs'],
+                )
+                for r in new_receipts
+            ]
+            wp_records.append(dict(
+                type='batch',
+                workpack=wp_name,
+                mode='command',
+                passed=not any_failed,
+                executedCommands=len(new_receipts),
+                at=now(),
+            ))
+            _append_workpack_run_records(ws, wp_records)
+        out_doc = dict(
+            status='passed' if not any_failed else 'failed',
+            mode='command',
+            executedCommands=len(new_receipts),
+            receipts=new_receipts,
+        )
+        if wp_name:
+            out_doc['workpack'] = wp_name
+        print(json.dumps(out_doc, ensure_ascii=False, indent=2))
+        raise SystemExit(1 if any_failed else 0)
+
     hdir = _default_hardening_dir(ws, args.hardening_dir)
     files, commit_meta = load_hardening(ws, hdir)
     manifest = json.loads(files['hardening-manifest.json'])
     receipts_doc = json.loads(files['run-receipts.json'])
     packet = json.loads(Path(args.packet).read_text(encoding='utf-8')) if args.packet else None
+    run_mode = 'all-tiers' if args.all_tiers else 'route'
 
     if args.all_tiers:
         commands = _collect_all_active_commands(manifest, module_filter=args.module)
@@ -270,6 +374,15 @@ def cmd_record_run(args):
             module_ids=args.module,
         )
         if route['status'] != 'ready':
+            if wp_name:
+                _append_workpack_run_records(ws, [dict(
+                    type='batch',
+                    workpack=wp_name,
+                    mode=run_mode,
+                    passed=False,
+                    executedCommands=0,
+                    at=now(),
+                )])
             print(json.dumps(route, ensure_ascii=False, indent=2))
             raise SystemExit(1)
         commands = route['commands']
@@ -280,20 +393,7 @@ def cmd_record_run(args):
 
     for idx, entry in enumerate(commands, start=1):
         cmd_str = entry['command']
-        argv = shlex.split(cmd_str)
-        if argv and argv[0] in ('python', 'python3'):
-            argv[0] = sys.executable
-        t0 = time.monotonic()
-        try:
-            proc = subprocess.run(argv, cwd=ws, capture_output=True, text=True)
-            exit_code = proc.returncode
-            out_tail = (proc.stdout or '')[-1000:]
-            err_tail = (proc.stderr or '')[-1000:]
-        except FileNotFoundError as exc:
-            exit_code = 127
-            out_tail = ''
-            err_tail = str(exc)
-        dur_ms = int((time.monotonic() - t0) * 1000)
+        exit_code, dur_ms, out_tail, err_tail = _execute_host_command(ws, cmd_str)
         if exit_code != 0:
             any_failed = True
         rec = dict(
@@ -342,14 +442,44 @@ def cmd_record_run(args):
     updated_files['run-receipts.json'] = encode(receipts_doc)
     expected_rev = args.expected_revision if args.expected_revision is not None else commit_meta['revision']
     saved = save_hardening(ws, hdir, updated_files, expected_revision=expected_rev, check_workspace=False)
-    print(json.dumps(dict(
+
+    if wp_name:
+        wp_records = [
+            dict(
+                type='receipt',
+                workpack=wp_name,
+                testId=r['command'],
+                command=r['command'],
+                tier=r['tier'],
+                moduleIds=r['moduleIds'],
+                exitCode=r['exitCode'],
+                at=r['executedAt'],
+                durationMs=r['durationMs'],
+            )
+            for r in new_receipts
+        ]
+        wp_records.append(dict(
+            type='batch',
+            workpack=wp_name,
+            mode=run_mode,
+            passed=not overall_failed,
+            executedCommands=len(new_receipts),
+            gateErrors=gate_errors,
+            at=now(),
+        ))
+        _append_workpack_run_records(ws, wp_records)
+
+    out_payload = dict(
         status='passed' if not overall_failed else 'failed',
         revision=saved['revision'],
         verificationStatus=manifest['verificationStatus'],
         executedCommands=len(new_receipts),
         gateErrors=gate_errors,
         receipts=new_receipts,
-    ), ensure_ascii=False, indent=2))
+    )
+    if wp_name:
+        out_payload['workpack'] = wp_name
+    print(json.dumps(out_payload, ensure_ascii=False, indent=2))
     raise SystemExit(1 if overall_failed else 0)
 
 
@@ -500,6 +630,8 @@ def register_hardening_subparsers(sub, *, handler=None):
     p_run.add_argument('--added', action='append', help='显式新增文件列表')
     p_run.add_argument('--module', action='append', help='限定目标模块')
     p_run.add_argument('--all-tiers', action='store_true', help='执行所有激活模块的静态检查与三层原生测试')
+    p_run.add_argument('--workpack', help='将实跑回执与批次结果关联记录到指定工作包（写入 .boundwright/workpacks/runs.jsonl）')
+    p_run.add_argument('--command', action='append', help='显式指定要实跑记录的宿主测试命令（可多次传入；适配红绿单测取证或未硬化工作区）')
     p_run.add_argument('--expected-revision', type=int, help='期望前置快照修订号')
     p_run.add_argument('--json', action='store_true', help='输出结构化 JSON')
     _bind(p_run, cmd_record_run)

@@ -192,6 +192,7 @@ def validate(bundle):
         if m['readState']=='fragment' and not m['reads']: fail(mid,'片段状态无回执')
         if m['readState'] in ['unread','skipped'] and m['reads']: fail(mid,'未读/跳过状态不应包含读取')
     registry=b['idRegistry']
+    read_types={r['readId']:m['type'] for m in b['materials'] for r in m['reads']}
     if len(registry)!=len(set(registry)): fail('idRegistry','标识重复')
     for ident in objects:
         if ident not in registry: fail(ident,'未登记已分配标识')
@@ -219,6 +220,9 @@ def validate(bundle):
             if rid in reads and not reads[rid]['confirmedVisible']: fail(o['id'],'引用未经确认可见的读取')
     for item in b['items']:
         if not item['observationRefs'] and not item['leadRefs']: fail(item['id'],'调查项没有观察或线索')
+        # 设计文档、ADR 与 README 只构成文档声称：仅由文档读取支撑的观察不能单独成为实现事实调查项。
+        bases=[observations[o]['readRefs'] for o in item['observationRefs'] if o in observations]
+        if bases and all(read_types.get(r)=='documentation' for refs in bases for r in refs): fail(item['id'],'文档声称不能作为实现事实调查项')
     for x in b['gaps']+b['discrepancies']+b['leads']:
         if x['status']=='resolved' and not x.get('resolutionRefs',x.get('observationRefs')): fail(x['id'],'resolved 缺少处理依据')
     for x in b['discrepancies']:

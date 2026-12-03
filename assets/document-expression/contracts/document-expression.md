@@ -18,7 +18,7 @@
  "readerGoals": ["…"], "defaultFilter": "all | risk | compare", "groups": [{"label": "阅读分组", "moduleIds": ["…"]}]}
 ```
 
-配置只能切换展示焦点：`defaultFilter` 决定 `inspector.html` 的初始过滤；`groups` 仅为阅读分组（必须引用已有模块），不得写回为新业务模块边界。配置不能覆盖模型事实、四态诊断、来源有效性或关键限制。
+配置只能切换展示焦点：`defaultFilter` 决定 `inspector.html` 的初始过滤；`groups` 仅为阅读分组（必须引用已有模块），不得写回为新业务模块边界，在模型缺少 `stage` 元素时可作为主干阶段的展示回退顺序。配置不能新增或覆盖模型事实、设计脉络陈述、四态诊断、来源有效性或关键限制。
 
 ## 就绪
 
@@ -27,12 +27,13 @@
 - 状态机内的显式缺口（未知去向、未定汇合）与仅由状态机缺口关联的未决问题**不阻塞**蓝图，作为限制记录并在蓝图中画成 `GAP`；
 - 病灶排查 `not-analyzed` 作为限制记录（不宣称整洁）；
 - 涉及候选模块的交接与阶段阻塞；
+- 设计脉络元素（`rationale`）及仅被脉络引用的断言独立投影理解完整度，待确认或冲突项在导读中呈现但不阻塞蓝图就绪；
 - 沿证据重锚定链的旧引用视为当前等价版本。
 
 ## 交付包结构（三层渐进缩放）
 
 ```text
-index.md                         L0 Feature & Boundary Map：模块职责、跨模块调用/数据读写禁令、就绪与风险计数
+index.md                         L0 Feature & Boundary Map + 设计脉络导读：模块职责、跨模块禁令、四环脉络与风险计数
 assets/boundary-map.mmd|.svg     L0 边界契约图（Mermaid flowchart 图源 + 便携静态 SVG）
 modules/<id>/blueprint.md        L1 置顶风险切片 + 复合状态图主干；L2 State x Event 矩阵、迁移契约卡、治理建议卡
 modules/<id>/<状态机>.mmd|.svg    标准 Mermaid stateDiagram-v2 图源（带四态文字前缀）+ 便携静态 SVG
@@ -54,6 +55,10 @@ model.json  config.json  readiness.json  decisions.json  manifest.json
 - `boundaries[]`：跨模块关系、共享底座反向依赖、纠缠单元的四态诊断与 `aligned` 标记；
 - `sharedObjects[]`、`ownership`；
 - `stateMachines[]`：状态/分区/事件/不变量、带 `diagnosticStatus` 与理由、守卫、断言、证据、代码单元、缺口与问题的迁移；`matrix`（每个原子状态 × 事件：`TRANSITION` / `FORBIDDEN` / `NOT_APPLICABLE` / `UNHANDLED_GAP`，继承单元格标 `inheritedFrom`）；`nondeterminism`；`verification`（有界 BFS：可达、不可达、死锁、`violations[].shortestCounterexample`、`complete`、`limits`、`statement`）；`summary`；`structurallyClean`；
+- `understanding`：双向理解投影（`projectGoal`、`actors[]`、`modules[]`、`orphanTodos[]`、`summary`）及确定性设计脉络投影 `understanding.rationale`：
+  - `project`：`{problem, approach, design, stages[{name, summary, moduleIds}], stageSource: stages|groups|handoff|none, staleDocs[]}`；主干阶段按「模型 `stage` 元素（依 `precedes` 排序）→ `config.groups` 阅读分组 → `handoff` 拓扑分层」三级回退，后两级不编造阶段说明文字；
+  - `modules[]`：`{moduleId, moduleName, requirement, solution, design, implementation{unitCount, alignedCount, residues[], staleDocs[], designDrift[]}}`；每环结构为 `{targetId, statement, status: confirmed|inferred|conflict|pending|missing, sourceKinds, basis, paths, confirmation, conflict, missingReason}`，状态完全由模型推导而不另存；被 `rationale` 引用的断言排除在规划需求与未实现需求统计之外；
+  - `summary`：`{pendingCount, inferredCount, conflictCount, confirmedCount, missingCount, staleDocCount, residueCount, driftCount}`；
 - `governance`：`items[]`（病灶/漂移 → 设计模式处方、证据、作用域、棘轮、L0–L3 梯度）、`rejected[]`、`modules[]`（`bindingDigest`、`recommendedLevel`、`decision{status: draft|approved|deferred|needs-review}`、获批挡位的 `handoff`）。其中非暂缓（`L1–L3`）模块的 `handoff` 在既有 `ratchetBaselines`、`sprout`、`seamExtraction`、`matrixTests` 与 `gates` 之外，确定性输出：
   - `allowedNewFileGlobs[]`：默认拒绝（Default-Deny）范围守卫下允许新建的纯逻辑单元（`kernel` / `sprout` / `seam`）与三层原生测试路径模式；
   - `forbiddenImports[]`：纯状态核与 `Sprout` 旁路单元严禁引入的数据库、网络、重型运行时框架及动态导入原语列表；
@@ -73,6 +78,7 @@ model.json  config.json  readiness.json  decisions.json  manifest.json
 
 - Mermaid `stateDiagram-v2`：复合状态 `state X { … }`，正交分区 `--`，初始 `[*] -->`，终态 `--> [*]`；每条迁移标签以 `[VERIFIED]` / `[PLAN]` / `[DRIFT]` / `[GAP]` 文字前缀开头，只保留短事件名；GAP 去向画到 `GAP:` 伪状态；禁止跃迁以 `note` 标 `[FORBIDDEN]`。
 - 静态 SVG：本仓纯 Python 层次嵌套布局；四态同时用文字徽标与线型区分（实线 / 虚线 / 双线告警 / 点线指向 GAP 伪节点），不只依赖颜色。
+- `index.md`：在 L0 模块表之后输出「设计脉络导读（需求 → 方案 → 设计 → 实现）」章节，含待确认汇总、项目总括（核心问题、整体方案、关键设计）、主干阶段、模块脉络表（带 `〔已确认〕` / `〔推测脉络 · 待确认〕` / `〔文档与代码冲突 · 待确认〕` / `〔待确认〕` / `〔缺失〕` 文字状态标签）以及过期文档与旧方案残留清单，禁用脚本时完整保留同源语义。
 - `blueprint.md`：置顶风险切片（最短反例、死锁、不可达、UNHANDLED_GAP、DRIFT）、状态图与图源链接、带锚点的 `State x Event` Markdown 矩阵、每条迁移的 L2 契约卡（守卫、断言、证据、代码单元、缺口、问题）与治理建议卡。禁用脚本时这些表格与契约卡完整保留全部迁移、四态标签与约束语义。
 
 ## 离线把关台 `inspector.html`
@@ -88,7 +94,7 @@ model.json  config.json  readiness.json  decisions.json  manifest.json
 ## 检验与演进
 
 - `expression_check.validate(files)`：拒绝非 1.0 输入；核对配置、就绪记录、manifest 绑定、资源摘要、Markdown 链接与锚点、离线页无外部请求；以同一输入重新生成并逐字节比较，手改或缺失资源逐项报告。
-- `expression_check.blueprint_diff(old_ir, new_ir)`：按稳定标识（状态机 id、迁移 id、边界 id、模块 id）输出 `progress`（`PLAN→VERIFIED`、`DRIFT` 清除、`GAP`/`UNHANDLED_GAP` 闭合、反例/死锁消除、治理升挡）与 `regressions`（`VERIFIED→DRIFT|GAP`、新增 DRIFT 迁移或越界、新增 UNHANDLED_GAP、死锁、不可达或反例），`hasRegression` 为布尔门禁。
+- `expression_check.blueprint_diff(old_ir, new_ir)`：按稳定标识（状态机 id、迁移 id、边界 id、模块 id、脉络环标识）输出 `progress`（`PLAN→VERIFIED`、`DRIFT` 清除、`GAP`/`UNHANDLED_GAP` 闭合、反例/死锁消除、治理升挡，以及 `understanding` 作用域的 `orphan-clarified`、`rationale-confirmed`、`rationale-conflict-resolved`、`doc-stale-isolated`）与 `regressions`（`VERIFIED→DRIFT|GAP`、新增 DRIFT 迁移或越界、新增 UNHANDLED_GAP、死锁、不可达或反例，以及 `understanding` 作用域的 `rationale-conflict-added`、`rationale-design-drift`），`hasRegression` 为布尔门禁。
 - `expression_store.save/load`：`CURRENT.json` + SHA-256 原子提交；旧包始终绑定原模型，手改文件保留并报告冲突。
 - `change_scope.export(ir, request)`：导出 `change-control-packet.json/.md`（含 `allowedOwned`、受限纠缠单元、保护禁区，并同步透传 `allowedNewFileGlobs`、`forbiddenImports`、`contractTargets`、`testTargets` 及 `modelMetrics` / `fileMetrics` 双粒度棘轮基线供模块 5 执行范围守卫与最小回归路由）。
 

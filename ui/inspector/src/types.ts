@@ -130,6 +130,96 @@ export interface UnderstandingModuleProjection {
   };
 }
 
+export type RationaleStatus = 'confirmed' | 'inferred' | 'conflict' | 'pending' | 'missing';
+
+export type RationaleSourceKind = 'doc' | 'comment' | 'code' | 'owner' | 'inference';
+
+export interface RationaleConflict {
+  doc: string;
+  code: string;
+  docPaths: string[];
+  codePaths: string[];
+}
+
+export interface RationaleConfirmation {
+  actor: string;
+  date: string;
+}
+
+export interface RationaleLayer {
+  targetId: string | null;
+  statement: string;
+  status: RationaleStatus;
+  sourceKinds: RationaleSourceKind[];
+  basis: string;
+  paths: string[];
+  confirmation: RationaleConfirmation | null;
+  conflict: RationaleConflict | null;
+  missingReason: string | null;
+}
+
+export interface RationaleStage {
+  name: string;
+  summary: string;
+  moduleIds: string[];
+}
+
+export interface RationaleStaleDoc {
+  targetId: string | null;
+  statement: string;
+  paths: string[];
+  reason: string;
+}
+
+export interface RationaleResidue {
+  unitId: string;
+  name: string;
+  paths: string[];
+}
+
+export interface RationaleDesignDrift {
+  kind: string;
+  id: string;
+  reason: string;
+}
+
+export interface ModuleRationaleProjection {
+  moduleId: string;
+  moduleName: string;
+  requirement: RationaleLayer;
+  solution: RationaleLayer;
+  design: RationaleLayer;
+  implementation: {
+    unitCount: number;
+    alignedCount: number;
+    residues: RationaleResidue[];
+    staleDocs: RationaleStaleDoc[];
+    designDrift: RationaleDesignDrift[];
+  };
+}
+
+export interface IrRationaleProjection {
+  project: {
+    problem: RationaleLayer;
+    approach: RationaleLayer;
+    design: RationaleLayer;
+    stages: RationaleStage[];
+    stageSource: 'stages' | 'groups' | 'handoff' | 'none';
+    staleDocs: RationaleStaleDoc[];
+  };
+  modules: ModuleRationaleProjection[];
+  summary: {
+    pendingCount: number;
+    inferredCount: number;
+    conflictCount: number;
+    confirmedCount: number;
+    missingCount: number;
+    staleDocCount: number;
+    residueCount: number;
+    driftCount: number;
+  };
+}
+
 export interface IrUnderstanding {
   version: string;
   defaultEntryView: boolean;
@@ -141,6 +231,7 @@ export interface IrUnderstanding {
   actors: UnderstandingActor[];
   modules: UnderstandingModuleProjection[];
   orphanTodos: OrphanTodo[];
+  rationale?: IrRationaleProjection;
   summary: {
     totalRequirements: number;
     totalImplementations: number;
@@ -187,12 +278,15 @@ export type ActionIntentKind =
   | 'approve-and-harden'
   | 'implement-solutions';
 
+/** 与后端 `intent_store` 完整意图单状态集一致。 */
+export type ActionIntentStatus = 'pending' | 'running' | 'completed' | 'blocked-baseline' | 'failed';
+
 export interface ActionIntent {
   contractVersion: string;
   intentId: string;
   kind: ActionIntentKind;
   title: string;
-  status: 'pending' | 'running' | 'completed' | 'blocked';
+  status: ActionIntentStatus;
   createdAt: string;
   updatedAt: string;
   gitBaseline: {
@@ -230,28 +324,48 @@ export interface LiveRunEvent {
   details?: Record<string, unknown>;
 }
 
+/**
+ * 与后端 `expression_check.blueprint_diff` 输出逐字段一致的跨快照演进对比契约。
+ * 样例：`tests/fixtures/blueprint-diff.sample.json`（由 Python 测试从真实产出生成）。
+ */
+export type BlueprintDiffScope =
+  | 'transition'
+  | 'matrix'
+  | 'deadlock'
+  | 'unreachable'
+  | 'counterexample'
+  | 'boundary'
+  | 'governance'
+  | 'understanding';
+
+export interface BlueprintDiffItem {
+  kind: string;
+  scope: BlueprintDiffScope | string;
+  ref: string;
+  before: string | null;
+  after: string | null;
+  detail: string;
+}
+
+export interface BlueprintDiffModelRef {
+  modelId: string;
+  contractVersion?: string;
+  revision: number;
+  digest?: string;
+}
+
 export interface BlueprintDiff {
-  beforeModel: { modelId: string; revision: number };
-  afterModel: { modelId: string; revision: number };
-  summaryDelta: Record<string, number>;
-  improvedCount: number;
-  regressedCount: number;
-  orphanClarifiedCount?: number;
-  orphanTodoDelta?: number;
-  transitions: Array<{
-    stateMachineId: string;
-    transitionId: string;
-    before: string | null;
-    after: string | null;
-    direction: string;
-  }>;
-  orphanClarifications?: Array<{
-    moduleId: string;
-    unitId: string;
-    before: string;
-    after: string;
-    direction: string;
-  }>;
+  diffVersion: string;
+  previousModel: BlueprintDiffModelRef;
+  currentModel: BlueprintDiffModelRef;
+  hasRegression: boolean;
+  progress: BlueprintDiffItem[];
+  regressions: BlueprintDiffItem[];
+  summary: {
+    progressCount: number;
+    regressionCount: number;
+    hasRegression: boolean;
+  };
 }
 
 export interface BlueprintConfig {
@@ -504,9 +618,82 @@ export interface StatechartIR {
   limitations: string[];
 }
 
+export interface ModuleHardeningSummary {
+  mode: string;
+  lastRunPassed: boolean | null;
+  lastRunAt: string | null;
+}
+
+export type WorkpackKind = 'feature' | 'fix' | 'harden';
+export type WorkpackStage = 'assess' | 'spec' | 'build' | 'verify' | 'done';
+export type WorkpackGateStatus = 'pending' | 'confirmed' | 'stale';
+
+export interface WorkpackGate {
+  confirmedAt: string;
+  by: string;
+  digest: string;
+}
+
+export interface WorkpackReceipt {
+  testId: string;
+  at: string;
+  exitCode: number;
+}
+
+export interface WorkpackOrigin {
+  moduleIds: string[];
+  refs: string[];
+  summary: string;
+}
+
+/** 工作包统一契约（contractVersion 1.0），前后端共享。 */
+export interface Workpack {
+  contractVersion: string;
+  name: string;
+  title: string;
+  kind: WorkpackKind;
+  adapter: 'openspec' | 'builtin';
+  location: string;
+  origin: WorkpackOrigin;
+  stage: WorkpackStage;
+  gates: { scope: WorkpackGate | null; spec: WorkpackGate | null };
+  gateStatus?: { scope: WorkpackGateStatus; spec: WorkpackGateStatus };
+  docs?: { assess: boolean; spec: boolean; tasks: boolean };
+  progress: { tasksDone: number; tasksTotal: number };
+  tasks?: Array<{ text: string; done: boolean }>;
+  evidence: {
+    red: WorkpackReceipt[];
+    green: WorkpackReceipt[];
+    regression: 'passed' | 'failed' | 'none';
+  };
+  impactModuleIds: string[];
+  assessSummary?: string;
+  specSummary: string;
+  specText?: string;
+  blockers?: string[];
+  boundary?: { baselineChanged: boolean; interceptCount: number };
+  /** 内部执行边界编号：仅用于关联施工事件，界面不展示。 */
+  executionRef: string | null;
+  resultDiff: BlueprintDiff | null;
+  createdAt?: string;
+  updatedAt: string;
+}
+
+export interface WorkpackAdapterInfo {
+  selected: 'openspec' | 'builtin';
+  configured?: boolean;
+  openspecAvailable: boolean;
+}
+
+export interface WorkbenchPayload {
+  hardening?: Record<string, ModuleHardeningSummary>;
+  workpacks?: Workpack[];
+}
+
 export interface InspectorPayload {
   ir: StatechartIR;
   config: BlueprintConfig;
+  workbench?: WorkbenchPayload;
 }
 
 export interface SpotlightIssue {

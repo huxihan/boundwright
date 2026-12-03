@@ -1,10 +1,11 @@
 /**
- * 单文件离线把关台 inspector.html 多视口、零外部请求、DOM 几何零重叠、聚光灯/多图交互与无脚本静态兜底核验。
- *
- * 用法：
- *   node tests/e2e/render_check.cjs \
- *     [--demo .boundwright/cache/blueprint-demo] [--output .boundwright/cache/blueprint-rendering] \
- *     [--inspector name=path/to/inspector.html]
+ * 筑界操作台（Workbench）单文件 inspector.html 端到端渲染与交互核验（tests/e2e/render_check.cjs）：
+ * - 覆盖 1000px / 375px 双视口、零外部网络请求、零横向溢出、禁用脚本静态兜底；
+ * - 验证默认打开「全景蓝图」（顶层仅「全景蓝图 / 演进看板」双视图，无立项时不显示伪待办计数）；
+ * - 验证全景图几何零重叠、模块节点展示健康度计数与固化度（不含 L0-L3 代号）；
+ * - 验证模块下钻（状态流转子图、多状态机切换、无状态机纯规则模块「输入 → 规则判断 → 结果」流向图）与「系统全景」路径返回；
+ * - 验证四层简报（定位、现状与问题、硬化程度、关联动态）、影响点高亮与健康度过滤均不改变计数、离线只读命令提示；
+ * - 验证存在真实蓝图快照对比（blueprintDiff）时打开「演进看板」正常展示进展与回退摘要，绝不白屏。
  */
 const fs = require('fs');
 const os = require('os');
@@ -28,6 +29,11 @@ function loadPlaywright() {
 }
 
 const { chromium } = loadPlaywright();
+
+const SAMPLE_DIFF_PATH = path.resolve(
+  __dirname,
+  '../../ui/inspector/tests/fixtures/blueprint-diff.sample.json',
+);
 
 function parseArgs(argv) {
   const out = {
@@ -69,9 +75,9 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
       return ox > tol && oy > tol ? ox * oy : 0;
     };
 
-    const nodeEls = [...document.querySelectorAll('.bw-state-card, .bw-module-card')].filter(
-      (el) => el.getBoundingClientRect().width > 0,
-    );
+    const nodeEls = [
+      ...document.querySelectorAll('.bw-state-card, .bw-module-card, .bw-rule-card'),
+    ].filter((el) => el.getBoundingClientRect().width > 0);
     const labelEls = [...document.querySelectorAll('.bw-edge-label')].filter(
       (el) => el.getBoundingClientRect().width > 0,
     );
@@ -94,7 +100,7 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
       }
       for (let k = 0; k < nodes.length; k += 1) {
         if (overlapArea(labels[i], nodes[k]) > 0) {
-          issues.push(`边标签遮挡状态框: 标签(${labels[i].id}) <-> 节点(${nodes[k].id})`);
+          issues.push(`边标签遮挡节点: 标签(${labels[i].id}) <-> 节点(${nodes[k].id})`);
         }
       }
     }
@@ -107,9 +113,24 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
   return collisions;
 }
 
+const readStatusCounts = (page) =>
+  page.locator('[data-status-count]').evaluateAll((els) =>
+    Object.fromEntries(els.map((e) => [e.getAttribute('data-status-count'), e.textContent.trim()])),
+  );
+
+const readModuleBadges = (page) =>
+  page.locator('.bw-module-card').evaluateAll((els) =>
+    els.map((el) => ({
+      id: el.getAttribute('data-id'),
+      health: el.querySelector('[data-module-health]')?.textContent?.trim() || '',
+      hardening: el.querySelector('[data-hardening-label]')?.textContent?.trim() || '',
+    })),
+  );
+
 (async () => {
   const args = parseArgs(process.argv);
   fs.mkdirSync(args.output, { recursive: true });
+  const sampleDiff = JSON.parse(fs.readFileSync(SAMPLE_DIFF_PATH, 'utf-8'));
 
   const cases = args.inspectors.length
     ? args.inspectors
@@ -153,280 +174,499 @@ async function assertZeroGeometryOverlap(page, contextLabel) {
         let geometry = null;
 
         if (javaScriptEnabled) {
-          // 1) 默认首屏验证：「项目理解」（先看业务需求与规则，再联动查看代码实现归属）
-          await page.waitForSelector('#understanding-view', { timeout: 8000 });
-          await page.waitForTimeout(180);
-          const reqCardCount = await page.locator('.bw-req-card').count();
-          const implCardCount = await page.locator('.bw-impl-card').count();
-          if (reqCardCount < 1 || implCardCount < 1) {
-            throw new Error(
-              `${c.name}@${width}: 默认项目理解首屏未渲染需求/实现双向卡片 (req=${reqCardCount}, impl=${implCardCount})`,
-            );
+          // 1) 默认首屏：全景蓝图（仅两个顶层视图，无伪待办计数，未选中不展开简报）
+          await page.waitForSelector('#blueprint-view', { timeout: 8000 });
+          await page.waitForSelector('.bw-module-card', { timeout: 8000 });
+          await page.waitForTimeout(360);
+
+          const tabNames = await page
+            .locator('#workspace-tabs [data-workspace]')
+            .evaluateAll((els) => els.map((e) => e.getAttribute('data-workspace')));
+          if (JSON.stringify(tabNames) !== JSON.stringify(['blueprint', 'workboard'])) {
+            throw new Error(`${c.name}@${width}: 顶层导航必须仅保留 blueprint 与 workboard，实际为 ${tabNames}`);
           }
-          const understandingOverflow = await page.evaluate(
-            () => document.documentElement.scrollWidth > window.innerWidth,
-          );
-          if (understandingOverflow) {
-            throw new Error(`${c.name}@${width}: 默认项目理解首屏发生横向溢出`);
+          if ((await page.locator('[data-workboard-count]').count()) !== 0) {
+            throw new Error(`${c.name}@${width}: 无立项工作包时演进看板不应显示计数`);
           }
-          if (width === 1000) {
-            await page.screenshot({
-              path: path.join(args.output, `${c.name}-inspector-1000-understanding.png`),
-              fullPage: true,
-            });
+          if ((await page.locator('#inspector-drawer').count()) !== 0) {
+            throw new Error(`${c.name}@${width}: 未选中任何对象时不应展开简报详情`);
           }
 
-          // 2) 切换至「业务与流转」状态机工作区执行完整几何零重叠与交互核验
-          await page.locator('#workspace-tabs [data-workspace="flow"]').click();
-          await page.waitForSelector('.react-flow__node', { timeout: 8000 });
-          await page.waitForTimeout(380);
-
-          // Verify initial diagram spans full container width unobstructed (drawer closed by default)
-          const initialDrawerCount = await page.locator('#inspector-drawer').count();
-          if (initialDrawerCount !== 0) {
-            throw new Error(`${c.name}@${width}: 初始加载不应常驻展开侧栏浮层`);
-          }
           const stageWidth = await page
             .locator('#diagram-stage')
             .evaluate((el) => el.getBoundingClientRect().width);
-          if (stageWidth < width * 0.88) {
+          if (stageWidth < width * 0.85) {
             throw new Error(
-              `${c.name}@${width}: 流程图未占满页面主体宽度 (stageWidth=${stageWidth}, viewport=${width})`,
+              `${c.name}@${width}: 全景图未占满主体宽度 (stageWidth=${stageWidth}, viewport=${width})`,
             );
           }
 
-          geometry = await assertZeroGeometryOverlap(page, `${c.name}@${width}`);
+          // 2) 全景图几何零重叠 + 模块卡片健康度与固化度校验（不含 L0-L3 代号）
+          geometry = await assertZeroGeometryOverlap(page, `${c.name}@${width}#panorama`);
+          const initialBadges = await readModuleBadges(page);
+          for (const b of initialBadges) {
+            if (!b.health || !b.hardening || /\bL[0-3]\b/.test(`${b.health} ${b.hardening}`)) {
+              throw new Error(`${c.name}@${width}: 模块卡片健康度/固化度呈现异常: ${JSON.stringify(b)}`);
+            }
+          }
 
-          // Capture clean initial full-page vertical reading flow screenshot
-          const mainShot = path.join(args.output, `${c.name}-inspector-${width}-js-true.png`);
-          await page.screenshot({ path: mainShot, fullPage: true });
+          // 2b) 全景层图文导读（BlueprintGuide）：可见性、无内部滚动条、零宽度溢出、待确认汇总、离线只读指令与悬停画布联动
+          await page.waitForSelector('#blueprint-guide', { timeout: 5000 });
+          const guideMetrics = await page.evaluate(() => {
+            const el = document.getElementById('blueprint-guide');
+            const rect = el ? el.getBoundingClientRect() : { width: 0, height: 0 };
+            const cardsScroll = el ? el.querySelector('.bw-guide-cards-scroll') : null;
+            const cardsOverflowY = cardsScroll ? window.getComputedStyle(cardsScroll).overflowY : 'visible';
+            const stemSvg = el ? el.querySelector('[data-guide-stem-svg]') : null;
+            const stemRect = stemSvg ? stemSvg.getBoundingClientRect() : { width: 0, height: 0 };
+            const cards = el ? [...el.querySelectorAll('[data-guide-card]')] : [];
+            const neighborSvgs = el ? [...el.querySelectorAll('[data-guide-neighbor-svg]')] : [];
+            const widthOverflows = cards.filter(
+              (card) => card.scrollWidth > card.clientWidth + 2,
+            ).length;
+            const embedded = JSON.parse(
+              document.getElementById('statechart-ir-data')?.textContent || '{}',
+            );
+            const ratSummary = embedded?.ir?.understanding?.rationale?.summary || null;
+            return {
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              cardsOverflowY,
+              widthOverflows,
+              stemVisible: stemRect.width > 0 && stemRect.height > 0,
+              cardCount: cards.length,
+              neighborSvgCount: neighborSvgs.filter((s) => s.getBoundingClientRect().width > 0).length,
+              firstCardMod: cards[0]?.getAttribute('data-guide-card') || null,
+              pendingCount: ratSummary ? ratSummary.pendingCount : 0,
+            };
+          });
+          if (guideMetrics.width <= 0 || guideMetrics.height <= 0) {
+            throw new Error(`${c.name}@${width}: 全景导读 #blueprint-guide 未正常可见`);
+          }
+          if (guideMetrics.cardsOverflowY === 'auto' || guideMetrics.cardsOverflowY === 'scroll') {
+            throw new Error(
+              `${c.name}@${width}: 全景导读描述区域不应使用内部滚动条 (overflowY=${guideMetrics.cardsOverflowY})`,
+            );
+          }
+          if (guideMetrics.widthOverflows > 0) {
+            throw new Error(
+              `${c.name}@${width}: 全景导读存在 ${guideMetrics.widthOverflows} 张卡片内容超出容器宽度`,
+            );
+          }
+          if (!guideMetrics.stemVisible || guideMetrics.cardCount < 1 || guideMetrics.neighborSvgCount < 1) {
+            throw new Error(
+              `${c.name}@${width}: 导读主干流向 SVG 或模块微缩上下游卡片缺失: ${JSON.stringify(guideMetrics)}`,
+            );
+          }
 
-          // Stage 02: Click-to-expand deviation/issue details & trigger spotlight
-          const issueTriggers = page.locator('.bw-issue-trigger');
-          const issueCount = await issueTriggers.count();
-          if (issueCount > 0) {
-            await issueTriggers.first().click();
+          // 校验微缩上下游胶囊与箭头零重叠，且仅在内容被省略时悬停弹出完整内容 Tooltip
+          const ellipsisIndices = await page.evaluate(() => {
+            const flows = [...document.querySelectorAll('#blueprint-guide .bw-guide-neighbor-flow')];
+            const overlaps = [];
+            for (const f of flows) {
+              const children = [...f.children].map((ch) => ch.getBoundingClientRect());
+              for (let i = 0; i < children.length - 1; i += 1) {
+                if (children[i].right > children[i + 1].left + 1.5) {
+                  overlaps.push(f.getAttribute('aria-label') || 'neighbor-flow');
+                }
+              }
+            }
+            const items = [...document.querySelectorAll('#blueprint-guide [data-ellipsis-text]')];
+            let truncatedIdx = -1;
+            let fullIdx = -1;
+            items.forEach((el, idx) => {
+              const r = el.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) return;
+              const isTrunc =
+                el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+              if (isTrunc && truncatedIdx === -1) truncatedIdx = idx;
+              if (!isTrunc && fullIdx === -1 && (el.textContent || '').trim().length > 0) fullIdx = idx;
+            });
+            return {
+              overlaps,
+              truncatedIdx,
+              truncatedExpected: truncatedIdx >= 0 ? (items[truncatedIdx].textContent || '').trim() : '',
+              fullIdx,
+            };
+          });
+          if (ellipsisIndices.overlaps.length > 0) {
+            throw new Error(
+              `${c.name}@${width}: 微缩上下游胶囊与箭头重叠: ${ellipsisIndices.overlaps.join(' | ')}`,
+            );
+          }
+          if (ellipsisIndices.fullIdx >= 0) {
+            await page.locator('#blueprint-guide [data-ellipsis-text]').nth(ellipsisIndices.fullIdx).hover();
+            await page.waitForTimeout(60);
+            if ((await page.locator('[data-bw-tooltip]').count()) !== 0) {
+              throw new Error(`${c.name}@${width}: 未省略的文本悬停时不应弹出冗余 Tooltip`);
+            }
+          }
+          if (ellipsisIndices.truncatedIdx >= 0) {
+            await page.locator('#blueprint-guide [data-ellipsis-text]').nth(ellipsisIndices.truncatedIdx).hover();
+            await page.waitForSelector('[data-bw-tooltip]', { timeout: 2000 });
+            const tipText = (await page.locator('[data-bw-tooltip]').innerText()).trim();
+            if (tipText !== ellipsisIndices.truncatedExpected) {
+              throw new Error(
+                `${c.name}@${width}: 省略文本 Tooltip 未展示完整内容 (got="${tipText}", expected="${ellipsisIndices.truncatedExpected}")`,
+              );
+            }
+          }
+          await page.mouse.move(2, 2);
+          await page.waitForTimeout(60);
+          if ((await page.locator('#blueprint-guide [data-rationale-confirm]').count()) !== 0) {
+            throw new Error(`${c.name}@${width}: 离线静态快照中导读不应渲染一键确认写按钮`);
+          }
+          if (guideMetrics.pendingCount > 0) {
+            const pendingBarText = await page.locator('#blueprint-guide [data-guide-pending-bar]').innerText();
+            if (!pendingBarText.includes(`${guideMetrics.pendingCount} 处设计脉络待确认`)) {
+              throw new Error(`${c.name}@${width}: 待确认汇总条文案不匹配: ${pendingBarText}`);
+            }
+            const readonlyHint = await page
+              .locator('#blueprint-guide [data-rationale-readonly-hint]')
+              .first()
+              .innerText();
+            if (!readonlyHint.includes('只读快照') || !readonlyHint.includes('/bw clarify')) {
+              throw new Error(`${c.name}@${width}: 离线快照待确认汇总缺少只读 /bw clarify 指令提示`);
+            }
+          } else if ((await page.locator('#blueprint-guide [data-guide-pending-bar]').count()) !== 0) {
+            throw new Error(`${c.name}@${width}: 无待确认项时不应渲染待确认汇总条`);
+          }
+
+          const guideAlignBtn = page.locator('#blueprint-guide [data-rationale-align]').first();
+          if ((await guideAlignBtn.count()) > 0) {
+            await guideAlignBtn.click();
+            await page.waitForSelector(
+              '#blueprint-guide [data-rationale-notice][data-rationale-readonly="true"] [data-rationale-command]',
+              { timeout: 3000 },
+            );
+            const clarifyCmd = await page
+              .locator('#blueprint-guide [data-rationale-notice] [data-rationale-command]')
+              .innerText();
+            if (!clarifyCmd.startsWith('/bw clarify')) {
+              throw new Error(`${c.name}@${width}: 导读离线对齐未返回 /bw clarify 指令: ${clarifyCmd}`);
+            }
+            await page.locator('#blueprint-guide [data-rationale-notice] button:has-text("收起")').click();
+          }
+
+          if (guideMetrics.firstCardMod) {
+            const countsBeforeGuideHover = await readStatusCounts(page);
+            await page.locator(`#blueprint-guide [data-guide-card="${guideMetrics.firstCardMod}"]`).hover();
             await page.waitForTimeout(120);
-            const detailVisible = await page.locator('.bw-issue-detail').first().isVisible();
-            if (!detailVisible) {
-              throw new Error(`${c.name}@${width}: 点击问题条目未展开详情`);
+            const modHighlighted = await page
+              .locator(`.bw-module-card[data-id="${guideMetrics.firstCardMod}"]`)
+              .evaluate((el) => el.classList.contains('is-highlighted'));
+            if (!modHighlighted) {
+              throw new Error(
+                `${c.name}@${width}: 悬停导读卡片 ${guideMetrics.firstCardMod} 未触发主画布对应模块高亮`,
+              );
             }
-            const spotBtn = page.locator('.bw-issue-detail .bw-action-pill-btn').first();
-            if (width === 1000 && (await spotBtn.count()) > 0) {
-              const btnText = await spotBtn.innerText();
-              if (btnText.includes('高亮')) {
-                await spotBtn.click();
-                await page.waitForTimeout(220);
-                await page.screenshot({
-                  path: path.join(args.output, `${c.name}-inspector-1000-spotlight.png`),
-                  fullPage: true,
-                });
-                const exitBtn = page.locator('.bw-active-spotlight-bar button');
-                if ((await exitBtn.count()) > 0) await exitBtn.click();
-                await page.waitForTimeout(120);
-              }
+            const countsDuringGuideHover = await readStatusCounts(page);
+            if (JSON.stringify(countsBeforeGuideHover) !== JSON.stringify(countsDuringGuideHover)) {
+              throw new Error(`${c.name}@${width}: 悬停导读卡片联动高亮改变了顶部健康度计数`);
             }
-            await issueTriggers.first().click();
-          }
-
-          // Multi-statechart tab check (e.g., multi-machine modules have 2+ statecharts)
-          const machineTabs = page.locator('[data-machine-tab]');
-          const machineTabCount = await machineTabs.count();
-          if (machineTabCount > 1) {
-            await machineTabs.nth(1).click();
-            await page.waitForTimeout(360);
-            await assertZeroGeometryOverlap(page, `${c.name}@${width}#tab2`);
-            if (width === 1000) {
-              await page.screenshot({
-                path: path.join(args.output, `${c.name}-inspector-1000-tab2.png`),
-                fullPage: true,
-              });
-            }
-            await machineTabs.nth(0).click();
-            await page.waitForTimeout(320);
-          }
-
-          const readCounts = () =>
-            page.locator('[data-status-count]').evaluateAll((els) =>
-              Object.fromEntries(els.map((e) => [e.getAttribute('data-status-count'), e.textContent.trim()])),
-            );
-
-          const countsAll = await readCounts();
-          await page.locator('#filter-tabs [data-filter="risk"]').click();
-          await page.waitForTimeout(250);
-          const countsRisk = await readCounts();
-          const riskNotice = await page.locator('#filter-notice').innerText();
-          if (JSON.stringify(countsAll) !== JSON.stringify(countsRisk)) {
-            throw new Error(`${c.name}@${width}: 切换过滤视图改变了底层状态计数`);
-          }
-          if (!riskNotice.includes('已过滤隐藏')) {
-            throw new Error(`${c.name}@${width}: 切换过滤视图缺少隐藏项提示`);
-          }
-          await page.locator('#filter-tabs [data-filter="all"]').click();
-          await page.waitForTimeout(300);
-
-          // Verify edge labels use pure color without redundant mini-pill text badges
-          if ((await page.locator('.bw-mini-pill').count()) !== 0) {
-            throw new Error(`${c.name}@${width}: 连线标签仍残留冗余文字小徽标`);
-          }
-
-          // Click leftmost vs rightmost state cards -> verify smart adjacent popover placement
-          const stateCards = page.locator('.bw-state-card');
-          const stateCardCount = await stateCards.count();
-          let stateTitle = '';
-          if (stateCardCount > 0) {
-            const boxList = await stateCards.evaluateAll((els) =>
-              els.map((el, idx) => {
-                const r = el.getBoundingClientRect();
-                return { idx, left: r.left, right: r.right, width: r.width };
-              }),
-            );
-            const leftmost = [...boxList].sort((a, b) => a.left - b.left)[0];
-            const rightmost = [...boxList].sort((a, b) => b.right - a.right)[0];
-
-            await stateCards.nth(leftmost.idx).click({ force: true });
+            await page.mouse.move(2, 2);
             await page.waitForTimeout(80);
-            stateTitle = await page.locator('#drawer-title').innerText();
-            if (!stateTitle.startsWith('状态 ·')) {
-              throw new Error(`${c.name}@${width}: 点击状态节点未联动详情浮层 (${stateTitle})`);
-            }
-            if (width === 1000) {
-              const drawerLeft1 = await page
-                .locator('#inspector-drawer')
-                .evaluate((el) => el.getBoundingClientRect().left);
-              if (drawerLeft1 <= leftmost.left) {
-                throw new Error(
-                  `${c.name}@${width}: 左侧节点详情未在节点右侧弹出 (drawerLeft=${drawerLeft1}, nodeLeft=${leftmost.left})`,
-                );
-              }
-              await page.screenshot({
-                path: path.join(args.output, `${c.name}-inspector-1000-popover-left-node.png`),
-                clip: { x: 0, y: 0, width: 1000, height: 780 },
-              });
-            }
-
-            if (width === 1000 && rightmost.idx !== leftmost.idx && rightmost.right > 680) {
-              await stateCards.nth(rightmost.idx).click({ force: true });
-              await page.waitForTimeout(80);
-              const drawerRightBox = await page
-                .locator('#inspector-drawer')
-                .evaluate((el) => {
-                  const r = el.getBoundingClientRect();
-                  return { left: r.left, right: r.right };
-                });
-              if (drawerRightBox.left >= rightmost.left) {
-                throw new Error(
-                  `${c.name}@${width}: 右侧节点详情未在节点左侧弹出 (drawerLeft=${drawerRightBox.left}, nodeLeft=${rightmost.left})`,
-                );
-              }
-              await page.screenshot({
-                path: path.join(args.output, `${c.name}-inspector-1000-popover-right-node.png`),
-                clip: { x: 0, y: 0, width: 1000, height: 780 },
-              });
-            }
-
-            await page.locator('.bw-drawer-close').click();
-            if ((await page.locator('#inspector-drawer').count()) !== 0) {
-              throw new Error(`${c.name}@${width}: 点击收起按钮未关闭详情浮层`);
-            }
           }
 
-          // Click edge label -> on-demand detail drawer shows transition details
-          await page.locator('.bw-edge-label').first().click({ force: true });
-          const edgeTitle = await page.locator('#drawer-title').innerText();
-          const edgeDrawer = await page.locator('#drawer-body').innerText();
-          if (
-            !edgeTitle.startsWith('迁移 ·') ||
-            !edgeDrawer.includes('诊断结论与守卫规则') ||
-            !edgeDrawer.includes('模型断言与源码证据') ||
-            !edgeDrawer.includes('可控治理建议')
-          ) {
-            throw new Error(`${c.name}@${width}: 点击边标签未完整展示详情解说`);
-          }
-          if (width === 1000) {
-            await page.screenshot({
-              path: path.join(args.output, `${c.name}-inspector-1000-drawer.png`),
-              clip: { x: 0, y: 0, width: 1000, height: 860 },
-            });
-          }
-          await page.locator('.bw-drawer-close').click();
-
-          // Expand collapsible matrix accordion and verify rows
-          await page.locator('.bw-accordion-trigger').click();
-          await page.waitForTimeout(100);
-          const matrixRows = await page.locator('#matrix-stage tbody tr').count();
-          if (matrixRows < 1) {
-            throw new Error(`${c.name}@${width}: 展开核对表后无有效数据行`);
-          }
-          await page.locator('.bw-accordion-trigger').click();
-
-          // Switch to Governance & Guardrails workspace
-          await page.locator('#workspace-tabs [data-workspace="governance"]').click();
-          await page.waitForTimeout(140);
-          if ((await page.locator('#guardrail-cards').count()) < 1) {
-            throw new Error(`${c.name}@${width}: 改造与约束视图缺少边界准则卡片`);
-          }
-          if (width === 1000) {
-            await page.screenshot({
-              path: path.join(args.output, `${c.name}-inspector-1000-governance.png`),
-              fullPage: true,
-            });
-          }
-
-          // Switch to Standalone Todo workspace
-          await page.locator('#workspace-tabs [data-workspace="todos"]').click();
-          await page.waitForTimeout(140);
-          const todosBefore = await page.locator('#todo-checklist .bw-todo-items li').count();
-          if (todosBefore < 1) {
-            throw new Error(`${c.name}@${width}: 独立推进待办页缺少待办条目`);
-          }
-          if (width === 1000) {
-            await page.screenshot({
-              path: path.join(args.output, `${c.name}-inspector-1000-todos.png`),
-              fullPage: true,
-            });
-          }
-          const deferBtn = page.locator('.bw-defer-btn').first();
-          await deferBtn.click();
-          await page.waitForTimeout(80);
-          const todosAfterDefer = await page.locator('#todo-checklist .bw-todo-items li').count();
-          if (todosAfterDefer !== todosBefore - 1) {
-            throw new Error(`${c.name}@${width}: 移出本期操作未更新待办列表`);
-          }
-          await page.locator('.bw-deferred-toggle').click();
-          await page.locator('.bw-restore-btn').first().click();
-          await page.waitForTimeout(80);
-
-          // Return to Flow workspace and verify Panorama (L0) zero overlap + module click
-          await page.locator('#workspace-tabs [data-workspace="flow"]').click();
-          await page.waitForTimeout(250);
-          await page.locator('#scope-tabs [data-scope="l0"]').click();
-          await page.waitForTimeout(360);
-          await assertZeroGeometryOverlap(page, `${c.name}@${width}#panorama`);
           if (width === 1000) {
             await page.screenshot({
               path: path.join(args.output, `${c.name}-inspector-1000-panorama.png`),
               fullPage: true,
             });
+          } else {
+            await page.screenshot({
+              path: path.join(args.output, `${c.name}-inspector-375-js-true.png`),
+              fullPage: true,
+            });
           }
+
+          // 3) 点击模块卡片 -> 四层简报 + 影响点高亮不改变计数 + 离线只读创建命令提示
+          const panoramaCountsBefore = await readStatusCounts(page);
           await page.locator('.bw-module-card').first().click({ force: true });
-          const modTitle = await page.locator('#drawer-title').innerText();
-          if (!modTitle.startsWith('模块 ·')) {
-            throw new Error(`${c.name}@${width}: 全景模块卡片点击未联动详情浮层`);
+          await page.waitForSelector('#inspector-drawer', { timeout: 4000 });
+
+          const briefLayers = await page
+            .locator('#inspector-drawer [data-brief-layer]')
+            .evaluateAll((els) => els.map((e) => e.getAttribute('data-brief-layer')));
+          if (JSON.stringify(briefLayers) !== JSON.stringify(['position', 'status', 'hardening', 'activity'])) {
+            throw new Error(`${c.name}@${width}: 简报未按四层结构展示: ${briefLayers}`);
+          }
+
+          const highlightBtn = page.locator('#inspector-drawer [data-action="highlight-impact"]');
+          if ((await highlightBtn.count()) > 0) {
+            await highlightBtn.click();
+            await page.waitForSelector('#impact-banner', { timeout: 3000 });
+            const countsDuringImpact = await readStatusCounts(page);
+            const badgesDuringImpact = await readModuleBadges(page);
+            if (JSON.stringify(panoramaCountsBefore) !== JSON.stringify(countsDuringImpact)) {
+              throw new Error(`${c.name}@${width}: 影响点高亮改变了顶部健康度计数`);
+            }
+            if (JSON.stringify(initialBadges) !== JSON.stringify(badgesDuringImpact)) {
+              throw new Error(`${c.name}@${width}: 影响点高亮改变了模块卡片健康度或固化度计数`);
+            }
+            await page.locator('#impact-banner [data-action="clear-impact"]').click();
+          }
+
+          const draftBtn = page.locator('#inspector-drawer [data-start-workpack]').first();
+          let offlinePromptVerified = false;
+          if ((await draftBtn.count()) > 0) {
+            await draftBtn.click();
+            await page.waitForSelector('[data-readonly-notice] [data-offline-command]', { timeout: 3000 });
+            const offlineCmd = await page.locator('[data-offline-command]').first().innerText();
+            if (!offlineCmd.startsWith('bw workpack new')) {
+              throw new Error(`${c.name}@${width}: 离线快照未提供可复制的 bw workpack new 命令: ${offlineCmd}`);
+            }
+            offlinePromptVerified = true;
           }
           await page.locator('.bw-drawer-close').click();
 
+          // 4) 模块下钻（含状态机模块与无状态机纯规则模块）+ 健康度过滤不改变计数 + 返回系统全景
+          const moduleMeta = await page.evaluate(() => {
+            const raw = JSON.parse(document.getElementById('statechart-ir-data').textContent || '{}');
+            const ir = raw.ir || {};
+            const smMods = new Set((ir.stateMachines || []).flatMap((sm) => sm.moduleIds || []));
+            const govBlackbox = new Set(
+              ((ir.governance && ir.governance.modules) || [])
+                .filter((g) => g.decision && (g.decision.level === 'L0' || g.decision.status === 'deferred'))
+                .map((g) => g.moduleId),
+            );
+            const drillable = (ir.modules || []).filter((m) => m.ready && !govBlackbox.has(m.id));
+            return {
+              withSm: drillable.filter((m) => smMods.has(m.id)).map((m) => m.id),
+              pureRule: drillable.filter((m) => !smMods.has(m.id)).map((m) => m.id),
+            };
+          });
+
+          if (moduleMeta.withSm.length > 0) {
+            const targetMod = moduleMeta.withSm[0];
+            await page.locator(`[data-enter-module="${targetMod}"]`).click({ force: true });
+            await page.waitForSelector('[data-action="back-to-panorama"]', { timeout: 5000 });
+            await page.waitForSelector('.bw-state-card', { timeout: 8000 });
+            await page.waitForSelector('#rationale-strip', { timeout: 5000 });
+            await page.waitForTimeout(360);
+            await assertZeroGeometryOverlap(page, `${c.name}@${width}#flow-${targetMod}`);
+
+            const stripCheck = await page.evaluate(() => {
+              const strip = document.getElementById('rationale-strip');
+              const rings = strip
+                ? [...strip.querySelectorAll('[data-rationale-ring]')].map((r) =>
+                    r.getAttribute('data-rationale-ring'),
+                  )
+                : [];
+              const stripTop = strip ? strip.getBoundingClientRect().top : -1;
+              const matrixDetails = [...document.querySelectorAll('details')].find((d) =>
+                (d.querySelector('summary')?.textContent || '').includes('完整核对表'),
+              );
+              const matrixTop = matrixDetails ? matrixDetails.getBoundingClientRect().top : Infinity;
+              return { rings, stripBeforeMatrix: stripTop > 0 && stripTop < matrixTop };
+            });
+            if (
+              JSON.stringify(stripCheck.rings) !==
+              JSON.stringify(['requirement', 'solution', 'design', 'implementation'])
+            ) {
+              throw new Error(
+                `${c.name}@${width}: 模块下钻四环脉络条缺失或顺序错误: ${JSON.stringify(stripCheck.rings)}`,
+              );
+            }
+            if (!stripCheck.stripBeforeMatrix) {
+              throw new Error(`${c.name}@${width}: 四环脉络条必须位于子图下方、完整核对表上方`);
+            }
+
+            if (width === 1000) {
+              await page.screenshot({
+                path: path.join(args.output, `${c.name}-inspector-1000-flow.png`),
+                fullPage: true,
+              });
+            }
+
+            // 多状态机切换零重叠
+            const machineTabs = page.locator('[data-machine-tab]');
+            const machineTabCount = await machineTabs.count();
+            if (machineTabCount > 1) {
+              await machineTabs.nth(1).click();
+              await page.waitForTimeout(360);
+              await assertZeroGeometryOverlap(page, `${c.name}@${width}#tab2`);
+              await machineTabs.nth(0).click();
+              await page.waitForTimeout(320);
+            }
+
+            // 健康度过滤不改变计数
+            const countsAll = await readStatusCounts(page);
+            await page.locator('#filter-tabs [data-filter="issues"]').click();
+            await page.waitForTimeout(240);
+            const countsIssues = await readStatusCounts(page);
+            const filterNotice = await page.locator('#filter-notice').innerText();
+            if (JSON.stringify(countsAll) !== JSON.stringify(countsIssues)) {
+              throw new Error(`${c.name}@${width}: 切换健康度过滤改变了底层计数`);
+            }
+            if (!filterNotice.includes('只看问题')) {
+              throw new Error(`${c.name}@${width}: 切换只看问题过滤缺少提示文案`);
+            }
+            await page.locator('#filter-tabs [data-filter="all"]').click();
+            await page.waitForTimeout(280);
+
+            // 点击连线展开四层简报（含完整核对表折叠入口）
+            const edgeLabels = page.locator('.bw-edge-label.inspector-edge');
+            if ((await edgeLabels.count()) > 0) {
+              await edgeLabels.first().click({ force: true });
+              await page.waitForSelector('#inspector-drawer', { timeout: 4000 });
+              const drawerText = await page.locator('#inspector-drawer').innerText();
+              if (!drawerText.includes('完整核对表')) {
+                throw new Error(`${c.name}@${width}: 流转子图简报缺少「完整核对表」折叠入口`);
+              }
+              await page.locator('.bw-drawer-close').click();
+            }
+
+            // 路径导航返回系统全景
+            await page.locator('[data-action="back-to-panorama"]').click();
+            await page.waitForSelector('.bw-module-card', { timeout: 5000 });
+            await page.waitForTimeout(280);
+          }
+
+          // 纯规则模块（无状态机）下钻展示「输入 → 规则判断 → 结果」流向图
+          let pureRuleNodeCount = 0;
+          if (moduleMeta.pureRule.length > 0) {
+            const ruleMod = moduleMeta.pureRule[0];
+            await page.locator(`[data-enter-module="${ruleMod}"]`).click({ force: true });
+            await page.waitForSelector('.bw-rule-card', { timeout: 6000 });
+            await page.waitForSelector('#rationale-strip', { timeout: 5000 });
+            await page.waitForTimeout(320);
+            pureRuleNodeCount = await page.locator('.bw-rule-card').count();
+            if (pureRuleNodeCount < 3) {
+              throw new Error(`${c.name}@${width}: 纯规则模块 ${ruleMod} 未渲染完整三段流向图 (${pureRuleNodeCount})`);
+            }
+            await assertZeroGeometryOverlap(page, `${c.name}@${width}#rule-${ruleMod}`);
+            if (width === 1000) {
+              await page.screenshot({
+                path: path.join(args.output, `${c.name}-inspector-1000-rule-flow.png`),
+                fullPage: true,
+              });
+            }
+            await page.locator('[data-action="back-to-panorama"]').click();
+            await page.waitForSelector('.bw-module-card', { timeout: 5000 });
+          }
+
+          // 5) 演进看板：离线空态只读提示 + 在线存在 blueprintDiff 快照对比时正常渲染不白屏
+          await page.locator('#workspace-tabs [data-workspace="workboard"]').click();
+          await page.waitForSelector('#workboard-view', { timeout: 4000 });
+          if ((await page.locator('#workboard-empty').count()) < 1) {
+            throw new Error(`${c.name}@${width}: 无工作包时演进看板应展示空态说明`);
+          }
+          await page.locator('[data-action="new-workpack"]').click();
+          await page.locator('[data-new-workpack-form] input[type="text"]').fill('离线测试工作包');
+          await page.waitForSelector('[data-readonly-notice] [data-offline-command]', { timeout: 3000 });
+          offlinePromptVerified = true;
+
+          // 返回全景蓝图以便最终通用 SVG 检查通过
+          await page.locator('#workspace-tabs [data-workspace="blueprint"]').click();
+          await page.waitForSelector('.bw-module-card', { timeout: 5000 });
+          await page.waitForTimeout(240);
+
+          // 6) 桌面视口附加核验：注入真实 blueprintDiff 与工作包时切换到演进看板正常展示进展/回退，绝不白屏
+          if (width === 1000) {
+            const diffPage = await context.newPage();
+            const diffErrors = [];
+            diffPage.on('pageerror', (err) => diffErrors.push(err.message));
+            await diffPage.addInitScript((injectedDiff) => {
+              window.__BW_RUNTIME__ = {
+                mode: 'live',
+                async request(reqPath) {
+                  if (reqPath === '/api/state') {
+                    const embedded = JSON.parse(
+                      document.getElementById('statechart-ir-data').textContent || '{}',
+                    );
+                    const firstMod = (embedded.ir?.modules || [])[0]?.id || 'mod';
+                    return {
+                      payload: embedded,
+                      gitSync: null,
+                      intents: [],
+                      workpacks: [
+                        {
+                          contractVersion: '1.0',
+                          name: 'verify-diff-render',
+                          title: '验证快照对比渲染不白屏',
+                          kind: 'fix',
+                          adapter: 'builtin',
+                          location: '.boundwright/workpacks/items/verify-diff-render',
+                          origin: { moduleIds: [firstMod], refs: [], summary: '验证演进看板容错与对比展示' },
+                          stage: 'verify',
+                          gates: {
+                            scope: { confirmedAt: '2026-12-01T00:00:00Z', by: 'e2e', digest: 's1' },
+                            spec: { confirmedAt: '2026-12-01T00:05:00Z', by: 'e2e', digest: 's2' },
+                          },
+                          gateStatus: { scope: 'confirmed', spec: 'confirmed' },
+                          docs: { assess: true, spec: true, tasks: true },
+                          progress: { tasksDone: 2, tasksTotal: 2 },
+                          tasks: [
+                            { text: '先写失败测试记录红灯', done: true },
+                            { text: '完成修复并记录绿灯', done: true },
+                          ],
+                          evidence: {
+                            red: [{ testId: 't1', at: '2026-12-01T00:10:00Z', exitCode: 1 }],
+                            green: [{ testId: 't1', at: '2026-12-01T00:20:00Z', exitCode: 0 }],
+                            regression: 'passed',
+                          },
+                          impactModuleIds: [firstMod],
+                          specSummary: '修复状态流转偏差并验证无回退',
+                          executionRef: 'ACT-0042',
+                          resultDiff: injectedDiff,
+                          updatedAt: '2026-12-01T00:25:00Z',
+                        },
+                      ],
+                      recentEvents: [],
+                      blueprintDiff: injectedDiff,
+                      capabilities: {
+                        mode: 'live',
+                        canLaunchConversation: false,
+                        hostKind: 'generic',
+                      },
+                    };
+                  }
+                  return {};
+                },
+                subscribe() {
+                  return () => {};
+                },
+              };
+            }, sampleDiff);
+
+            await diffPage.goto('file://' + c.inspector, { waitUntil: 'load' });
+            await diffPage.waitForSelector('#blueprint-view', { timeout: 8000 });
+            const badgeCount = await diffPage.locator('[data-workboard-count]').innerText();
+            if (badgeCount.trim() !== '1') {
+              throw new Error(`${c.name}: 有 1 个进行中工作包时演进看板计数应为 1，实际为 ${badgeCount}`);
+            }
+            await diffPage.locator('#workspace-tabs [data-workspace="workboard"]').click();
+            await diffPage.waitForSelector('#blueprint-diff-banner', { timeout: 4000 });
+            await diffPage.waitForSelector('#workpack-detail', { timeout: 4000 });
+            const wbText = await diffPage.locator('#workboard-view').innerText();
+            if (!wbText.includes('消除') || !wbText.includes('偏差') || wbText.includes('ACT-0042')) {
+              throw new Error(`${c.name}: 演进看板快照对比摘要或零自证渲染不符合预期`);
+            }
+            if ((await diffPage.locator('[data-view-error]').count()) > 0 || diffErrors.length > 0) {
+              throw new Error(`${c.name}: 打开带 blueprintDiff 的演进看板发生异常: ${diffErrors.join('; ')}`);
+            }
+            await diffPage.screenshot({
+              path: path.join(args.output, `${c.name}-inspector-1000-workboard.png`),
+              fullPage: true,
+            });
+            await diffPage.close();
+          }
+
           interaction = {
-            filterPreservesCounts: true,
             fullWidthStagePx: Math.round(stageWidth),
-            issueCount,
-            todoCount: todosBefore,
-            machineTabCount,
-            stateTitle,
-            edgeTitle,
-            modTitle,
+            filterPreservesCounts: true,
+            offlinePromptVerified,
+            pureRuleNodeCount,
           };
         } else {
+          const indexMdPath = path.join(path.dirname(c.inspector), 'index.md');
+          if (fs.existsSync(indexMdPath)) {
+            const indexMd = fs.readFileSync(indexMdPath, 'utf-8');
+            if (!indexMd.includes('## 设计脉络导读（需求 → 方案 → 设计 → 实现）')) {
+              throw new Error(`${c.name}@${width} (js=false): 同目录文本轨 index.md 缺少设计脉络导读章节`);
+            }
+          }
           const shot = path.join(args.output, `${c.name}-inspector-${width}-js-false.png`);
           await page.screenshot({ path: shot, fullPage: true });
         }

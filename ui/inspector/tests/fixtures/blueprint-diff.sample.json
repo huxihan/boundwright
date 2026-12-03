@@ -1,0 +1,89 @@
+{
+  "currentModel": {
+    "contractVersion": "1.0",
+    "digest": "7a62d413a3a3a0f38e1ec907ab40bd3627533439e8818131f3d744b2691d88ae",
+    "modelId": "model-community",
+    "revision": 2
+  },
+  "diffVersion": "1.0",
+  "hasRegression": true,
+  "previousModel": {
+    "contractVersion": "1.0",
+    "digest": "7a62d413a3a3a0f38e1ec907ab40bd3627533439e8818131f3d744b2691d88ae",
+    "modelId": "model-community",
+    "revision": 1
+  },
+  "progress": [
+    {
+      "after": "REMOVED",
+      "before": "DRIFT",
+      "detail": "DRIFT 腐化或绕行路径已清除或收口",
+      "kind": "drift-removed",
+      "ref": "post-lifecycle#p-legacy",
+      "scope": "transition"
+    },
+    {
+      "after": "VERIFIED",
+      "before": "PLAN",
+      "detail": "规划迁移已补齐实现证据并转为 VERIFIED",
+      "kind": "plan-realized",
+      "ref": "post-lifecycle#p-schedule",
+      "scope": "transition"
+    },
+    {
+      "after": "FORBIDDEN",
+      "before": "UNHANDLED_GAP",
+      "detail": "状态×事件未定义盲区已闭合",
+      "kind": "unhandled-gap-closed",
+      "ref": "post-lifecycle:reviewing×submit",
+      "scope": "matrix"
+    },
+    {
+      "after": "SATISFIED",
+      "before": "VIOLATED",
+      "detail": "不变量反例路径已消除",
+      "kind": "risk-eliminated",
+      "ref": "post-lifecycle#inv-review-before-publish",
+      "scope": "counterexample"
+    },
+    {
+      "after": "STALE",
+      "before": "CLAIMED",
+      "detail": "过期文档已隔离：旧文档：轮询拉取消息",
+      "kind": "doc-stale-isolated",
+      "ref": "rationale-im-solution",
+      "scope": "understanding"
+    }
+  ],
+  "regressions": [
+    {
+      "after": "DRIFT",
+      "before": "VERIFIED",
+      "detail": "原 VERIFIED 迁移退化为 DRIFT",
+      "kind": "verified-degraded",
+      "ref": "post-lifecycle#p-approve",
+      "scope": "transition"
+    },
+    {
+      "after": "DEADLOCK",
+      "before": "CLEAR",
+      "detail": "引入新的非终态死锁状态",
+      "kind": "new-deadlock",
+      "ref": "post-lifecycle:scheduled",
+      "scope": "deadlock"
+    },
+    {
+      "after": "conflict",
+      "before": "missing",
+      "detail": "新增文档与代码冲突，设计脉络待重新对齐",
+      "kind": "rationale-conflict-added",
+      "ref": "posts:design",
+      "scope": "understanding"
+    }
+  ],
+  "summary": {
+    "hasRegression": true,
+    "progressCount": 5,
+    "regressionCount": 3
+  }
+}

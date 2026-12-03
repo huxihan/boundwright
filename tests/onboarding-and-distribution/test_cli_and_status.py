@@ -548,6 +548,207 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
             self.assertEqual('understanding-draft', st_under['stage'])
             self.assertEqual('advance-to-model', st_under['recommendedNext']['action'])
 
+    def test_doctor_reports_workpack_adapter_without_failing_when_openspec_missing(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            (ws / 'app.py').write_text('x = 1\n', encoding='utf-8')
+            with mock.patch('boundwright.workpacks.openspec_cli_path', return_value=None):
+                report = run_doctor(ws)
+            self.assertTrue(report['healthy'])
+            wp_chk = report['checks']['workpackAdapter']
+            self.assertEqual('ok', wp_chk['status'])
+            self.assertFalse(wp_chk['openspecAvailable'])
+            self.assertEqual('builtin', wp_chk['selected'])
+
+            from boundwright.workspace_status import format_doctor_text
+            txt = format_doctor_text(report)
+            self.assertIn('工作包适配器: builtin', txt)
+            self.assertIn('OpenSpec: 未安装', txt)
+
+    def test_workpack_cli_new_list_show_confirm_and_complete_lifecycle(self):
+        import importlib.util
+
+        wp_test_spec = importlib.util.spec_from_file_location(
+            '_wp_cli_helper',
+            ROOT / 'tests/onboarding-and-distribution/test_workpacks.py',
+        )
+        wp_helper = importlib.util.module_from_spec(wp_test_spec)
+        wp_test_spec.loader.exec_module(wp_helper)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            wp_helper._write_minimal_blueprint_snapshot(ws, 1, transition_status='DRIFT')
+            (ws / 'test_demo.py').write_text(
+                'import unittest\nclass DemoTests(unittest.TestCase):\n    def test_ok(self): self.assertEqual(2, 1 + 1)\n',
+                encoding='utf-8',
+            )
+
+            def _run_bw(*args: str, expect_code: int = 0) -> subprocess.CompletedProcess:
+                proc = subprocess.run(
+                    [sys.executable, '-m', 'boundwright', *args],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(expect_code, proc.returncode, f'{args} -> stdout={proc.stdout} stderr={proc.stderr}')
+                return proc
+
+            # 1) new: 立项修复工作包（支持离线复制命令格式）
+            p_new = _run_bw(
+                'workpack',
+                'new',
+                '--workspace',
+                str(ws),
+                '--title',
+                '修复订单取消偏差',
+                '--kind',
+                'fix',
+                '--name',
+                'fix-cancel',
+                '--module',
+                'orders',
+                '--summary',
+                '已发货订单被直接取消',
+                '--adapter',
+                'builtin',
+                '--json',
+            )
+            created = json.loads(p_new.stdout)['workpack']
+            self.assertEqual('fix-cancel', created['name'])
+            self.assertEqual('assess', created['stage'])
+            self.assertEqual(['orders'], created['origin']['moduleIds'])
+
+            # 2) list & show（JSON 与文本双模式）
+            p_ls_json = _run_bw('workpack', 'list', '--workspace', str(ws), '--json')
+            ls_data = json.loads(p_ls_json.stdout)
+            self.assertEqual(['fix-cancel'], [w['name'] for w in ls_data['workpacks']])
+
+            p_ls_txt = _run_bw('workpack', 'list', '--workspace', str(ws))
+            self.assertIn('fix-cancel', p_ls_txt.stdout)
+            self.assertIn('影响评估', p_ls_txt.stdout)
+
+            p_show = _run_bw('workpack', 'show', 'fix-cancel', '--workspace', str(ws), '--json')
+            self.assertEqual('assess', json.loads(p_show.stdout)['stage'])
+
+            # 3) confirm: 未写评估前报错退出码 1；补齐评估与规格后依次通过
+            p_premature = _run_bw('workpack', 'confirm', 'fix-cancel', '--gate', 'scope', '--workspace', str(ws), '--json', expect_code=1)
+            self.assertEqual('error', json.loads(p_premature.stdout)['status'])
+
+            wp_dir = ws / created['location']
+            (wp_dir / 'brief.md').write_text('# 评估\n聚焦 `orders` 模块取消守卫。\n', encoding='utf-8')
+            (wp_dir / 'spec.md').write_text('# 规格\n已发货状态拒绝取消。\n', encoding='utf-8')
+            (wp_dir / 'tasks.md').write_text('# 任务\n- [x] 1.1 测试并修复\n', encoding='utf-8')
+
+            p_cf_scope = _run_bw('workpack', 'confirm', 'fix-cancel', '--gate', 'scope', '--by', 'cli-owner', '--workspace', str(ws), '--json')
+            self.assertEqual('spec', json.loads(p_cf_scope.stdout)['workpack']['stage'])
+
+            p_cf_spec = _run_bw('workpack', 'confirm', 'fix-cancel', '--gate', 'spec', '--by', 'cli-owner', '--workspace', str(ws), '--json')
+            self.assertEqual('build', json.loads(p_cf_spec.stdout)['workpack']['stage'])
+
+            # 4) 实跑绿灯并生成新蓝图快照后 complete 归档为 done
+            _run_bw('record-run', '--workspace', str(ws), '--workpack', 'fix-cancel', '--command', 'python3 -m unittest test_demo.py')
+            wp_helper._write_minimal_blueprint_snapshot(ws, 2, transition_status='FORBIDDEN')
+
+            p_done = _run_bw('workpack', 'complete', 'fix-cancel', '--workspace', str(ws), '--json')
+            done_data = json.loads(p_done.stdout)
+            self.assertEqual('completed', done_data['status'])
+            self.assertEqual('done', done_data['workpack']['stage'])
+            self.assertFalse(done_data['workpack']['resultDiff']['hasRegression'])
+
+    def test_rationale_cli_list_with_evidence_and_resolve_executes_intent(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            'test_intent_store_helper',
+            ROOT / 'tests/onboarding-and-distribution/test_intent_store_and_apply.py',
+        )
+        assert spec and spec.loader
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-rat-cli'
+            from boundwright.playground import initialize_playground
+            from boundwright.intent_store import list_intents
+
+            initialize_playground(output=ws)
+            helper._seed_workspace_with_orphan_blueprint(ws)
+            helper.IntentStoreAndApplyTests()._seed_rationale_elements_into_workspace(ws)
+
+            def _run_bw(*cli_args: str, expect_code: int = 0) -> subprocess.CompletedProcess[str]:
+                proc = subprocess.run(
+                    [sys.executable, '-m', 'boundwright', *cli_args],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(expect_code, proc.returncode, proc.stdout + proc.stderr)
+                return proc
+
+            # 1) bw rationale list --pending --module orders --json 输出待确认项与证据摘要
+            p_ls = _run_bw('rationale', 'list', '--module', 'orders', '--pending', '--workspace', str(ws), '--json')
+            ls_data = json.loads(p_ls.stdout)
+            self.assertTrue(ls_data['hasRationale'])
+            self.assertEqual({'orders'}, {it['moduleId'] for it in ls_data['items']})
+            by_target = {it['targetId']: it for it in ls_data['items']}
+            self.assertIn('rationale-orders-design', by_target)
+            self.assertIn('rationale-orders-solution', by_target)
+            self.assertEqual('inferred', by_target['rationale-orders-design']['status'])
+            self.assertTrue(by_target['rationale-orders-design']['evidenceSummary'])
+            self.assertEqual('conflict', by_target['rationale-orders-solution']['status'])
+            self.assertIn('docs/sync.md', by_target['rationale-orders-solution']['evidenceSummary'])
+
+            # 2) bw rationale resolve --file 创建并执行意图单，缺 ownerReply 时返回非零错误码
+            bad_file = Path(tmp) / 'bad-decisions.json'
+            bad_file.write_text(
+                json.dumps([{'targetId': 'rationale-orders-design', 'decision': 'confirm'}], ensure_ascii=False),
+                encoding='utf-8',
+            )
+            p_bad = _run_bw('rationale', 'resolve', '--file', str(bad_file), '--workspace', str(ws), '--json', expect_code=1)
+            self.assertIn('ownerReply', json.loads(p_bad.stdout)['error'])
+
+            ok_file = Path(tmp) / 'ok-decisions.json'
+            ok_file.write_text(
+                json.dumps([
+                    {
+                        'targetId': 'rationale-orders-design',
+                        'decision': 'confirm',
+                        'ownerReply': '确认该取消守卫设计无误',
+                    },
+                    {
+                        'targetId': 'rationale-orders-solution',
+                        'decision': 'adopt-code',
+                        'ownerReply': '现行使用回调幂等对账，docs/sync.md 过期',
+                        'staleDocPaths': ['docs/sync.md'],
+                    },
+                ], ensure_ascii=False),
+                encoding='utf-8',
+            )
+            p_res = _run_bw('rationale', 'resolve', '--file', str(ok_file), '--workspace', str(ws), '--json')
+            res_data = json.loads(p_res.stdout)
+            self.assertEqual('completed', res_data['status'])
+            intents = list_intents(ws)
+            self.assertEqual(1, len(intents))
+            self.assertEqual('completed', intents[0]['status'])
+
+            p_after = _run_bw('rationale', 'list', '--module', 'orders', '--pending', '--workspace', str(ws), '--json')
+            self.assertEqual([], json.loads(p_after.stdout)['items'])
+
+            # 3) bw workpack show --json 附带影响模块的已确认设计脉络摘要
+            _run_bw(
+                'workpack', 'new', '--workspace', str(ws), '--title', '清理过期同步文档',
+                '--kind', 'fix', '--name', 'clean-sync-doc', '--module', 'orders',
+                '--adapter', 'builtin', '--json',
+            )
+            p_wp_show = _run_bw('workpack', 'show', 'clean-sync-doc', '--workspace', str(ws), '--json')
+            wp_data = json.loads(p_wp_show.stdout)
+            self.assertEqual(['orders'], [c['moduleId'] for c in wp_data['confirmedRationale']])
+            ord_rat = wp_data['confirmedRationale'][0]
+            self.assertEqual('支付回调幂等对账更新订单', ord_rat['solution'])
+            self.assertEqual('取消前校验支付状态防止已付订单误取消', ord_rat['design'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -15,7 +15,11 @@ import sys
 from typing import BinaryIO
 
 from . import __version__
-from .bootstrap import resolve_default_workspace
+from .bootstrap import (
+    list_available_workspaces,
+    load_registered_workspaces,
+    resolve_default_workspace,
+)
 from .git_watcher import evaluate_git_and_workspace_sync
 from .intent_store import (
     BaselineMismatchError,
@@ -32,6 +36,13 @@ from .server import (
     render_clean_inspector_bytes,
     sync_current_branch_slot,
 )
+from .workpacks import (
+    WorkpackError,
+    adapter_status,
+    confirm_gate,
+    create_workpack,
+    list_workpacks,
+)
 from .workspace_status import locate_latest_blueprint
 
 BLUEPRINT_RESOURCE_URI = 'ui://boundwright/blueprint.html'
@@ -47,16 +58,23 @@ def _resolve_ws(explicit: str | None, default_ws: Path) -> Path:
     return default_ws
 
 
-def build_mcp_state_bundle(workspace_root: Path) -> dict:
+def build_mcp_state_bundle(
+    workspace_root: Path,
+    *,
+    explicit_home: Path | str | None = None,
+) -> dict:
     ws = workspace_root.resolve()
     payload, bp_info = load_current_blueprint_payload(ws)
     git_sync = evaluate_git_and_workspace_sync(ws)
     return {
         'workspace': str(ws),
+        'workspaces': list_available_workspaces(ws, explicit_home=explicit_home),
         'payload': payload,
         'blueprint': bp_info,
         'gitSync': git_sync,
         'intents': list_intents(ws),
+        'workpacks': list_workpacks(ws),
+        'workpackAdapter': adapter_status(ws),
         'recentEvents': read_live_events(ws, limit=50),
         'blueprintDiff': None,
         'capabilities': {
@@ -148,7 +166,7 @@ def get_mcp_tools_manifest() -> list[dict]:
         {
             'name': 'bw_create_intent',
             'title': '创建绑定 Git 基准的结构化操作意图单',
-            'description': '创建 scope-quickstart / clarify-understanding / approve-and-harden / implement-solutions 意图单（ACT-xxxx）。',
+            'description': '创建 scope-quickstart / clarify-understanding（支持无主实现 clarifications 与设计脉络 rationaleDecisions）/ approve-and-harden / implement-solutions 意图单（ACT-xxxx）。',
             'inputSchema': {
                 'type': 'object',
                 'properties': {
@@ -166,7 +184,33 @@ def get_mcp_tools_manifest() -> list[dict]:
                     'targetModules': {'type': 'array', 'items': {'type': 'string'}},
                     'allowedPaths': {'type': 'array', 'items': {'type': 'string'}},
                     'protectedPaths': {'type': 'array', 'items': {'type': 'string'}},
-                    'payload': {'type': 'object'},
+                    'payload': {
+                        'type': 'object',
+                        'properties': {
+                            'channel': {'type': 'string', 'enum': ['ui', 'conversation']},
+                            'clarifications': {'type': 'array', 'items': {'type': 'object'}},
+                            'rationaleDecisions': {
+                                'type': 'array',
+                                'items': {
+                                    'type': 'object',
+                                    'properties': {
+                                        'targetId': {'type': 'string'},
+                                        'decision': {
+                                            'type': 'string',
+                                            'enum': ['confirm', 'refine', 'adopt-doc', 'adopt-code', 'defer'],
+                                        },
+                                        'statement': {'type': 'string'},
+                                        'ownerReply': {'type': 'string'},
+                                        'staleDocPaths': {'type': 'array', 'items': {'type': 'string'}},
+                                        'cleanupUnitIds': {'type': 'array', 'items': {'type': 'string'}},
+                                        'channel': {'type': 'string', 'enum': ['ui', 'conversation']},
+                                    },
+                                    'required': ['targetId', 'decision'],
+                                },
+                            },
+                        },
+                        'additionalProperties': True,
+                    },
                     'autoApply': {'type': 'boolean'},
                 },
                 'required': ['kind'],
@@ -222,6 +266,52 @@ def get_mcp_tools_manifest() -> list[dict]:
                 'ui': {'visibility': ['model', 'app']},
             },
         },
+        {
+            'name': 'bw_create_workpack',
+            'title': '立项新功能、偏差修复或模块硬化工作包',
+            'description': '在当前工作区登记新的 SDD + TDD 工作包并由活跃适配器初始化文档目录。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'title': {'type': 'string'},
+                    'kind': {'type': 'string', 'enum': ['feature', 'fix', 'harden']},
+                    'name': {'type': 'string'},
+                    'origin': {
+                        'type': 'object',
+                        'properties': {
+                            'moduleIds': {'type': 'array', 'items': {'type': 'string'}},
+                            'refs': {'type': 'array', 'items': {'type': 'string'}},
+                            'summary': {'type': 'string'},
+                        },
+                    },
+                    'impactModuleIds': {'type': 'array', 'items': {'type': 'string'}},
+                    'adapter': {'type': 'string', 'enum': ['openspec', 'builtin']},
+                },
+                'required': ['title', 'kind'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_confirm_workpack',
+            'title': '确认工作包影响范围或规格门禁',
+            'description': '人工确认 scope（影响范围）或 spec（规格设计）门禁，确认规格时自动绑定施工执行边界。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'name': {'type': 'string'},
+                    'gate': {'type': 'string', 'enum': ['scope', 'spec']},
+                    'by': {'type': 'string'},
+                },
+                'required': ['name', 'gate'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
     ]
 
 
@@ -246,8 +336,34 @@ def _tool_err(message: str, details: dict | None = None) -> dict:
 class BoundwrightMcpDispatcher:
     """无 IO 耦合的确定性 JSON-RPC 请求分发器，便于单测直接注入与 stdio 循环共用。"""
 
-    def __init__(self, workspace_root: Path | str | None = None) -> None:
-        self.default_workspace = resolve_default_workspace(workspace_root)
+    def __init__(
+        self,
+        workspace_root: Path | str | None = None,
+        *,
+        explicit_home: Path | str | None = None,
+    ) -> None:
+        self._explicit_home = explicit_home
+        self._explicit_workspace: Path | None = None
+        if workspace_root is not None and str(workspace_root).strip():
+            cand = Path(str(workspace_root).strip()).expanduser().resolve()
+            if cand.is_dir():
+                self._explicit_workspace = cand
+        self._last_active_workspace: Path | None = None
+
+    @property
+    def default_workspace(self) -> Path:
+        if self._last_active_workspace is not None and self._last_active_workspace.is_dir():
+            return self._last_active_workspace
+        if self._explicit_workspace is not None and self._explicit_workspace.is_dir():
+            return self._explicit_workspace
+        for item in load_registered_workspaces(self._explicit_home):
+            try:
+                p = Path(item['path']).expanduser().resolve()
+                if p.is_dir():
+                    return p
+            except OSError:
+                continue
+        return resolve_default_workspace(None)
 
     def handle_request(self, msg: dict) -> dict | None:
         method = msg.get('method')
@@ -344,10 +460,13 @@ class BoundwrightMcpDispatcher:
             }
 
     def _dispatch_tool(self, name: str, args: dict) -> dict:
-        ws = _resolve_ws(args.get('workspace'), self.default_workspace)
+        explicit_arg = args.get('workspace')
+        ws = _resolve_ws(explicit_arg, self.default_workspace)
+        if explicit_arg and str(explicit_arg).strip() and ws.is_dir():
+            self._last_active_workspace = ws
 
         if name in ('open_blueprint', 'bw_get_state'):
-            bundle = build_mcp_state_bundle(ws)
+            bundle = build_mcp_state_bundle(ws, explicit_home=self._explicit_home)
             bp = locate_latest_blueprint(ws)
             summary = (
                 f"已加载工作区 {ws.name} 交互式蓝图（分支 {bundle['gitSync']['branch']}，"
@@ -360,7 +479,13 @@ class BoundwrightMcpDispatcher:
             if not isinstance(decisions, list) or not decisions:
                 return _tool_err('decisions 必须为非空数组')
             applied = _apply_decisions_to_blueprint(ws, decisions)
-            return _tool_ok({'status': 'ok', 'result': applied, 'state': build_mcp_state_bundle(ws)})
+            return _tool_ok(
+                {
+                    'status': 'ok',
+                    'result': applied,
+                    'state': build_mcp_state_bundle(ws, explicit_home=self._explicit_home),
+                }
+            )
 
         if name == 'bw_create_intent':
             kind = str(args.get('kind') or '')
@@ -405,11 +530,38 @@ class BoundwrightMcpDispatcher:
 
         if name == 'bw_sync_branch':
             synced = sync_current_branch_slot(ws)
-            return _tool_ok({**synced, 'state': build_mcp_state_bundle(ws)})
+            return _tool_ok({**synced, 'state': build_mcp_state_bundle(ws, explicit_home=self._explicit_home)})
 
         if name == 'bw_export_html':
             exported = export_offline_html(ws, output_path=args.get('outputPath'))
             return _tool_ok(exported)
+
+        if name == 'bw_create_workpack':
+            try:
+                wp = create_workpack(
+                    ws,
+                    title=str(args.get('title') or ''),
+                    kind=str(args.get('kind') or ''),
+                    name=args.get('name'),
+                    origin=args.get('origin') if isinstance(args.get('origin'), dict) else None,
+                    impact_module_ids=args.get('impactModuleIds') if isinstance(args.get('impactModuleIds'), list) else None,
+                    adapter=args.get('adapter'),
+                )
+                return _tool_ok({'status': 'created', 'workpack': wp})
+            except WorkpackError as exc:
+                return _tool_err(str(exc), exc.details)
+
+        if name == 'bw_confirm_workpack':
+            try:
+                wp = confirm_gate(
+                    ws,
+                    str(args.get('name') or ''),
+                    str(args.get('gate') or ''),
+                    by=args.get('by'),
+                )
+                return _tool_ok({'status': 'ok', 'workpack': wp})
+            except WorkpackError as exc:
+                return _tool_err(str(exc), exc.details)
 
         return _tool_err(f'未知工具名称: {name}')
 

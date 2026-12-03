@@ -12,17 +12,21 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from boundwright.bootstrap import register_workspace  # noqa: E402
 from boundwright.hook_runner import run_hook_cli  # noqa: E402
 from boundwright.intent_store import create_intent, read_live_events  # noqa: E402
 from boundwright.mcp_server import (  # noqa: E402
     BLUEPRINT_RESOURCE_URI,
+    BoundwrightMcpDispatcher,
     MCP_APP_MIME_TYPE,
     serve_mcp_stdio,
 )
 from boundwright.playground import initialize_playground  # noqa: E402
 from boundwright.server import (  # noqa: E402
     build_create_conversation_request,
+    build_workpack_conversation_request,
     launch_host_conversation_for_intent,
+    launch_host_conversation_for_workpack,
 )
 
 
@@ -74,6 +78,33 @@ class McpAndLifecycleHooksTests(unittest.TestCase):
                         },
                     },
                 },
+                {
+                    'jsonrpc': '2.0',
+                    'id': 6,
+                    'method': 'tools/call',
+                    'params': {
+                        'name': 'bw_create_workpack',
+                        'arguments': {
+                            'title': '硬化订单模块测试',
+                            'kind': 'harden',
+                            'name': 'harden-orders-mcp',
+                            'origin': {'moduleIds': ['orders'], 'summary': 'MCP 侧栏发起硬化'},
+                            'adapter': 'builtin',
+                        },
+                    },
+                },
+                {
+                    'jsonrpc': '2.0',
+                    'id': 7,
+                    'method': 'tools/call',
+                    'params': {
+                        'name': 'bw_confirm_workpack',
+                        'arguments': {
+                            'name': 'harden-orders-mcp',
+                            'gate': 'scope',
+                        },
+                    },
+                },
             ]
             stdin_buf = io.BytesIO(
                 ''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in requests).encode('utf-8')
@@ -101,14 +132,50 @@ class McpAndLifecycleHooksTests(unittest.TestCase):
             self.assertEqual(MCP_APP_MIME_TYPE, res_contents['mimeType'])
             self.assertIn('data-bw-runtime="mcp-app"', res_contents['text'])
 
-            # open_blueprint 传空参数 {} 必须正常返回当前工作区状态
+            # open_blueprint 传空参数 {} 必须正常返回当前工作区状态（含 workpacks 与 workpackAdapter）
             open_sc = by_id[4]['result']['structuredContent']
             self.assertEqual('mcp-app', open_sc['capabilities']['mode'])
             self.assertEqual(1, open_sc['payload']['ir']['understanding']['summary']['orphanTodoCount'])
+            self.assertEqual([], open_sc['workpacks'])
+            self.assertIn('selected', open_sc['workpackAdapter'])
+            self.assertIn('bw_create_workpack', tools)
+            self.assertIn('bw_confirm_workpack', tools)
 
             # bw_create_intent autoApply 后闭合 ORPHAN_IMPL
             created_sc = by_id[5]['result']['structuredContent']
             self.assertEqual('completed', created_sc['intent']['status'])
+
+            # bw_create_workpack 成功立项；尚未写评估时 bw_confirm_workpack 返回结构化错误
+            wp_created = by_id[6]['result']['structuredContent']
+            self.assertEqual('created', wp_created['status'])
+            self.assertEqual('harden-orders-mcp', wp_created['workpack']['name'])
+            self.assertTrue(by_id[7]['result']['isError'])
+
+            # 写入评估文档后再次调用 bw_confirm_workpack 通过门禁
+            wp_dir = ws / wp_created['workpack']['location']
+            (wp_dir / 'brief.md').write_text('# 评估\n锁定 `orders` 模块单测。\n', encoding='utf-8')
+            req2 = io.BytesIO(
+                (
+                    json.dumps(
+                        {
+                            'jsonrpc': '2.0',
+                            'id': 8,
+                            'method': 'tools/call',
+                            'params': {
+                                'name': 'bw_confirm_workpack',
+                                'arguments': {'name': 'harden-orders-mcp', 'gate': 'scope', 'by': 'mcp-user'},
+                            },
+                        },
+                        ensure_ascii=False,
+                    )
+                    + '\n'
+                ).encode('utf-8')
+            )
+            out2 = io.BytesIO()
+            self.assertEqual(0, serve_mcp_stdio(ws, stdin=req2, stdout=out2))
+            resp8 = json.loads(out2.getvalue().decode('utf-8').strip())
+            self.assertFalse(resp8['result']['isError'])
+            self.assertEqual('spec', resp8['result']['structuredContent']['workpack']['stage'])
 
     def test_conversation_service_connector_and_lifecycle_hooks_guard_and_telemetry(self):
         mod = self._load_seed_helper()
@@ -167,6 +234,23 @@ class McpAndLifecycleHooksTests(unittest.TestCase):
             )
             self.assertTrue(launched['launched'])
             self.assertEqual('conv-9988', launched['conversationId'])
+
+            # 验证工作包会话构造器与自动拉起（prompt=/bw workpack <name>, title=[Boundwright] <title>, tags 含 workpack + kind）
+            wp_stub = {'name': 'fix-order-cancel', 'title': '修复订单越权取消', 'kind': 'fix'}
+            wp_url, wp_hdrs, wp_body = build_workpack_conversation_request(wp_stub, creds)
+            self.assertEqual(url, wp_url)
+            self.assertEqual('[Boundwright] 修复订单越权取消', wp_body['title'])
+            self.assertEqual(['boundwright', 'workpack', 'fix'], wp_body['tags'])
+            self.assertEqual('/bw workpack fix-order-cancel', wp_body['prompt'][0]['text'])
+            wp_launched = launch_host_conversation_for_workpack(
+                ws,
+                wp_stub,
+                creds=creds,
+                opener=lambda req, timeout=5.0: _FakeResp(),
+            )
+            self.assertTrue(wp_launched['launched'])
+            self.assertEqual('conv-9988', wp_launched['conversationId'])
+            self.assertEqual('/bw workpack fix-order-cancel', wp_launched['shortCommand'])
 
             # 2) PreToolUse 钩子：写入 L0 黑盒模块 coupons/wallet.py 必须返回 decision="deny"
             _, deny_resp = run_hook_cli(
@@ -368,6 +452,91 @@ class McpAndLifecycleHooksTests(unittest.TestCase):
             layers = {e.get('layer') for e in blocked_events}
             self.assertIn('manifest-default-deny', layers)
             self.assertIn('active-intent-whitelist', layers)
+
+    def test_mcp_dispatcher_multi_workspace_registry_and_active_stickiness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp).resolve()
+            bw_home = tmp_root / 'bw-home'
+            ws_a = tmp_root / 'project-alpha'
+            ws_b = tmp_root / 'project-beta'
+            initialize_playground(output=ws_a)
+            initialize_playground(output=ws_b)
+
+            register_workspace(ws_a, explicit_home=bw_home)
+            register_workspace(ws_b, explicit_home=bw_home)
+
+            # 全局插件无显式 workspace_root 启动：默认选中最近活跃登记的 project-beta，并返回两个已登记项目
+            dispatcher = BoundwrightMcpDispatcher(None, explicit_home=bw_home)
+            res_init = dispatcher.handle_request(
+                {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'open_blueprint', 'arguments': {}}}
+            )
+            sc_init = res_init['result']['structuredContent']
+            self.assertEqual(str(ws_b), sc_init['workspace'])
+            self.assertEqual([str(ws_b), str(ws_a)], [w['path'] for w in sc_init['workspaces']])
+
+            # 切换到 project-alpha 后，记忆当前激活工作区，后续无参调用保持在 project-alpha 不回跳
+            res_sw = dispatcher.handle_request(
+                {
+                    'jsonrpc': '2.0',
+                    'id': 2,
+                    'method': 'tools/call',
+                    'params': {'name': 'bw_get_state', 'arguments': {'workspace': str(ws_a)}},
+                }
+            )
+            self.assertEqual(str(ws_a), res_sw['result']['structuredContent']['workspace'])
+
+            res_poll = dispatcher.handle_request(
+                {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'bw_get_state', 'arguments': {}}}
+            )
+            self.assertEqual(str(ws_a), res_poll['result']['structuredContent']['workspace'])
+
+            # HTML 资源标题优先把当前项目名称放在最前
+            res_html = dispatcher.handle_request(
+                {'jsonrpc': '2.0', 'id': 4, 'method': 'resources/read', 'params': {'uri': BLUEPRINT_RESOURCE_URI}}
+            )
+            html_text = res_html['result']['contents'][0]['text']
+            self.assertIn('<title>project-alpha', html_text)
+
+    def test_mcp_create_intent_supports_rationale_decisions_schema_and_execution(self):
+        mod = self._load_seed_helper()
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-mcp-rationale'
+            initialize_playground(output=ws)
+            mod._seed_workspace_with_orphan_blueprint(ws)
+            mod.IntentStoreAndApplyTests()._seed_rationale_elements_into_workspace(ws)
+
+            dispatcher = BoundwrightMcpDispatcher(ws)
+            tools_res = dispatcher.handle_request({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'})
+            tools = {t['name']: t for t in tools_res['result']['tools']}
+            payload_props = tools['bw_create_intent']['inputSchema']['properties']['payload']['properties']
+            self.assertIn('rationaleDecisions', payload_props)
+            self.assertEqual(
+                ['confirm', 'refine', 'adopt-doc', 'adopt-code', 'defer'],
+                payload_props['rationaleDecisions']['items']['properties']['decision']['enum'],
+            )
+
+            call_res = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 2,
+                'method': 'tools/call',
+                'params': {
+                    'name': 'bw_create_intent',
+                    'arguments': {
+                        'kind': 'clarify-understanding',
+                        'autoApply': True,
+                        'payload': {
+                            'channel': 'ui',
+                            'rationaleDecisions': [
+                                {'targetId': 'rationale-orders-design', 'decision': 'confirm'},
+                            ],
+                        },
+                    },
+                },
+            })
+            self.assertFalse(call_res['result']['isError'], call_res)
+            sc = call_res['result']['structuredContent']
+            self.assertEqual('completed', sc['intent']['status'])
+            self.assertEqual(4, sc['applied']['result']['remainingPendingRationaleCount'])
 
 
 if __name__ == '__main__':

@@ -58,6 +58,69 @@ class RunTests(unittest.TestCase):
 
 if __name__=='__main__':unittest.main()
 
+
+class DesignRationaleClueTests(unittest.TestCase):
+    """设计意图与文档时效线索：文档声称、文档与实现差异、疑似旧方案残留，均不被记为实现事实。"""
+    setUp=test_io.IOTests.setUp
+    start=RunTests.start
+    FIXTURE=Path(__file__).resolve().parent/'fixtures'/'design-rationale-repo'
+
+    def collect(self):
+        import shutil
+        shutil.copytree(self.FIXTURE,self.root,dirs_exist_ok=True)
+        run=self.start();self.addCleanup(run.close);reads={}
+        for path,kind in [('docs/sync.md','documentation'),('docs/adr/0001-order-state.md','documentation'),
+                          ('src/orders/payment_callback.py','code'),('src/orders/poll_job.py','code')]:
+            result=run.read('root-1',path,material_type=kind);run.confirm(result['receipt']['readId'])
+            reads[path]=result['receipt']['readId']
+        return run,reads
+
+    def annotations(self,reads):
+        obs=lambda ident,statement,path:dict(id=ident,statement=statement,scope=f'root-1:{path}',readRefs=[reads[path]],validity='current')
+        now='2026-11-04T00:00:00+08:00'
+        return dict(
+            observations=[obs('obs-doc-sync','文档声称：定时任务每 5 分钟轮询支付网关同步支付结果','docs/sync.md'),
+                          obs('obs-adr','架构决策记录声称：订单状态只由订单模块自身回写（2025-03-01）','docs/adr/0001-order-state.md'),
+                          obs('obs-callback','实现：支付回调按幂等键对账后回写订单状态','src/orders/payment_callback.py'),
+                          obs('obs-deprecated','源码标注：poll_payment_results 带 @deprecated，说明已由回调取代','src/orders/poll_job.py')],
+            context=[dict(id='ctx-doc-sync',kind='document-claim',source='docs/sync.md',date=now,statement='文档声称采用定时轮询同步',
+                          representation='summary',confirmation='unknown',readRefs=[reads['docs/sync.md']]),
+                     dict(id='ctx-adr',kind='document-claim',source='docs/adr/0001-order-state.md',date=now,
+                          statement='ADR 声称订单状态只由订单模块回写；记录日期 2025-03-01',representation='summary',
+                          confirmation='unknown',readRefs=[reads['docs/adr/0001-order-state.md']])],
+            discrepancies=[dict(id='diff-sync',question='文档写定时轮询，已读实现为回调幂等对账，哪一方现行？',goal='系统全貌初查',
+                                impact='方案环不能确认；可能有过期文档或旧方案残留',next='交由系统理解请负责人判定',
+                                itemRefs=[],refs=['obs-doc-sync','obs-callback'],resolutionRefs=[],status='open',blocking=False)],
+            leads=[dict(id='lead-residue',reason='疑似旧方案残留：同一职责存在轮询与回调两套入口，轮询入口带弃用标注且未读到调用方',
+                        target='root-1:src/orders/poll_job.py',question='轮询入口是否仍被调度？',refs=['obs-deprecated','obs-callback'],
+                        status='open',observationRefs=['obs-deprecated'])],
+            items=[dict(id='item-callback-write',category='write',statement='回调入口回写订单状态',observationRefs=['obs-callback'],
+                        leadRefs=[],relatedItemRefs=[],untraced=['store.save 的持久化实现未读'],validity='current')])
+
+    def test_bundle_separates_doc_claims_discrepancies_and_residue_leads(self):
+        run,reads=self.collect()
+        run.annotate(self.annotations(reads))
+        b=run.bundle
+        doc_obs={o['id'] for o in b['observations'] if all(r in (reads['docs/sync.md'],reads['docs/adr/0001-order-state.md']) for r in o['readRefs'])}
+        self.assertEqual({'obs-doc-sync','obs-adr'},doc_obs)
+        self.assertEqual({'document-claim'},{c['kind'] for c in b['context']})
+        diff=b['discrepancies'][0];self.assertEqual('open',diff['status']);self.assertEqual({'obs-doc-sync','obs-callback'},set(diff['refs']))
+        self.assertIn('疑似旧方案残留',b['leads'][0]['reason']);self.assertEqual('open',b['leads'][0]['status'])
+        # 实现事实调查项只来自代码读取；文档观察、弃用标注线索都不是实现事实。
+        fact_obs={o for item in b['items'] for o in item['observationRefs']}
+        self.assertFalse(fact_obs&doc_obs);self.assertNotIn('obs-deprecated',fact_obs)
+
+    def test_doc_only_item_is_rejected(self):
+        run,reads=self.collect();notes=self.annotations(reads)
+        notes['items'].append(dict(id='item-poll',category='entry',statement='定时轮询入口',observationRefs=['obs-doc-sync'],
+                                   leadRefs=[],relatedItemRefs=[],untraced=[],validity='current'))
+        with self.assertRaises(io.BoundaryError):run.annotate(notes)
+        from validate_investigation import validate
+        candidate=copy.deepcopy(run.bundle)
+        for k,v in notes.items():candidate[k]=v
+        candidate['idRegistry']+=[x['id'] for g in notes.values() for x in g]
+        self.assertTrue(any('文档声称不能作为实现事实' in e for e in validate(candidate)))
+
 class DurableProcessTests(unittest.TestCase):
     setUp=test_io.IOTests.setUp
     start=RunTests.start

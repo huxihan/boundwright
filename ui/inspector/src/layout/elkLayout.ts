@@ -6,14 +6,26 @@ import type {
   IrModule,
   IrStateMachine,
   IrTransition,
+  StatechartIR,
+  WorkbenchPayload,
 } from '../types';
 import {
   cleanModuleName,
   compactEdgeAction,
-  moduleAttentionCount,
   RELATION_KIND_HUMAN,
   splitDisplayTitle,
 } from '../i18n/humanize';
+import {
+  formatEdgeHealthLabel,
+  formatHealthCounts,
+  healthOfBoundary,
+  healthOfTransition,
+  moduleHealthCounts,
+  overallHealth,
+  type HealthStatus,
+} from '../presentation/health';
+import { hardeningInfo, moduleHardening, type HardeningInfo } from '../presentation/hardening';
+import { humanText } from '../presentation/copy';
 
 const elk = new ELK();
 
@@ -30,26 +42,44 @@ export interface StateNodeData extends Record<string, unknown> {
   selected: boolean;
   width: number;
   height: number;
-  engineerMode: boolean;
 }
 
 export interface ModuleNodeData extends Record<string, unknown> {
   module: IrModule;
   displayName: string;
-  attentionCount: number;
-  governanceTitle: string;
-  governanceTag: string;
+  purposeSummary: string;
+  health: HealthStatus;
+  healthText: string;
+  hardening: HardeningInfo;
+  canDrillDown: boolean;
   dimmed: boolean;
+  highlighted: boolean;
   selected: boolean;
   width: number;
   height: number;
-  engineerMode: boolean;
+}
+
+export type RuleStepKind = 'input' | 'rule' | 'outcome';
+
+export interface RuleFlowNodeData extends Record<string, unknown> {
+  stepKind: RuleStepKind;
+  stepKicker: string;
+  nodeId: string;
+  primary: string;
+  secondary: string;
+  health: HealthStatus;
+  dimmed: boolean;
+  highlighted: boolean;
+  selected: boolean;
+  width: number;
+  height: number;
 }
 
 export interface OrthogonalEdgeData extends Record<string, unknown> {
-  edgeKind: 'transition' | 'boundary';
+  edgeKind: 'transition' | 'boundary' | 'rule';
   rawId: string;
   status: DiagnosticStatus;
+  health: HealthStatus;
   actionLabel: string;
   fullEventName: string;
   entry: boolean;
@@ -58,7 +88,6 @@ export interface OrthogonalEdgeData extends Record<string, unknown> {
   dimmed: boolean;
   highlighted: boolean;
   selected: boolean;
-  engineerMode: boolean;
 }
 
 interface Rect {
@@ -254,12 +283,21 @@ function appendBoundsAnchors<T extends Record<string, unknown>>(
   ];
 }
 
+function measureEdgeLabel(text: string, direction: LayoutDirection): { width: number; height: number } {
+  const singleLineW = estimateTextPx(text, 12.2, 6.8) + 22;
+  const wrapTwoLines = direction === 'RIGHT' && singleLineW > 162;
+  const width = wrapTwoLines
+    ? Math.min(168, Math.max(114, Math.ceil(singleLineW * 0.56) + 18))
+    : Math.max(66, singleLineW);
+  const height = wrapTwoLines ? 38 : 26;
+  return { width, height };
+}
+
 export async function layoutStatechartGraph(
   sm: IrStateMachine,
   options: {
     direction: LayoutDirection;
     visibleStatuses: Set<DiagnosticStatus>;
-    engineerMode: boolean;
   },
 ): Promise<{
   nodes: Array<Node<StateNodeData>>;
@@ -271,7 +309,7 @@ export async function layoutStatechartGraph(
   sm.transitions.forEach((t) => {
     if (t.kind === 'forbidden') {
       const list = forbiddenByState.get(t.fromStateId) || [];
-      list.push({ id: t.id, eventName: (t.eventId && eventMap.get(t.eventId)) || t.eventId || '禁止操作' });
+      list.push({ id: t.id, eventName: (t.eventId && eventMap.get(t.eventId)) || '禁止操作' });
       forbiddenByState.set(t.fromStateId, list);
     }
   });
@@ -333,13 +371,11 @@ export async function layoutStatechartGraph(
         topRowW,
         secondary ? estimateTextPx(secondary, 11.5, 6.8) : 0,
         forbW,
-        options.engineerMode ? estimateTextPx(st.id, 11, 6.8) : 0,
       );
       const width = Math.max(158, Math.min(280, textW + 38));
       let height = secondary ? 64 : 48;
       if (st.kind === 'terminal') height += 8;
       if (forb.length > 0) height += 22;
-      if (options.engineerMode) height += 16;
       nodeDimensions.set(st.id, { width, height });
       return { id: st.id, width, height };
     });
@@ -366,14 +402,10 @@ export async function layoutStatechartGraph(
     if (t.entry) {
       return { id: t.id, sources: [t.fromStateId], targets: [dstId] };
     }
-    const rawEv = (t.eventId && eventMap.get(t.eventId)) || t.eventId || '';
-    const actionLabel = compactEdgeAction(rawEv, 17.5);
-    const singleLineW = estimateTextPx(actionLabel, 12.2, 6.8) + 20;
-    const wrapTwoLines = options.direction === 'RIGHT' && singleLineW > 142;
-    const labelW = wrapTwoLines
-      ? Math.min(148, Math.max(108, Math.ceil(singleLineW * 0.56) + 16))
-      : Math.max(64, singleLineW);
-    const labelH = wrapTwoLines ? 38 : 25;
+    const rawEv = (t.eventId && eventMap.get(t.eventId)) || '后续动作';
+    const health = healthOfTransition(t);
+    const displayLabel = formatEdgeHealthLabel(compactEdgeAction(rawEv, 15.5), health);
+    const { width: labelW, height: labelH } = measureEdgeLabel(displayLabel, options.direction);
     return {
       id: t.id,
       sources: [t.fromStateId],
@@ -381,7 +413,7 @@ export async function layoutStatechartGraph(
       labels: [
         {
           id: `lbl-${t.id}`,
-          text: actionLabel,
+          text: displayLabel,
           width: labelW,
           height: labelH,
         },
@@ -396,14 +428,14 @@ export async function layoutStatechartGraph(
       'elk.direction': options.direction,
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.layered.spacing.nodeNodeBetweenLayers': options.direction === 'DOWN' ? '62' : '54',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '26',
-      'elk.layered.spacing.edgeEdgeBetweenLayers': '20',
-      'elk.spacing.nodeNode': '42',
-      'elk.spacing.edgeNode': '24',
+      'elk.layered.spacing.nodeNodeBetweenLayers': options.direction === 'DOWN' ? '66' : '58',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '28',
+      'elk.layered.spacing.edgeEdgeBetweenLayers': '22',
+      'elk.spacing.nodeNode': '44',
+      'elk.spacing.edgeNode': '26',
       'elk.spacing.edgeEdge': '18',
-      'elk.spacing.edgeLabel': '7',
-      'elk.spacing.labelLabel': '12',
+      'elk.spacing.edgeLabel': '8',
+      'elk.spacing.labelLabel': '14',
       'elk.spacing.nodeSelfLoop': '30',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
@@ -470,12 +502,10 @@ export async function layoutStatechartGraph(
         selected: false,
         width: box.width,
         height: box.height,
-        engineerMode: options.engineerMode,
       },
     });
   }
 
-  // Sort edges by diagnostic importance so DRIFT/GAP labels get first pick of collision-free space
   const priorityOrder: Record<DiagnosticStatus, number> = {
     DRIFT: 0,
     GAP: 1,
@@ -511,8 +541,9 @@ export async function layoutStatechartGraph(
     }
 
     const status: DiagnosticStatus = tr.entry ? 'VERIFIED' : ((tr.diagnosticStatus || 'PLAN') as DiagnosticStatus);
-    const fullEv = (tr.eventId && eventMap.get(tr.eventId)) || tr.eventId || '';
-    const actionLabel = tr.entry ? '' : compactEdgeAction(fullEv, 17.5);
+    const health: HealthStatus = tr.entry ? 'ok' : healthOfTransition(tr);
+    const fullEv = (tr.eventId && eventMap.get(tr.eventId)) || '后续动作';
+    const actionLabel = tr.entry ? '' : formatEdgeHealthLabel(compactEdgeAction(fullEv, 15.5), health);
     let labelBox: Rect | null = null;
 
     if (!tr.entry && e.labels?.[0]) {
@@ -533,12 +564,13 @@ export async function layoutStatechartGraph(
       source: tr.fromStateId,
       target: dstId,
       type: 'orthogonalEdge',
-      zIndex: status === 'DRIFT' ? 3 : 1,
+      zIndex: health === 'drift' ? 3 : 1,
       selectable: !tr.entry,
       data: {
         edgeKind: 'transition',
         rawId: tr.id,
         status,
+        health,
         actionLabel,
         fullEventName: fullEv,
         entry: tr.entry,
@@ -547,7 +579,6 @@ export async function layoutStatechartGraph(
         dimmed: false,
         highlighted: false,
         selected: false,
-        engineerMode: options.engineerMode,
       },
     });
   }
@@ -572,19 +603,19 @@ export async function layoutStatechartGraph(
 export async function layoutBoundaryPanorama(
   modules: IrModule[],
   boundaries: IrBoundary[],
-  govTitles: Map<string, { title: string; tag: string }>,
   options: {
     direction: LayoutDirection;
     visibleStatuses: Set<DiagnosticStatus>;
-    engineerMode: boolean;
+    ir?: StatechartIR;
+    workbench?: WorkbenchPayload | null;
   },
 ): Promise<{
   nodes: Array<Node<ModuleNodeData>>;
   edges: Array<Edge<OrthogonalEdgeData>>;
   bounds: GraphBounds;
 }> {
-  const cardW = 248;
-  const cardH = options.engineerMode ? 124 : 108;
+  const cardW = 264;
+  const cardH = 128;
 
   const elkChildren: ElkNode[] = modules.map((m) => ({
     id: m.id,
@@ -595,7 +626,7 @@ export async function layoutBoundaryPanorama(
   const modSet = new Set(modules.map((m) => m.id));
   const visibleBounds = boundaries.filter((b) => {
     if (!options.visibleStatuses.has(b.diagnosticStatus)) return false;
-    if (b.kind !== 'relation') return false;
+    if (b.kind !== 'relation' && b.kind !== 'entangled-drift') return false;
     const s = b.fromModuleIds?.[0] || b.moduleIds[0];
     const t = b.toModuleIds?.[0] || b.moduleIds[1] || s;
     return Boolean(s && t && modSet.has(s) && modSet.has(t) && s !== t);
@@ -604,13 +635,15 @@ export async function layoutBoundaryPanorama(
   const elkEdges: ElkExtendedEdge[] = visibleBounds.map((b) => {
     const s = b.fromModuleIds?.[0] || b.moduleIds[0];
     const t = b.toModuleIds?.[0] || b.moduleIds[1];
-    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || b.relationKind;
-    const lw = Math.max(72, estimateTextPx(humanRel, 12.2, 6.8) + 22);
+    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || '协作';
+    const health = healthOfBoundary(b);
+    const displayLabel = formatEdgeHealthLabel(humanRel, health);
+    const { width: lw, height: lh } = measureEdgeLabel(displayLabel, options.direction);
     return {
       id: b.id,
       sources: [s],
       targets: [t],
-      labels: [{ id: `blbl-${b.id}`, text: humanRel, width: lw, height: 25 }],
+      labels: [{ id: `blbl-${b.id}`, text: displayLabel, width: lw, height: lh }],
     };
   });
 
@@ -620,9 +653,9 @@ export async function layoutBoundaryPanorama(
       'elk.algorithm': 'layered',
       'elk.direction': options.direction,
       'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '116',
-      'elk.spacing.nodeNode': '52',
-      'elk.spacing.edgeNode': '34',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '120',
+      'elk.spacing.nodeNode': '54',
+      'elk.spacing.edgeNode': '36',
       'elk.spacing.edgeEdge': '24',
       'elk.spacing.labelLabel': '16',
       'elk.edgeLabels.inline': 'false',
@@ -641,7 +674,20 @@ export async function layoutBoundaryPanorama(
 
   const rfNodes: Array<Node<ModuleNodeData>> = modules.map((m) => {
     const r = posMap.get(m.id) || { x: 0, y: 0, width: cardW, height: cardH };
-    const gov = govTitles.get(m.id) || { title: '待定方案', tag: '待确认' };
+    const hardening = options.ir
+      ? moduleHardening(options.ir, m.id, options.workbench)
+      : hardeningInfo(m.ready ? 'clarified' : 'blackbox');
+    const counts = options.ir
+      ? moduleHealthCounts(options.ir, m.id)
+      : {
+          drift: m.risk.DRIFT + m.risk.counterexamples + m.risk.deadlocks,
+          pending: m.risk.GAP + m.risk.UNHANDLED_GAP,
+          plan: 0,
+        };
+    const health: HealthStatus = !m.ready ? 'ok' : overallHealth(counts);
+    const healthText = !m.ready ? '暂未展开' : formatHealthCounts(counts);
+    const um = options.ir?.understanding?.modules.find((u) => u.moduleId === m.id);
+    const purposeSummary = humanText(um?.purpose || m.purpose, 240) || '职责待补充';
     return {
       id: m.id,
       type: 'moduleNode',
@@ -655,14 +701,16 @@ export async function layoutBoundaryPanorama(
       data: {
         module: m,
         displayName: cleanModuleName(m),
-        attentionCount: moduleAttentionCount(m),
-        governanceTitle: gov.title,
-        governanceTag: gov.tag,
+        purposeSummary,
+        health,
+        healthText,
+        hardening,
+        canDrillDown: m.ready && hardening.level !== 'blackbox',
         dimmed: false,
+        highlighted: false,
         selected: false,
         width: r.width,
         height: r.height,
-        engineerMode: options.engineerMode,
       },
     };
   });
@@ -678,7 +726,9 @@ export async function layoutBoundaryPanorama(
       (sec.bendPoints || []).forEach((bp) => pts.push({ x: bp.x, y: bp.y }));
       pts.push({ x: sec.endPoint.x, y: sec.endPoint.y });
     }
-    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || b.relationKind;
+    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || '协作';
+    const health = healthOfBoundary(b);
+    const actionLabel = formatEdgeHealthLabel(humanRel, health);
     let labelBox: Rect | null = null;
     if (e.labels?.[0]) {
       const l = e.labels[0];
@@ -696,13 +746,14 @@ export async function layoutBoundaryPanorama(
       source: e.sources[0],
       target: e.targets[0],
       type: 'orthogonalEdge',
-      zIndex: b.diagnosticStatus === 'DRIFT' ? 3 : 1,
+      zIndex: health === 'drift' ? 3 : 1,
       selectable: true,
       data: {
         edgeKind: 'boundary',
         rawId: b.id,
         status: b.diagnosticStatus,
-        actionLabel: humanRel,
+        health,
+        actionLabel,
         fullEventName: `${b.fromName} → ${b.toName}（${humanRel}）`,
         entry: false,
         points: pts,
@@ -710,7 +761,6 @@ export async function layoutBoundaryPanorama(
         dimmed: false,
         highlighted: false,
         selected: false,
-        engineerMode: options.engineerMode,
       },
     };
   });
@@ -729,5 +779,349 @@ export async function layoutBoundaryPanorama(
     ...edgePointBoxes,
   ];
   const bounds = measureGraphBounds(allBoxes, 640, 360);
+  return { nodes: appendBoundsAnchors(rfNodes, bounds), edges: rfEdges, bounds };
+}
+
+function statusFromHealth(health: HealthStatus): DiagnosticStatus {
+  if (health === 'drift') return 'DRIFT';
+  if (health === 'pending') return 'GAP';
+  if (health === 'plan') return 'PLAN';
+  return 'VERIFIED';
+}
+
+const STEP_KICKER: Record<RuleStepKind, string> = {
+  input: '输入',
+  rule: '规则判断',
+  outcome: '结果',
+};
+
+/**
+ * 纯规则（无状态机）模块的「输入 → 规则判断 → 结果」确定性流向图布局。
+ * 数据源自该模块的业务场景、业务规则、规划项以及上下游交接关系，确保绝不退化为空白文字占位。
+ */
+export async function layoutRuleFlowGraph(
+  ir: StatechartIR,
+  moduleId: string,
+  options: {
+    direction: LayoutDirection;
+    visibleStatuses?: Set<DiagnosticStatus>;
+  },
+): Promise<{
+  nodes: Array<Node<RuleFlowNodeData>>;
+  edges: Array<Edge<OrthogonalEdgeData>>;
+  bounds: GraphBounds;
+}> {
+  const mod = ir.modules.find((m) => m.id === moduleId);
+  if (!mod) {
+    const emptyBounds = measureGraphBounds([]);
+    return { nodes: [], edges: [], bounds: emptyBounds };
+  }
+  const um = ir.understanding?.modules.find((u) => u.moduleId === moduleId);
+  const modNameOf = (mid: string) => {
+    const hit = ir.modules.find((x) => x.id === mid);
+    return hit ? cleanModuleName(hit) : '关联模块';
+  };
+
+  interface RawStep {
+    id: string;
+    stepKind: RuleStepKind;
+    primary: string;
+    secondary: string;
+    health: HealthStatus;
+  }
+
+  const inputs: RawStep[] = [];
+  const rules: RawStep[] = [];
+  const outcomes: RawStep[] = [];
+
+  // 1) 输入：场景触发 + 上游交接
+  (um?.requirements || [])
+    .filter((r) => r.kind === 'scenario')
+    .slice(0, 3)
+    .forEach((sc, idx) => {
+      inputs.push({
+        id: `in-sc-${idx}`,
+        stepKind: 'input',
+        primary: humanText(sc.title, 22) || '业务触发场景',
+        secondary: humanText(sc.statement, 36),
+        health: sc.alignmentStatus === 'DRIFT' ? 'drift' : sc.alignmentStatus === 'UNIMPLEMENTED' ? 'plan' : 'ok',
+      });
+    });
+
+  ir.boundaries
+    .filter((b) => b.kind === 'relation' && (b.toModuleIds || []).includes(moduleId) && !(b.fromModuleIds || []).includes(moduleId))
+    .slice(0, 2)
+    .forEach((b, idx) => {
+      const fromNames = (b.fromModuleIds || []).map(modNameOf).join('、') || '上游模块';
+      inputs.push({
+        id: `in-bnd-${idx}`,
+        stepKind: 'input',
+        primary: `来自「${fromNames}」`,
+        secondary: `${RELATION_KIND_HUMAN[b.relationKind] || '业务交接'}输入`,
+        health: healthOfBoundary(b),
+      });
+    });
+
+  if (inputs.length === 0) {
+    inputs.push({
+      id: 'in-default',
+      stepKind: 'input',
+      primary: `${cleanModuleName(mod)}输入`,
+      secondary: '接收上游调用或业务数据',
+      health: 'ok',
+    });
+  }
+
+  // 2) 规则判断：业务规则 + 待落地规划
+  (um?.requirements || [])
+    .filter((r) => r.kind === 'rule' || r.kind === 'plan')
+    .slice(0, 4)
+    .forEach((r, idx) => {
+      const health: HealthStatus =
+        r.kind === 'plan' || r.alignmentStatus === 'UNIMPLEMENTED'
+          ? 'plan'
+          : r.alignmentStatus === 'DRIFT'
+            ? 'drift'
+            : r.alignmentStatus === 'ORPHAN_IMPL'
+              ? 'pending'
+              : 'ok';
+      rules.push({
+        id: `rule-${idx}`,
+        stepKind: 'rule',
+        primary: humanText(r.title, 22) || '业务规则判断',
+        secondary: humanText(r.statement, 38),
+        health,
+      });
+    });
+
+  if (rules.length === 0) {
+    rules.push({
+      id: 'rule-purpose',
+      stepKind: 'rule',
+      primary: `${cleanModuleName(mod)}规则校验`,
+      secondary: humanText(um?.purpose || mod.purpose, 38) || '按模块职责处理输入',
+      health: 'ok',
+    });
+  }
+
+  // 3) 结果：下游交接 + 模块产出对象
+  const downstream = ir.boundaries.filter(
+    (b) => b.kind === 'relation' && (b.fromModuleIds || []).includes(moduleId) && !(b.toModuleIds || []).includes(moduleId),
+  );
+  downstream.slice(0, 3).forEach((b, idx) => {
+    const toNames = (b.toModuleIds || []).map(modNameOf).join('、') || '下游模块';
+    const rel = RELATION_KIND_HUMAN[b.relationKind] || '交接';
+    outcomes.push({
+      id: `out-bnd-${idx}`,
+      stepKind: 'outcome',
+      primary: `交接至「${toNames}」`,
+      secondary: humanText(b.claims[0]?.statement || b.reasons[0] || '', 36) || rel,
+      health: healthOfBoundary(b),
+    });
+  });
+
+  if (outcomes.length === 0) {
+    (um?.objects || []).slice(0, 2).forEach((obj, idx) => {
+      outcomes.push({
+        id: `out-obj-${idx}`,
+        stepKind: 'outcome',
+        primary: `产出「${humanText(obj.name, 18) || '业务结果'}」`,
+        secondary: humanText(um?.purpose || mod.purpose, 36),
+        health: 'ok',
+      });
+    });
+  }
+
+  if (outcomes.length === 0) {
+    outcomes.push({
+      id: 'out-default',
+      stepKind: 'outcome',
+      primary: '返回处理结果',
+      secondary: humanText(um?.purpose || mod.purpose, 36) || '完成本模块规则处理',
+      health: 'ok',
+    });
+  }
+
+  const vis = options.visibleStatuses || new Set<DiagnosticStatus>(['VERIFIED', 'PLAN', 'DRIFT', 'GAP', 'FORBIDDEN']);
+  const allSteps = [...inputs, ...rules, ...outcomes];
+  const cardW = 224;
+  const cardH = 82;
+
+  const rawConnections: Array<{ id: string; src: string; dst: string; action: string; health: HealthStatus }> = [];
+  const primaryRule = rules[0];
+  inputs.forEach((inp, idx) => {
+    rules.forEach((rl, rIdx) => {
+      if (rIdx === 0 || inputs.length === 1) {
+        const health = rl.health === 'plan' ? 'plan' : inp.health;
+        if (vis.has(statusFromHealth(health))) {
+          rawConnections.push({
+            id: `rf-in-${idx}-${rIdx}`,
+            src: inp.id,
+            dst: rl.id,
+            action: rl.health === 'plan' ? '规划触发' : '进入判断',
+            health,
+          });
+        }
+      }
+    });
+  });
+
+  outcomes.forEach((out, oIdx) => {
+    const matchedRule =
+      out.health === 'plan' ? rules.find((r) => r.health === 'plan') || primaryRule : primaryRule;
+    const health: HealthStatus =
+      out.health === 'drift' || matchedRule.health === 'drift'
+        ? 'drift'
+        : out.health === 'pending' || matchedRule.health === 'pending'
+          ? 'pending'
+          : out.health === 'plan' || matchedRule.health === 'plan'
+            ? 'plan'
+            : 'ok';
+    if (vis.has(statusFromHealth(health))) {
+      rawConnections.push({
+        id: `rf-out-${oIdx}`,
+        src: matchedRule.id,
+        dst: out.id,
+        action: health === 'drift' ? '越界写入' : health === 'plan' ? '规划输出' : '规则通过',
+        health,
+      });
+    }
+  });
+
+  // 保底确保只看问题过滤以外至少有一条可见边连接输入-规则-结果
+  if (rawConnections.length === 0 && vis.has('VERIFIED')) {
+    rawConnections.push(
+      { id: 'rf-fb-1', src: inputs[0].id, dst: primaryRule.id, action: '进入判断', health: 'ok' },
+      { id: 'rf-fb-2', src: primaryRule.id, dst: outcomes[0].id, action: '规则通过', health: 'ok' },
+    );
+  }
+
+  const elkEdges: ElkExtendedEdge[] = rawConnections.map((c) => {
+    const labelText = formatEdgeHealthLabel(c.action, c.health);
+    const { width, height } = measureEdgeLabel(labelText, options.direction);
+    return {
+      id: c.id,
+      sources: [c.src],
+      targets: [c.dst],
+      labels: [{ id: `rflbl-${c.id}`, text: labelText, width, height }],
+    };
+  });
+
+  const laidOut = await elk.layout({
+    id: 'root',
+    layoutOptions: {
+      'elk.algorithm': 'layered',
+      'elk.direction': options.direction,
+      'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '104',
+      'elk.spacing.nodeNode': '42',
+      'elk.spacing.edgeNode': '28',
+      'elk.spacing.edgeEdge': '20',
+      'elk.spacing.labelLabel': '14',
+      'elk.edgeLabels.inline': 'false',
+    },
+    children: allSteps.map((s) => ({ id: s.id, width: cardW, height: cardH })),
+    edges: elkEdges,
+  });
+
+  const posMap = new Map<string, Rect>();
+  const obstacles: Rect[] = [];
+  (laidOut.children || []).forEach((c) => {
+    const r: Rect = { x: c.x ?? 0, y: c.y ?? 0, width: c.width ?? cardW, height: c.height ?? cardH };
+    posMap.set(c.id, r);
+    obstacles.push(r);
+  });
+
+  const rfNodes: Array<Node<RuleFlowNodeData>> = allSteps.map((s) => {
+    const r = posMap.get(s.id) || { x: 0, y: 0, width: cardW, height: cardH };
+    return {
+      id: s.id,
+      type: 'ruleNode',
+      position: { x: r.x, y: r.y },
+      width: r.width,
+      height: r.height,
+      style: { width: r.width, height: r.height },
+      zIndex: 2,
+      selectable: false,
+      draggable: false,
+      data: {
+        stepKind: s.stepKind,
+        stepKicker: STEP_KICKER[s.stepKind],
+        nodeId: s.id,
+        primary: s.primary,
+        secondary: s.secondary,
+        health: s.health,
+        dimmed: false,
+        highlighted: false,
+        selected: false,
+        width: r.width,
+        height: r.height,
+      },
+    };
+  });
+
+  const placedLabels: Rect[] = [];
+  const connById = new Map(rawConnections.map((c) => [c.id, c]));
+  const rfEdges: Array<Edge<OrthogonalEdgeData>> = (laidOut.edges || []).map((e) => {
+    const conn = connById.get(e.id)!;
+    const sec = e.sections?.[0];
+    const pts: Array<{ x: number; y: number }> = [];
+    if (sec) {
+      pts.push({ x: sec.startPoint.x, y: sec.startPoint.y });
+      (sec.bendPoints || []).forEach((bp) => pts.push({ x: bp.x, y: bp.y }));
+      pts.push({ x: sec.endPoint.x, y: sec.endPoint.y });
+    }
+    const actionLabel = formatEdgeHealthLabel(conn.action, conn.health);
+    let labelBox: Rect | null = null;
+    if (e.labels?.[0]) {
+      const l = e.labels[0];
+      const initRect: Rect = {
+        x: l.x ?? 0,
+        y: l.y ?? 0,
+        width: l.width ?? 88,
+        height: l.height ?? 26,
+      };
+      labelBox = placeLabelCollisionFree(initRect, pts, obstacles, placedLabels);
+      placedLabels.push(labelBox);
+    }
+    const status = statusFromHealth(conn.health);
+    return {
+      id: conn.id,
+      source: e.sources[0],
+      target: e.targets[0],
+      type: 'orthogonalEdge',
+      zIndex: conn.health === 'drift' ? 3 : 1,
+      selectable: false,
+      data: {
+        edgeKind: 'rule',
+        rawId: conn.id,
+        status,
+        health: conn.health,
+        actionLabel,
+        fullEventName: actionLabel,
+        entry: false,
+        points: pts,
+        labelBox,
+        dimmed: false,
+        highlighted: false,
+        selected: false,
+      },
+    };
+  });
+
+  const edgePointBoxes = rfEdges.flatMap((e) =>
+    (e.data?.points || []).map((p) => ({ x: p.x, y: p.y, width: 1, height: 1 })),
+  );
+  const allBoxes = [
+    ...rfNodes.map((n) => ({
+      x: n.position.x,
+      y: n.position.y,
+      width: n.width ?? cardW,
+      height: n.height ?? cardH,
+    })),
+    ...placedLabels,
+    ...edgePointBoxes,
+  ];
+  const bounds = measureGraphBounds(allBoxes, 640, 320);
   return { nodes: appendBoundsAnchors(rfNodes, bounds), edges: rfEdges, bounds };
 }

@@ -238,6 +238,160 @@ class RouterAndCliLifecycleTests(unittest.TestCase):
             self.assertEqual('plan-only', rec_unsynced_json['verificationStatus'])
             self.assertTrue(rec_unsynced_json['gateErrors'])
 
+    def test_record_run_workpack_association_and_red_then_green_evidence(self):
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
+        from boundwright.workpacks import (
+            compute_evidence,
+            confirm_gate,
+            create_workpack,
+            get_workpack,
+            read_workpack_runs,
+            save_workpack_config,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            save_workpack_config(ws, adapter='builtin')
+
+            # 1) 非法工作包 slug 立即拒绝
+            bad_proc = subprocess.run(
+                [sys.executable, str(CLI), 'record-run', '--workspace', str(ws), '--workpack', '../bad', '--command', 'python3 -c "pass"'],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(0, bad_proc.returncode)
+
+            # 2) 未硬化工作区先红后绿（通过 --workpack + --command 实跑记录，驱动工作包从 build 进入 verify）
+            wp = create_workpack(ws, title='叠加计价规则', kind='feature', name='coupon-stacking')
+            wp_dir = ws / wp['location']
+            (wp_dir / 'brief.md').write_text('# 评估\n评估叠加计价波及范围。\n', encoding='utf-8')
+            (wp_dir / 'spec.md').write_text('# 规格\n同单最多叠加两张折扣券。\n', encoding='utf-8')
+            (wp_dir / 'tasks.md').write_text('# 任务\n- [x] 1.1 先写计价测试并实现\n', encoding='utf-8')
+            confirm_gate(ws, 'coupon-stacking', 'scope')
+            confirm_gate(ws, 'coupon-stacking', 'spec')
+
+            (ws / 'pricing.py').write_text('def stack_price(base: int) -> int:\n    return base  # 尚未实现折扣\n', encoding='utf-8')
+            (ws / 'test_pricing.py').write_text(
+                'import unittest\nfrom pricing import stack_price\n\n'
+                'class PricingTests(unittest.TestCase):\n'
+                '    def test_stack(self):\n'
+                '        self.assertEqual(80, stack_price(100))\n',
+                encoding='utf-8',
+            )
+            test_cmd = 'python3 -m unittest test_pricing.py'
+
+            # 红灯：实跑失败（exitCode != 0），工作包保持在 build
+            red_proc = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'record-run', '--workspace', str(ws), '--workpack', 'coupon-stacking', '--command', test_cmd],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(0, red_proc.returncode)
+            wp_after_red = get_workpack(ws, 'coupon-stacking')
+            self.assertEqual('build', wp_after_red['stage'])
+            self.assertEqual(1, len(wp_after_red['evidence']['red']))
+            self.assertEqual([], wp_after_red['evidence']['green'])
+            self.assertEqual([test_cmd], wp_after_red['evidence']['failingTestIds'])
+
+            # 绿灯：实现代码后再次实跑同一测试通过，保留红灯历史并记录绿灯回执，工作包推进至 verify
+            (ws / 'pricing.py').write_text('def stack_price(base: int) -> int:\n    return int(base * 0.8)\n', encoding='utf-8')
+            green_proc = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'record-run', '--workspace', str(ws), '--workpack', 'coupon-stacking', '--command', test_cmd],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, green_proc.returncode, green_proc.stderr or green_proc.stdout)
+            wp_after_green = get_workpack(ws, 'coupon-stacking')
+            self.assertEqual('verify', wp_after_green['stage'])
+            self.assertEqual(1, len(wp_after_green['evidence']['red']))
+            self.assertEqual(1, len(wp_after_green['evidence']['green']))
+            self.assertEqual([], wp_after_green['evidence']['failingTestIds'])
+            self.assertEqual('passed', wp_after_green['evidence']['regression'])
+
+            # 3) 已硬化工作区下：targeted command 仅记红绿证据（regression='none'），直到标准 route/all-tiers 批次通过才标为 passed
+            ev_hardened_before_route = compute_evidence(read_workpack_runs(ws)['coupon-stacking'], hardened=True)
+            self.assertEqual('none', ev_hardened_before_route['regression'])
+
+        with tempfile.TemporaryDirectory() as tmp2:
+            ws2 = Path(tmp2).resolve()
+            bundle = make_synthetic_workspace(ws2, self.model)
+            draft_ir = build_ir(self.model, module_ids=['posts', 'im'])
+            decisions = [
+                decision_for(draft_ir, 'posts', 'L2', '负责人', '微创抽核'),
+                decision_for(draft_ir, 'im', 'L0', '负责人', '黑盒'),
+                decision_for(draft_ir, 'diet', 'L0', '负责人', '黑盒'),
+            ]
+            ir = build_ir(self.model, module_ids=['posts', 'im'], decisions=decisions)
+            (ws2 / 'tests/posts').mkdir(parents=True, exist_ok=True)
+            unit_rel = 'tests/posts/test_post_wp.py'
+            unit_cmd = f'python3 -m unittest {unit_rel}'
+            # 先写一个带真实断言但初始失败的单测以模拟硬化仓 TDD 先红后绿
+            def _write_post_test(pass_mode: bool) -> None:
+                expected = '2' if pass_mode else '999'
+                (ws2 / unit_rel).write_text(
+                    'import unittest\n\n'
+                    'class PostWpTests(unittest.TestCase):\n'
+                    f'    def test_submit(self): self.assertEqual(1 + 1, {expected})\n'
+                    '    def test_approve(self): self.assertEqual("ok", "ok")\n'
+                    '    def test_reject(self): self.assertEqual("draft", "draft")\n'
+                    '    def test_archive(self): self.assertEqual("archived", "archived")\n'
+                    '    def test_legacy(self): self.assertEqual("drift", "drift")\n'
+                    '    @unittest.skip("PLAN")\n'
+                    '    def test_schedule(self): pass\n'
+                    '    @unittest.skip("PLAN")\n'
+                    '    def test_fire(self): pass\n',
+                    encoding='utf-8',
+                )
+
+            _write_post_test(False)
+            files = build_plan(ir, bundle, workspace_root=ws2)
+            manifest = json.loads(files['hardening-manifest.json'])
+            posts_mod = next(m for m in manifest['modules'] if m['moduleId'] == 'posts')
+            posts_mod['staticCheckCommands'] = []
+            posts_mod['testSuites'] = {'tier1Unit': [unit_cmd], 'tier2Contracts': [], 'tier3Smoke': []}
+            for item in manifest['coverageLedger']['tier2BoundaryContracts']:
+                item['required'] = False
+            for item in manifest['coverageLedger']['tier3TargetedSmoke']:
+                item['required'] = False
+            for tid, cname in [
+                ('tier1:post-lifecycle#p-submit', 'PostWpTests.test_submit'),
+                ('tier1:post-lifecycle#p-approve', 'PostWpTests.test_approve'),
+                ('tier1:post-lifecycle#p-reject', 'PostWpTests.test_reject'),
+                ('tier1:post-lifecycle#p-archive', 'PostWpTests.test_archive'),
+                ('tier1:post-lifecycle#p-legacy', 'PostWpTests.test_legacy'),
+                ('tier1:post-lifecycle#p-schedule', 'PostWpTests.test_schedule'),
+                ('tier1:post-lifecycle#p-fire', 'PostWpTests.test_fire'),
+            ]:
+                bind_test_case(manifest, target_id=tid, test_file=unit_rel, case_name=cname, command=unit_cmd)
+            files['hardening-manifest.json'] = encode(manifest)
+            save_hardening(ws2, ws2 / '.boundwright/hardening', files, expected_revision=0)
+
+            r_fail = subprocess.run(
+                [sys.executable, str(CLI), 'record-run', '--workspace', str(ws2), '--changed', 'server/posts/models.py', '--workpack', 'fix-posts'],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(0, r_fail.returncode)
+            ev1 = compute_evidence(read_workpack_runs(ws2)['fix-posts'], hardened=True)
+            self.assertEqual(1, len(ev1['red']))
+            self.assertEqual([], ev1['green'])
+            self.assertEqual('failed', ev1['regression'])
+
+            _write_post_test(True)
+            r_pass = subprocess.run(
+                [sys.executable, str(CLI), 'record-run', '--workspace', str(ws2), '--changed', 'server/posts/models.py', '--workpack', 'fix-posts'],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, r_pass.returncode, r_pass.stderr or r_pass.stdout)
+            ev2 = compute_evidence(read_workpack_runs(ws2)['fix-posts'], hardened=True)
+            self.assertEqual(1, len(ev2['red']))
+            self.assertEqual(1, len(ev2['green']))
+            self.assertEqual('passed', ev2['regression'])
+
 
 if __name__ == '__main__':
     unittest.main()

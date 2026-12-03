@@ -26,6 +26,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -35,6 +36,7 @@ from .git_watcher import (
     evaluate_git_and_workspace_sync,
     probe_git_state,
     record_branch_slot_baseline,
+    resolve_workspace_paths,
 )
 from .intent_store import (
     IntentError,
@@ -47,6 +49,15 @@ from .intent_store import (
 )
 from .paths import ensure_module_scripts_on_path
 from .quickstart import _is_candidate_business_dir
+from .workpacks import (
+    WorkpackError,
+    adapter_status,
+    confirm_gate,
+    create_workpack,
+    get_workpack,
+    list_workpacks,
+    workpack_watch_signature,
+)
 from .workspace_status import locate_latest_blueprint
 
 
@@ -117,13 +128,14 @@ def load_host_session_credentials(workspace_root: Path | str) -> dict | None:
     return _read_json(host_auth_path(workspace_root))
 
 
-def build_create_conversation_request(
-    intent: dict,
+def _build_host_conversation_http_request(
     creds: dict,
     *,
+    title: str,
+    tags: list[str],
+    prompt_text: str,
     model: str | None = None,
 ) -> tuple[str, dict[str, str], dict]:
-    """构造调用 Antigravity 本地 `product.v1.ConversationService/CreateConversation` 的 HTTP 请求三元组。"""
     addr = creds['lsAddress'].removeprefix('http://').removeprefix('https://').rstrip('/')
     url = f'http://{addr}/product.v1.ConversationService/CreateConversation'
     headers = {
@@ -131,10 +143,9 @@ def build_create_conversation_request(
         'Connect-Protocol-Version': '1',
         'x-antigravity-csrf-token': creds['csrfToken'],
     }
-    prompt_text = f"使用 {intent['shortCommand']} 执行蓝图意图单（工作区：{intent['workspace']}）"
     body: dict = {
-        'title': f"[Boundwright] {intent['intentId']} · {intent['title']}"[:80],
-        'tags': ['boundwright', intent['kind']],
+        'title': title[:80],
+        'tags': list(tags),
         'prompt': [{'text': prompt_text}],
     }
     if creds.get('projectId'):
@@ -144,24 +155,24 @@ def build_create_conversation_request(
     return url, headers, body
 
 
-def launch_host_conversation_for_intent(
+def _dispatch_host_conversation(
     workspace_root: Path | str,
-    intent: dict,
     *,
+    short_command: str,
+    request_builder,
     creds: dict | None = None,
     opener=None,
 ) -> dict:
-    """在支持本地 ConversationService 的宿主（Antigravity）中自动新建会话并注入 `/bw apply <id>` 提示词。"""
     ws = Path(workspace_root).resolve()
     active_creds = creds if creds is not None else load_host_session_credentials(ws)
     if not active_creds or not active_creds.get('lsAddress') or not active_creds.get('csrfToken'):
         return {
             'launched': False,
             'channel': 'copy-command-fallback',
-            'shortCommand': intent['shortCommand'],
+            'shortCommand': short_command,
             'reason': '当前环境未检测到本地宿主 ConversationService 凭证，请复制短指令至任意代理会话执行',
         }
-    url, headers, body = build_create_conversation_request(intent, active_creds)
+    url, headers, body = request_builder(active_creds)
     req = urllib.request.Request(
         url,
         data=json.dumps(body, ensure_ascii=False).encode('utf-8'),
@@ -176,7 +187,7 @@ def launch_host_conversation_for_intent(
         return {
             'launched': False,
             'channel': 'copy-command-fallback',
-            'shortCommand': intent['shortCommand'],
+            'shortCommand': short_command,
             'reason': f'连接本地宿主会话服务失败（{exc}），已回退为复制短指令执行',
         }
     conv = resp_data.get('conversation') if isinstance(resp_data, dict) else {}
@@ -185,9 +196,124 @@ def launch_host_conversation_for_intent(
         'launched': True,
         'channel': 'antigravity-conversation-service',
         'conversationId': conv_id,
-        'shortCommand': intent['shortCommand'],
+        'shortCommand': short_command,
         'conversation': conv,
     }
+
+
+def build_create_conversation_request(
+    intent: dict,
+    creds: dict,
+    *,
+    model: str | None = None,
+) -> tuple[str, dict[str, str], dict]:
+    """构造调用 Antigravity 本地 `product.v1.ConversationService/CreateConversation` 的 HTTP 请求三元组。"""
+    prompt_text = f"使用 {intent['shortCommand']} 执行蓝图意图单（工作区：{intent['workspace']}）"
+    return _build_host_conversation_http_request(
+        creds,
+        title=f"[Boundwright] {intent['intentId']} · {intent['title']}",
+        tags=['boundwright', intent['kind']],
+        prompt_text=prompt_text,
+        model=model,
+    )
+
+
+def build_workpack_conversation_request(
+    workpack: dict,
+    creds: dict,
+    *,
+    model: str | None = None,
+) -> tuple[str, dict[str, str], dict]:
+    """构造面向工作包推进的 Antigravity `CreateConversation` 请求三元组。"""
+    return _build_host_conversation_http_request(
+        creds,
+        title=f"[Boundwright] {workpack['title']}",
+        tags=['boundwright', 'workpack', workpack['kind']],
+        prompt_text=f"/bw workpack {workpack['name']}",
+        model=model,
+    )
+
+
+def launch_host_conversation_for_intent(
+    workspace_root: Path | str,
+    intent: dict,
+    *,
+    creds: dict | None = None,
+    opener=None,
+) -> dict:
+    """在支持本地 ConversationService 的宿主（Antigravity）中自动新建会话并注入 `/bw apply <id>` 提示词。"""
+    return _dispatch_host_conversation(
+        workspace_root,
+        short_command=intent['shortCommand'],
+        request_builder=lambda active_creds: build_create_conversation_request(intent, active_creds),
+        creds=creds,
+        opener=opener,
+    )
+
+
+def launch_host_conversation_for_workpack(
+    workspace_root: Path | str,
+    workpack: dict,
+    *,
+    creds: dict | None = None,
+    opener=None,
+) -> dict:
+    """在支持本地 ConversationService 的宿主中自动新建会话并注入 `/bw workpack <name>`，否则回退复制短指令。"""
+    short_cmd = f"/bw workpack {workpack['name']}"
+    return _dispatch_host_conversation(
+        workspace_root,
+        short_command=short_cmd,
+        request_builder=lambda active_creds: build_workpack_conversation_request(workpack, active_creds),
+        creds=creds,
+        opener=opener,
+    )
+
+
+def format_rationale_short_command(module_ids: list[str] | None = None) -> str:
+    clean = [str(m).strip() for m in (module_ids or ()) if str(m).strip()]
+    return f"/bw clarify {' '.join(clean)}" if clean else '/bw clarify'
+
+
+def build_rationale_conversation_request(
+    module_ids: list[str] | None,
+    creds: dict,
+    *,
+    model: str | None = None,
+) -> tuple[str, dict[str, str], dict]:
+    """构造面向设计脉络对齐的 Antigravity `CreateConversation` 请求三元组。"""
+    clean = [str(m).strip() for m in (module_ids or ()) if str(m).strip()]
+    short_cmd = format_rationale_short_command(clean)
+    title = (
+        f"[Boundwright] 设计脉络对齐 · {', '.join(clean)}"
+        if clean
+        else '[Boundwright] 设计脉络集中对齐'
+    )
+    return _build_host_conversation_http_request(
+        creds,
+        title=title,
+        tags=['boundwright', 'clarify-rationale', *clean],
+        prompt_text=short_cmd,
+        model=model,
+    )
+
+
+def launch_host_conversation_for_rationale(
+    workspace_root: Path | str,
+    module_ids: list[str] | None = None,
+    *,
+    creds: dict | None = None,
+    opener=None,
+) -> dict:
+    """在支持本地 ConversationService 的宿主中新建会话并注入 `/bw clarify [模块…]`，不支持时回退短指令。"""
+    clean = [str(m).strip() for m in (module_ids or ()) if str(m).strip()]
+    short_cmd = format_rationale_short_command(clean)
+    return _dispatch_host_conversation(
+        workspace_root,
+        short_command=short_cmd,
+        request_builder=lambda active_creds: build_rationale_conversation_request(clean, active_creds),
+        creds=creds,
+        opener=opener,
+    )
 
 
 def _build_bootstrap_shell_payload(ws: Path) -> dict:
@@ -298,8 +424,92 @@ def _build_bootstrap_shell_payload(ws: Path) -> dict:
     return {'ir': ir, 'config': config}
 
 
+def _load_workbench_hardening_summary(ws: Path) -> dict[str, dict] | None:
+    """从当前生效的硬化快照（hardening-manifest.json + run-receipts.json）提取各模块固化度摘要；无硬化快照时返回 None。"""
+    resolved = resolve_workspace_paths(ws)
+    candidates = [
+        resolved['hardeningDir'],
+        ws / '.boundwright/hardening',
+        ws / '.boundwright/self-bootstrap/hardening',
+    ]
+    seen: set[Path] = set()
+    manifest: dict | None = None
+    receipts_doc: dict = {}
+    for hdir in candidates:
+        if hdir in seen:
+            continue
+        seen.add(hdir)
+        ptr = _read_json(hdir / 'CURRENT.json')
+        if not ptr:
+            continue
+        rel_dir = ptr.get('directory')
+        if isinstance(rel_dir, str) and rel_dir and '..' not in Path(rel_dir).parts:
+            snap = hdir / rel_dir
+            m_data = _read_json(snap / 'hardening-manifest.json')
+            if isinstance(m_data, dict):
+                manifest = m_data
+                receipts_doc = _read_json(snap / 'run-receipts.json') or {}
+                break
+    if manifest is None:
+        return None
+
+    raw_receipts = receipts_doc.get('receipts') if isinstance(receipts_doc.get('receipts'), list) else []
+    by_cmd: dict[str, dict] = {}
+    anon_receipts: list[dict] = []
+    for rec in raw_receipts:
+        if not isinstance(rec, dict):
+            continue
+        cmd = rec.get('command')
+        if isinstance(cmd, str) and cmd:
+            by_cmd[cmd] = rec
+        else:
+            anon_receipts.append(rec)
+    effective_receipts = list(by_cmd.values()) + anon_receipts
+
+    summary: dict[str, dict] = {}
+    for mod in manifest.get('modules') or ():
+        if not isinstance(mod, dict) or not mod.get('moduleId'):
+            continue
+        mid = str(mod['moduleId'])
+        mode = str(mod.get('mode') or 'unknown')
+        suites = mod.get('testSuites') if isinstance(mod.get('testSuites'), dict) else {}
+        unit_or_static_cmds = {
+            str(c)
+            for c in (*(mod.get('staticCheckCommands') or ()), *(suites.get('tier1Unit') or ()))
+            if isinstance(c, str) and c
+        }
+        mod_cmds = set(unit_or_static_cmds)
+        for item in (*(suites.get('tier2Contracts') or ()), *(suites.get('tier3Smoke') or ())):
+            if isinstance(item, dict) and isinstance(item.get('command'), str) and item['command']:
+                mod_cmds.add(item['command'])
+
+        mod_receipts = [
+            r
+            for r in effective_receipts
+            if mid in (r.get('moduleIds') or ()) or (r.get('command') in mod_cmds)
+        ]
+        if not mod_receipts:
+            last_passed: bool | None = None
+            last_at: str | None = None
+        else:
+            times = [str(r['executedAt']) for r in mod_receipts if r.get('executedAt')]
+            last_at = max(times) if times else None
+            if any(r.get('exitCode') != 0 for r in mod_receipts):
+                last_passed = False
+            elif unit_or_static_cmds and any(c not in by_cmd for c in unit_or_static_cmds):
+                last_passed = None
+            else:
+                last_passed = True
+        summary[mid] = {
+            'mode': mode,
+            'lastRunPassed': last_passed,
+            'lastRunAt': last_at,
+        }
+    return summary or None
+
+
 def load_current_blueprint_payload(workspace_root: Path | str) -> tuple[dict, dict | None]:
-    """加载目标工作区最新蓝图的 `{ir, config}` 载荷与定位元数据；未初始化时回退引导空壳。"""
+    """加载目标工作区最新蓝图的 `{ir, config, workbench?}` 载荷与定位元数据；未初始化时回退引导空壳。"""
     ws = Path(workspace_root).resolve()
     bp_info = locate_latest_blueprint(ws)
     if bp_info and bp_info.get('statechartIr'):
@@ -325,8 +535,16 @@ def load_current_blueprint_payload(workspace_root: Path | str) -> tuple[dict, di
             from document_expression_api import build_understanding
             model = json.loads((snap_dir / 'model.json').read_text(encoding='utf-8'))
             ir['understanding'] = build_understanding(model, ir)
-        return {'ir': ir, 'config': config}, bp_info
-    return _build_bootstrap_shell_payload(ws), None
+        payload: dict = {'ir': ir, 'config': config}
+        hardening_summary = _load_workbench_hardening_summary(ws)
+        if hardening_summary:
+            payload['workbench'] = {'hardening': hardening_summary}
+        return payload, bp_info
+    payload = _build_bootstrap_shell_payload(ws)
+    hardening_summary = _load_workbench_hardening_summary(ws)
+    if hardening_summary:
+        payload['workbench'] = {'hardening': hardening_summary}
+    return payload, None
 
 
 def render_clean_inspector_bytes(payload: dict) -> bytes:
@@ -340,14 +558,17 @@ def render_clean_inspector_bytes(payload: dict) -> bytes:
         'boundary': svg_boundary(ir),
         'machines': {sm['id']: svg_statechart(sm) for sm in ir.get('stateMachines', ())},
     }
-    return inspector_html(ir, config, static_svgs)
+    return inspector_html(ir, config, static_svgs, workbench=payload.get('workbench'))
 
 
 def export_offline_html(workspace_root: Path | str, output_path: Path | str | None = None) -> dict:
     """将工作区当前最新蓝图导出为单文件离线 HTML，并执行 `expression_check.check_offline_html` 零外部请求校验。"""
     ws = Path(workspace_root).resolve()
     payload, bp_info = load_current_blueprint_payload(ws)
-    html_bytes = render_clean_inspector_bytes(payload)
+    workbench = dict(payload.get('workbench') or {})
+    workbench['workpacks'] = list_workpacks(ws)
+    export_payload = {**payload, 'workbench': workbench}
+    html_bytes = render_clean_inspector_bytes(export_payload)
 
     ensure_module_scripts_on_path('understanding-model', 'document-expression')
     from expression_check import check_offline_html
@@ -406,7 +627,7 @@ def _build_live_runtime_script(csrf_token: str, initial_state: dict) -> str:
         '},'
         'subscribe(handler){'
         'const es=new window.EventSource("/api/events");'
-        'const names=["connected","snapshot.updated","git.changed","agent.progress","intent.updated"];'
+        'const names=["connected","snapshot.updated","git.changed","agent.progress","intent.updated","workpack.updated"];'
         'names.forEach((n)=>es.addEventListener(n,(ev)=>{try{handler({type:n,payload:JSON.parse(ev.data)});}catch(_){}}));'
         'return ()=>es.close();'
         '}'
@@ -427,6 +648,8 @@ def render_live_index_html(state_bundle: dict, csrf_token: str) -> bytes:
             'recentEvents': state_bundle['recentEvents'],
             'blueprintDiff': state_bundle['blueprintDiff'],
             'capabilities': state_bundle['capabilities'],
+            'workpacks': state_bundle['workpacks'],
+            'workpackAdapter': state_bundle['workpackAdapter'],
         },
     )
     marker = '<script type="application/json" id="statechart-ir-data">'
@@ -472,10 +695,13 @@ def sync_current_branch_slot(workspace_root: Path | str) -> dict:
                     shutil.rmtree(d_dir)
                 d_dir.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(s_dir, d_dir)
+        dst_work = target_slot_dir / 'work.json'
         for cand_parent in (src_parent, ws / '.boundwright'):
-            if (cand_parent / 'work.json').is_file():
-                target_slot_dir.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(cand_parent / 'work.json', target_slot_dir / 'work.json')
+            cand_work = cand_parent / 'work.json'
+            if cand_work.is_file():
+                if cand_work.resolve() != dst_work.resolve():
+                    target_slot_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(cand_work, dst_work)
                 break
 
         if bp_info.get('statechartIr') and Path(bp_info['statechartIr']).is_file():
@@ -526,6 +752,7 @@ class BlueprintHub:
         self._last_diff: dict | None = None
         existing_events = read_live_events(self.workspace)
         self._last_event_seq: int = existing_events[-1]['seq'] if existing_events else 0
+        self._last_workpack_sig: tuple = workpack_watch_signature(self.workspace)
 
         self.git_watcher = GitWorkspaceWatcher(
             self.workspace,
@@ -570,6 +797,8 @@ class BlueprintHub:
             'blueprint': bp_info,
             'gitSync': git_sync,
             'intents': list_intents(self.workspace),
+            'workpacks': list_workpacks(self.workspace),
+            'workpackAdapter': adapter_status(self.workspace),
             'recentEvents': read_live_events(self.workspace, limit=50),
             'blueprintDiff': self._last_diff,
             'capabilities': {
@@ -622,6 +851,12 @@ class BlueprintHub:
                     'blueprintDiff': self._last_diff,
                 },
             )
+
+        # 3) 检查工作包注册表、各工作包文档与运行回执指纹是否更新
+        cur_wp_sig = workpack_watch_signature(self.workspace)
+        if cur_wp_sig != self._last_workpack_sig:
+            self._last_workpack_sig = cur_wp_sig
+            self.broadcast('workpack.updated', {'workpacks': list_workpacks(self.workspace)})
 
     def start_background_monitors(self) -> None:
         self.git_watcher.start()
@@ -836,6 +1071,59 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, {'status': 'ok', 'intentId': intent_id, **launched})
                 return
 
+            if path == '/api/rationale/launch':
+                raw_mods = body.get('moduleIds')
+                if raw_mods is not None and not isinstance(raw_mods, list):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'moduleIds 必须为字符串数组'})
+                    return
+                clean_mods = [str(m).strip() for m in (raw_mods or ()) if str(m).strip()]
+                launched = launch_host_conversation_for_rationale(
+                    self.hub.workspace,
+                    clean_mods,
+                    opener=self.hub.session_opener,
+                )
+                self._send_json(HTTPStatus.OK, {'status': 'ok', 'moduleIds': clean_mods, **launched})
+                return
+
+            if path == '/api/workpacks':
+                wp = create_workpack(
+                    self.hub.workspace,
+                    title=str(body.get('title') or ''),
+                    kind=str(body.get('kind') or ''),
+                    name=body.get('name'),
+                    origin=body.get('origin') if isinstance(body.get('origin'), dict) else None,
+                    impact_module_ids=body.get('impactModuleIds') if isinstance(body.get('impactModuleIds'), list) else None,
+                    adapter=body.get('adapter'),
+                )
+                self.hub.check_updates()
+                self._send_json(HTTPStatus.CREATED, {'status': 'created', 'workpack': wp})
+                return
+
+            if path.startswith('/api/workpacks/'):
+                parts = path.strip('/').split('/')
+                if len(parts) == 4 and parts[:2] == ['api', 'workpacks']:
+                    wp_name = urllib.parse.unquote(parts[2])
+                    action = parts[3]
+                    if action == 'confirm':
+                        wp = confirm_gate(
+                            self.hub.workspace,
+                            wp_name,
+                            str(body.get('gate') or ''),
+                            by=body.get('by'),
+                        )
+                        self.hub.check_updates()
+                        self._send_json(HTTPStatus.OK, {'status': 'ok', 'workpack': wp})
+                        return
+                    if action == 'launch':
+                        wp = get_workpack(self.hub.workspace, wp_name)
+                        launched = launch_host_conversation_for_workpack(
+                            self.hub.workspace,
+                            wp,
+                            opener=self.hub.session_opener,
+                        )
+                        self._send_json(HTTPStatus.OK, {'status': 'ok', 'name': wp['name'], **launched})
+                        return
+
             if path == '/api/sync-branch':
                 res = sync_current_branch_slot(self.hub.workspace)
                 self.hub.broadcast('git.changed', res['gitSync'])
@@ -849,6 +1137,16 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, exported)
                 return
 
+        except WorkpackError as exc:
+            status_map = {
+                'not-found': HTTPStatus.NOT_FOUND,
+                'conflict': HTTPStatus.CONFLICT,
+                'precondition': HTTPStatus.CONFLICT,
+                'adapter': HTTPStatus.CONFLICT,
+            }
+            http_status = status_map.get(exc.code, HTTPStatus.BAD_REQUEST)
+            self._send_json(http_status, {'error': str(exc), **exc.details})
+            return
         except Exception as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
             return

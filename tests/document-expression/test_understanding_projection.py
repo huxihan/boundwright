@@ -322,5 +322,91 @@ class UnderstandingProjectionTests(unittest.TestCase):
         self.assertEqual([], validate(files))
 
 
+def rationale_model():
+    """以模块 2 设计脉络合成示例承接得到的模型：推测、冲突、已确认与过期隔离各一。"""
+    from model_work import start, handoff_draft
+    from understanding_model_api import digest
+    m, t = start(ROOT / 'assets/system-understanding/contracts/examples/design-rationale.json', 'rationale-ir')
+    return handoff_draft(m, t, {}, digest(m))
+
+
+class RationaleProjectionTests(unittest.TestCase):
+    def test_four_states_are_derived_from_model(self):
+        model, tasks = rationale_model()
+        r = build_ir(model)['understanding']['rationale']
+        orders = r['modules'][0]
+        self.assertEqual('confirmed', r['project']['approach']['status'])
+        self.assertEqual({'actor', 'date'}, set(r['project']['approach']['confirmation']))
+        self.assertEqual('conflict', orders['solution']['status'])
+        self.assertIn('轮询', orders['solution']['conflict']['doc'])
+        self.assertEqual(['docs/sync.md'], orders['solution']['conflict']['docPaths'])
+        self.assertEqual('inferred', orders['design']['status'])
+        self.assertTrue(orders['design']['basis'])
+        self.assertEqual(['inference'], orders['design']['sourceKinds'])
+        self.assertEqual('confirmed', orders['requirement']['status'])
+        # 过期文档隔离在项目设计环下列出，采信陈述仍为已确认
+        self.assertEqual('confirmed', r['project']['design']['status'])
+        self.assertEqual(['docs/architecture.md'], [p for d in r['project']['staleDocs'] for p in d['paths']])
+        self.assertEqual(dict(pendingCount=2, inferredCount=1, conflictCount=1, staleDocCount=1),
+                         {k: r['summary'][k] for k in ('pendingCount', 'inferredCount', 'conflictCount', 'staleDocCount')})
+        # 缺失：没有脉络元素的模型给出缺失原因，不填充猜测文字
+        plain, _ = _load('snapshot-protocol')
+        snap = build_ir(plain)['understanding']['rationale']['modules'][0]
+        self.assertEqual(('missing', ''), (snap['solution']['status'], snap['solution']['statement']))
+        self.assertTrue(snap['solution']['missingReason'])
+
+    def test_doc_claim_only_is_pending(self):
+        model, _ = rationale_model()
+        claim = next(c for c in model['claims'] if c['id'] == 'rc-orders-solution-doc')
+        el = next(e for e in model['elements'] if e['id'] == 'rationale-orders-solution')
+        el['claimRefs'] = [ref(claim)]
+        el['definitionRefs'] = [ref(claim)]
+        el['details']['conflictClaimRefs'] = []
+        layer = build_ir(model)['understanding']['rationale']['modules'][0]['solution']
+        self.assertEqual('pending', layer['status'])
+        self.assertEqual(['doc'], layer['sourceKinds'])
+
+    def test_stage_fallback_three_levels(self):
+        model, tasks = _load('community')
+        # 第三级：无阶段元素、无阅读分组 → 按交接拓扑分层，只用模块名不编造说明
+        r = build_ir(model)['understanding']['rationale']['project']
+        self.assertEqual('handoff', r['stageSource'])
+        self.assertEqual([['diet'], ['posts'], ['im']], [s['moduleIds'] for s in r['stages']])
+        self.assertEqual({''}, {s['summary'] for s in r['stages']})
+        # 第二级：阅读分组
+        groups = [dict(label='核心互动域', moduleIds=['posts', 'im']), dict(label='标签', moduleIds=['diet'])]
+        r = build_ir(model, groups=groups)['understanding']['rationale']['project']
+        self.assertEqual(('groups', ['核心互动域', '标签']), (r['stageSource'], [s['name'] for s in r['stages']]))
+        # 第一级：模型阶段元素按 precedes 排序，并优先于分组
+        claim = model['claims'][0]
+        late = element('stage-late', 'stage', '互动阶段', ['posts', 'im'], [ref(claim)], definition_refs=[ref(claim)],
+                       details=dict(moduleScopes=[dict(moduleId='posts', scope='发帖'), dict(moduleId='im', scope='私信')],
+                                    prerequisiteRefs=[], outcomeRefs=[], unknowns=[]))
+        early = element('stage-early', 'stage', '打标阶段', ['diet'], [ref(claim)], definition_refs=[ref(claim)],
+                        details=dict(moduleScopes=[dict(moduleId='diet', scope='标签')], prerequisiteRefs=[],
+                                     outcomeRefs=[], unknowns=[]))
+        model['elements'] += [late, early]
+        model['relations'].append(relation('stage-order', 'precedes', 'stage-early@1', 'stage-late@1', ['diet', 'posts', 'im'],
+                                           [ref(claim)]))
+        r = build_ir(model, groups=groups)['understanding']['rationale']['project']
+        self.assertEqual('stages', r['stageSource'])
+        self.assertEqual(['打标阶段', '互动阶段'], [s['name'] for s in r['stages']])
+        self.assertEqual(claim['statement'], r['stages'][0]['summary'])
+
+    def test_rationale_claims_never_count_as_planned_requirements(self):
+        model, _ = rationale_model()
+        base = build_ir(model)['understanding']
+        intent = copy.deepcopy(next(c for c in model['claims'] if c['id'] == 'rc-orders-design'))
+        intent.update(id='rc-intent', kind='design-intent', reason='')
+        model['claims'].append(intent)
+        free = build_ir(model)['understanding']
+        self.assertIn('plan:rc-intent', [r['id'] for m in free['modules'] for r in m['requirements']])
+        el = next(e for e in model['elements'] if e['id'] == 'rationale-orders-design')
+        el['claimRefs'].append(ref(intent))
+        bound = build_ir(model)['understanding']
+        self.assertNotIn('plan:rc-intent', [r['id'] for m in bound['modules'] for r in m['requirements']])
+        self.assertEqual(base['summary'], bound['summary'])
+
+
 if __name__ == '__main__':
     unittest.main()
