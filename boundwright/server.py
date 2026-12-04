@@ -50,12 +50,15 @@ from .intent_store import (
 from .paths import ensure_module_scripts_on_path
 from .quickstart import _is_candidate_business_dir
 from .workpacks import (
+    DEFAULT_OFFLINE_INLINE_MAX_BYTES,
     WorkpackError,
     adapter_status,
+    archive_workpack,
     confirm_gate,
     create_workpack,
     get_workpack,
     list_workpacks,
+    update_workpack_context,
     workpack_watch_signature,
 )
 from .workspace_status import locate_latest_blueprint
@@ -450,15 +453,41 @@ def _load_workbench_hardening_summary(ws: Path) -> dict[str, dict] | None:
                 manifest = m_data
                 receipts_doc = _read_json(snap / 'run-receipts.json') or {}
                 break
+    staged_guards_doc = _read_json(ws / '.boundwright/workpacks/guards.json')
+    staged_active = [
+        g
+        for g in ((staged_guards_doc or {}).get('guards') or ())
+        if isinstance(g, dict) and g.get('status') == 'active' and g.get('moduleId')
+    ]
     if manifest is None:
-        return None
+        if not staged_active:
+            return None
+        staged_summary: dict[str, dict] = {}
+        for g in staged_active:
+            mid = str(g['moduleId'])
+            item = staged_summary.setdefault(
+                mid,
+                {
+                    'mode': 'staged-guards',
+                    'lastRunPassed': None,
+                    'lastRunAt': None,
+                    'coreVerified': False,
+                    'shellStatus': 'unverified',
+                    'activeGuardCount': 0,
+                },
+            )
+            item['activeGuardCount'] += 1
+        return staged_summary
 
     raw_receipts = receipts_doc.get('receipts') if isinstance(receipts_doc.get('receipts'), list) else []
     by_cmd: dict[str, dict] = {}
     anon_receipts: list[dict] = []
+    has_digest_field = False
     for rec in raw_receipts:
         if not isinstance(rec, dict):
             continue
+        if rec.get('workspaceDigest'):
+            has_digest_field = True
         cmd = rec.get('command')
         if isinstance(cmd, str) and cmd:
             by_cmd[cmd] = rec
@@ -466,44 +495,130 @@ def _load_workbench_hardening_summary(ws: Path) -> dict[str, dict] | None:
             anon_receipts.append(rec)
     effective_receipts = list(by_cmd.values()) + anon_receipts
 
+    current_ws_digest: str | None = None
+    if has_digest_field:
+        try:
+            ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
+            import hardening_cli  # noqa: WPS433
+
+            current_ws_digest = hardening_cli.compute_workspace_digest(manifest, ws)
+        except Exception:
+            current_ws_digest = None
+
+    def _matches_digest(rec_obj: dict) -> bool:
+        rec_digest = rec_obj.get('workspaceDigest')
+        if not rec_digest or current_ws_digest is None:
+            return True
+        return str(rec_digest) == current_ws_digest
+
+    ledger = manifest.get('coverageLedger') if isinstance(manifest.get('coverageLedger'), dict) else {}
+    all_guards = ledger.get('regressionGuards') if isinstance(ledger.get('regressionGuards'), list) else []
+
     summary: dict[str, dict] = {}
     for mod in manifest.get('modules') or ():
         if not isinstance(mod, dict) or not mod.get('moduleId'):
             continue
         mid = str(mod['moduleId'])
         mode = str(mod.get('mode') or 'unknown')
+        if mode != 'active-hardening':
+            summary[mid] = {
+                'mode': mode,
+                'lastRunPassed': None,
+                'lastRunAt': None,
+                'coreVerified': False,
+                'shellStatus': 'not-required',
+                'activeGuardCount': 0,
+            }
+            continue
+
         suites = mod.get('testSuites') if isinstance(mod.get('testSuites'), dict) else {}
-        unit_or_static_cmds = {
-            str(c)
-            for c in (*(mod.get('staticCheckCommands') or ()), *(suites.get('tier1Unit') or ()))
-            if isinstance(c, str) and c
-        }
-        mod_cmds = set(unit_or_static_cmds)
+        mod_guards = [
+            g for g in all_guards if isinstance(g, dict) and g.get('moduleId') == mid and g.get('status') == 'active'
+        ]
+        known_guard_ids = {g.get('guardId') for g in mod_guards if g.get('guardId')}
+        extra_staged = [g for g in staged_active if g.get('moduleId') == mid and g.get('guardId') not in known_guard_ids]
+        active_guard_count = len(mod_guards) + len(extra_staged)
+
+        core_cmds: list[str] = []
+        for c in (*(mod.get('staticCheckCommands') or ()), *(suites.get('tier1Unit') or ())):
+            if isinstance(c, str) and c and c not in core_cmds:
+                core_cmds.append(c)
+        for g in mod_guards:
+            gc = g.get('command')
+            if isinstance(gc, str) and gc and gc not in core_cmds:
+                core_cmds.append(gc)
+
+        shell_cmds: list[str] = []
         for item in (*(suites.get('tier2Contracts') or ()), *(suites.get('tier3Smoke') or ())):
             if isinstance(item, dict) and isinstance(item.get('command'), str) and item['command']:
-                mod_cmds.add(item['command'])
+                if item['command'] not in shell_cmds:
+                    shell_cmds.append(item['command'])
 
+        req_t1 = [
+            e
+            for e in (ledger.get('tier1UnitMatrix') or ())
+            if isinstance(e, dict) and e.get('moduleId') == mid and e.get('required')
+        ]
+        has_unbound_core = any(not e.get('boundTestFile') or not e.get('boundCaseName') for e in req_t1)
+        core_verified = bool(core_cmds) and not has_unbound_core and all(
+            by_cmd.get(c) is not None and by_cmd[c].get('exitCode') == 0 and _matches_digest(by_cmd[c])
+            for c in core_cmds
+        )
+
+        req_shell = [
+            e
+            for grp in ('tier2BoundaryContracts', 'tier3TargetedSmoke')
+            for e in (ledger.get(grp) or ())
+            if isinstance(e, dict) and e.get('moduleId') == mid and e.get('required')
+        ]
+        has_unbound_shell = any(not e.get('boundTestFile') or not e.get('boundCaseName') for e in req_shell)
+        shell_recs = [by_cmd.get(c) for c in shell_cmds]
+
+        if not shell_cmds and not req_shell:
+            shell_status = 'not-required'
+        elif (
+            shell_cmds
+            and not has_unbound_shell
+            and all(r is not None and r.get('exitCode') == 0 and _matches_digest(r) for r in shell_recs)
+        ):
+            shell_status = 'verified'
+        elif (
+            any(r is not None and r.get('exitCode') == 127 for r in shell_recs)
+            or manifest.get('verificationStatus') == 'partial-blocked-by-env'
+        ):
+            shell_status = 'blocked-by-env'
+        elif (
+            shell_cmds
+            and not has_unbound_shell
+            and all(r is not None and r.get('exitCode') == 0 for r in shell_recs)
+            and any(not _matches_digest(r) for r in shell_recs if r is not None)
+        ):
+            shell_status = 'stale'
+        else:
+            shell_status = 'unverified'
+
+        mod_cmds = set(core_cmds) | set(shell_cmds)
         mod_receipts = [
             r
             for r in effective_receipts
             if mid in (r.get('moduleIds') or ()) or (r.get('command') in mod_cmds)
         ]
-        if not mod_receipts:
-            last_passed: bool | None = None
-            last_at: str | None = None
+        times = [str(r['executedAt']) for r in mod_receipts if r.get('executedAt')]
+        last_at = max(times) if times else None
+        if core_verified and shell_status in ('verified', 'not-required'):
+            last_passed: bool | None = True
+        elif not mod_receipts:
+            last_passed = None
         else:
-            times = [str(r['executedAt']) for r in mod_receipts if r.get('executedAt')]
-            last_at = max(times) if times else None
-            if any(r.get('exitCode') != 0 for r in mod_receipts):
-                last_passed = False
-            elif unit_or_static_cmds and any(c not in by_cmd for c in unit_or_static_cmds):
-                last_passed = None
-            else:
-                last_passed = True
+            last_passed = False
+
         summary[mid] = {
             'mode': mode,
             'lastRunPassed': last_passed,
             'lastRunAt': last_at,
+            'coreVerified': core_verified,
+            'shellStatus': shell_status,
+            'activeGuardCount': active_guard_count,
         }
     return summary or None
 
@@ -566,7 +681,11 @@ def export_offline_html(workspace_root: Path | str, output_path: Path | str | No
     ws = Path(workspace_root).resolve()
     payload, bp_info = load_current_blueprint_payload(ws)
     workbench = dict(payload.get('workbench') or {})
-    workbench['workpacks'] = list_workpacks(ws)
+    workbench['workpacks'] = list_workpacks(
+        ws,
+        include_attachment_data=True,
+        max_inline_bytes=DEFAULT_OFFLINE_INLINE_MAX_BYTES,
+    )
     export_payload = {**payload, 'workbench': workbench}
     html_bytes = render_clean_inspector_bytes(export_payload)
 
@@ -797,7 +916,7 @@ class BlueprintHub:
             'blueprint': bp_info,
             'gitSync': git_sync,
             'intents': list_intents(self.workspace),
-            'workpacks': list_workpacks(self.workspace),
+            'workpacks': list_workpacks(self.workspace, include_attachment_data=True),
             'workpackAdapter': adapter_status(self.workspace),
             'recentEvents': read_live_events(self.workspace, limit=50),
             'blueprintDiff': self._last_diff,
@@ -856,7 +975,10 @@ class BlueprintHub:
         cur_wp_sig = workpack_watch_signature(self.workspace)
         if cur_wp_sig != self._last_workpack_sig:
             self._last_workpack_sig = cur_wp_sig
-            self.broadcast('workpack.updated', {'workpacks': list_workpacks(self.workspace)})
+            self.broadcast(
+                'workpack.updated',
+                {'workpacks': list_workpacks(self.workspace, include_attachment_data=True)},
+            )
 
     def start_background_monitors(self) -> None:
         self.git_watcher.start()
@@ -933,8 +1055,8 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length') or '0')
         if length <= 0:
             return {}
-        if length > 2 * 1024 * 1024:
-            raise ValueError('请求体超过 2 MiB 上限')
+        if length > 16 * 1024 * 1024:
+            raise ValueError('请求体超过 16 MiB 上限')
         raw = self.rfile.read(length)
         parsed = json.loads(raw.decode('utf-8'))
         if not isinstance(parsed, dict):
@@ -1094,9 +1216,23 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     origin=body.get('origin') if isinstance(body.get('origin'), dict) else None,
                     impact_module_ids=body.get('impactModuleIds') if isinstance(body.get('impactModuleIds'), list) else None,
                     adapter=body.get('adapter'),
+                    fix_mode=body.get('fixMode'),
+                    pain_point=body.get('painPoint'),
+                    attachments=body.get('attachments') if isinstance(body.get('attachments'), list) else None,
+                    blocked_by=body.get('blockedBy') if isinstance(body.get('blockedBy'), list) else None,
+                    supersedes=body.get('supersedes') if isinstance(body.get('supersedes'), list) else None,
+                    archive_superseded=bool(body.get('archiveSuperseded')),
                 )
                 self.hub.check_updates()
-                self._send_json(HTTPStatus.CREATED, {'status': 'created', 'workpack': wp})
+                rich_wp = get_workpack(self.hub.workspace, wp['name'], include_attachment_data=True)
+                self._send_json(
+                    HTTPStatus.CREATED,
+                    {
+                        'status': 'created',
+                        'workpack': rich_wp,
+                        'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                    },
+                )
                 return
 
             if path.startswith('/api/workpacks/'):
@@ -1112,7 +1248,49 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                             by=body.get('by'),
                         )
                         self.hub.check_updates()
-                        self._send_json(HTTPStatus.OK, {'status': 'ok', 'workpack': wp})
+                        rich_wp = get_workpack(self.hub.workspace, wp['name'], include_attachment_data=True)
+                        self._send_json(HTTPStatus.OK, {'status': 'ok', 'workpack': rich_wp})
+                        return
+                    if action == 'context':
+                        wp = update_workpack_context(
+                            self.hub.workspace,
+                            wp_name,
+                            pain_point=body.get('painPoint') if 'painPoint' in body else None,
+                            attachments=body.get('attachments') if isinstance(body.get('attachments'), list) else None,
+                            blocked_by=body.get('blockedBy') if isinstance(body.get('blockedBy'), list) else None,
+                        )
+                        self.hub.check_updates()
+                        rich_wp = get_workpack(self.hub.workspace, wp['name'], include_attachment_data=True)
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                'status': 'ok',
+                                'workpack': rich_wp,
+                                'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                            },
+                        )
+                        return
+                    if action == 'archive':
+                        archived = archive_workpack(
+                            self.hub.workspace,
+                            wp_name,
+                            resolution=str(body.get('resolution') or ''),
+                            superseded_by=body.get('supersededBy'),
+                            reason=body.get('reason'),
+                            by=body.get('by'),
+                        )
+                        self.hub.check_updates()
+                        rich_wp = get_workpack(self.hub.workspace, archived['name'], include_attachment_data=True)
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                'status': 'archived',
+                                'workpack': rich_wp,
+                                'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                                'terminatedIntent': bool(archived.get('terminatedIntent')),
+                                'hasDirtyWorkspace': bool(archived.get('hasDirtyWorkspace')),
+                            },
+                        )
                         return
                     if action == 'launch':
                         wp = get_workpack(self.hub.workspace, wp_name)

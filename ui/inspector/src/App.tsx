@@ -7,6 +7,8 @@ import type {
   OrphanTodo,
   Workpack,
   WorkpackAdapterInfo,
+  WorkpackAttachmentInput,
+  WorkpackFixMode,
   WorkpackKind,
   WorkpackOrigin,
 } from './types';
@@ -193,14 +195,50 @@ export function App({
   const handleCreateWorkpack = async (input: {
     title: string;
     kind: WorkpackKind;
+    fixMode?: WorkpackFixMode | null;
     origin: WorkpackOrigin;
+    painPoint?: string;
+    attachments?: WorkpackAttachmentInput[];
+    blockedBy?: string[];
+    supersedes?: string[];
+    archiveSuperseded?: boolean;
   }) => {
     try {
       const res = await activeRuntime.createWorkpack(input);
-      if (res.workpack) {
+      if (Array.isArray(res.workpacks)) {
+        setWorkpacks(res.workpacks);
+        if (res.workpack) setSelectedWorkpackName(res.workpack.name);
+      } else if (res.workpack) {
         const created = res.workpack;
         setWorkpacks((prev) => [created, ...prev.filter((w) => w.name !== created.name)]);
         setSelectedWorkpackName(created.name);
+      }
+      return {
+        workpack: res.workpack,
+        readOnly: res.readOnly,
+        command: res.command,
+        message: res.message,
+      };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const handleUpdateWorkpackContext = async (
+    name: string,
+    input: {
+      painPoint?: string;
+      attachments?: WorkpackAttachmentInput[];
+      blockedBy?: string[];
+    },
+  ) => {
+    try {
+      const res = await activeRuntime.updateWorkpackContext(name, input);
+      if (Array.isArray(res.workpacks)) {
+        setWorkpacks(res.workpacks);
+      } else if (res.workpack) {
+        const updated = res.workpack;
+        setWorkpacks((prev) => prev.map((w) => (w.name === updated.name ? updated : w)));
       }
       return {
         workpack: res.workpack,
@@ -231,8 +269,37 @@ export function App({
     }
   };
 
-  const handleLaunchWorkpack = async (name: string) => {
-    const res = await activeRuntime.launchWorkpack(name);
+  const handleArchiveWorkpack = async (
+    name: string,
+    input: {
+      resolution: 'superseded' | 'cancelled';
+      supersededBy?: string;
+      reason?: string;
+    },
+  ) => {
+    try {
+      const res = await activeRuntime.archiveWorkpack(name, input);
+      if (Array.isArray(res.workpacks)) {
+        setWorkpacks(res.workpacks);
+      } else if (res.workpack) {
+        const archived = res.workpack;
+        setWorkpacks((prev) => prev.map((w) => (w.name === archived.name ? archived : w)));
+      }
+      return {
+        workpack: res.workpack,
+        hasDirtyWorkspace: res.hasDirtyWorkspace,
+        terminatedIntent: res.terminatedIntent,
+        readOnly: res.readOnly,
+        command: res.command,
+        message: res.message,
+      };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const handleLaunchWorkpack = async (name: string, customPrompt?: string) => {
+    const res = await activeRuntime.launchWorkpack(name, customPrompt);
     return {
       launched: res.launched,
       shortCommand: res.shortCommand,
@@ -419,10 +486,15 @@ export function App({
               setActiveTab('blueprint');
             }}
             onCreateWorkpack={handleCreateWorkpack}
+            onUpdateWorkpackContext={handleUpdateWorkpackContext}
             onConfirmGate={handleConfirmGate}
+            onArchiveWorkpack={handleArchiveWorkpack}
             onLaunchWorkpack={handleLaunchWorkpack}
             onSyncBranch={handleSyncBranch}
             onExportOfflineHtml={handleExportOfflineHtml}
+            onOpenWorkspaceFile={(relPath) => {
+              activeRuntime.openWorkspaceFile(relPath).catch(() => {});
+            }}
           />
         </ViewErrorBoundary>
       )}

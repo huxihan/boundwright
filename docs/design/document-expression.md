@@ -1,6 +1,6 @@
 # 第四模块：Statechart 蓝图与人类最小把关台（单轨契约）
 
-第四模块基于模块 3 的单轨标准模型，确定性生成 `statechart-ir.json`，并以“默认首屏项目理解（先业务需求、后代码实现、双向锚定）+ 三层渐进缩放状态契约蓝图”承载人类审阅与把关：首屏 `understanding` 视图（目标、角色、场景/规则卡片 ↔ 代码入口、领域核、持久层与共享底座调用归属图，机械检出未挂靠需求的 `ORPHAN_IMPL` 并附基础推断转化为用户澄清待办）、`L0 Feature & Boundary Map`（模块职责与跨模块禁写边界）、`L1` 置顶风险切片与复合 Statechart、`L2` State x Event 完备性矩阵、迁移契约卡与治理建议。Git 文本轨（`.md` + Mermaid `.mmd` + 静态 `.svg`）与同源渲染的交互蓝图（单文件离线 `inspector.html` / 本地 `bw serve` 动态服务 / MCP App 面板）共同覆盖本地审阅、实时协同与 PR 协作。
+第四模块基于模块 3 的单轨标准模型，确定性生成 `statechart-ir.json`，并以“默认首屏全景蓝图 + 按需切换演进看板 + 三层渐进缩放状态契约蓝图”承载人类审阅与把关：操作台顶层由全景蓝图与演进看板双视图组成，默认进入全景蓝图；全景蓝图保留项目理解（先业务需求、后代码实现、双向锚定），包括目标、角色、场景/规则卡片 ↔ 代码入口、领域核、持久层与共享底座调用归属图，机械检出未挂靠需求的 `ORPHAN_IMPL` 并附基础推断转化为用户澄清待办；同时提供 `L0 Feature & Boundary Map`（模块职责与跨模块禁写边界）、`L1` 置顶风险切片与复合 Statechart、`L2` State x Event 完备性矩阵、迁移契约卡与治理建议。Git 文本轨（`.md` + Mermaid `.mmd` + 静态 `.svg`）与同源渲染的交互蓝图（单文件离线 `inspector.html` / 本地 `bw serve` 动态服务 / MCP App 面板）共同覆盖本地审阅、实时协同与 PR 协作。
 
 - [工作入口](../../assets/document-expression/SKILL.md)与[表达契约](../../assets/document-expression/contracts/document-expression.md)
 - [单轨蓝图配置示例](../../assets/document-expression/contracts/examples/blueprint-config.json)

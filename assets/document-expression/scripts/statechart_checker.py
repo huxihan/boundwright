@@ -394,11 +394,13 @@ def _infer_impl_role(unit_id, paths, symbols, bucket, explicit_role=None):
 def _is_cleanup_claim(claim):
     if not claim or claim['review']['status'] != 'confirmed':
         return False
-    plan_val = str(claim['planning']['value'] or '')
-    stmt = str(claim['statement'] or '')
-    usage_val = str(claim['usage']['value'] or '')
-    text = f'{stmt} {plan_val} {usage_val}'
-    return any(kw in text for kw in ('清理', '废弃', '下线', '历史残留', 'cleanup', 'deprecated'))
+    plan_val = str(claim['planning']['value'] or '').lower()
+    stmt = str(claim['statement'] or '').lower()
+    usage_val = str(claim['usage']['value'] or '').lower()
+    plan_or_usage = f'{plan_val} {usage_val}'
+    if any(kw in plan_or_usage for kw in ('清理', '废弃', '下线', '历史残留', '旧方案残留', '不再使用', 'cleanup', 'deprecated')):
+        return True
+    return any(kw in stmt for kw in ('待清理', '计划清理', '清理计划', '历史残留', '旧方案残留', '废弃', '下线', 'cleanup-planned', 'deprecated'))
 
 
 def _orphan_options(purpose):

@@ -4,20 +4,31 @@
  * | 固化度 | 判定 |
  * | --- | --- |
  * | 黑盒保护 | 模块未就绪，或治理决策为暂不改动（L0 / deferred），或硬化清单标为黑盒保护区 |
- * | 测试已固化 | 硬化清单中该模块处于主动硬化且最近一次实跑回执通过 |
- * | 规则已理清 | 其余已就绪模块 |
+ * | 测试已固化 | 硬化清单中该模块处于主动硬化，且纯核单测与必测跨模块边界/壳层验证均实跑有效 |
+ * | 规则已理清 | 其余已就绪模块（含纯核单测已过但跨模块/壳层未实跑或受环境阻断的模块） |
  *
  * 内部挡位代号不出现在任何输出文案中。
  */
-import type { GovModule, IrModule, ModuleHardeningSummary, StatechartIR, WorkbenchPayload } from '../types';
+import type {
+  GovModule,
+  IrModule,
+  ModuleHardeningSummary,
+  ShellVerificationStatus,
+  StatechartIR,
+  WorkbenchPayload,
+} from '../types';
 
 export type HardeningLevel = 'blackbox' | 'clarified' | 'locked';
 
 export interface HardeningInfo {
   level: HardeningLevel;
   label: string;
-  /** 允许改动范围的一句话概括。 */
+  /** 允许改动范围或分层验证现状的一句话概括。 */
   scope: string;
+  /** 已沉淀的代码级回归防线计数说明（缺省时不展示）。 */
+  guardNote?: string;
+  /** 生效的代码级回归防线数量。 */
+  activeGuardCount?: number;
 }
 
 export const HARDENING_LABEL: Record<HardeningLevel, string> = {
@@ -30,6 +41,12 @@ export const HARDENING_SCOPE: Record<HardeningLevel, string> = {
   blackbox: '暂不改动，作为保护边界防止被误伤',
   clarified: '可在本模块范围内改动，建议先补测试锁定规则',
   locked: '改动须让已固化的测试保持通过，越界写入会被拦截',
+};
+
+export const SHELL_RISK_SCOPE: Record<Exclude<ShellVerificationStatus, 'verified' | 'not-required'>, string> = {
+  unverified: '核心逻辑单测已通过，但跨模块契约或外部环境验证尚未实跑，真实联调仍需留意边界',
+  'blocked-by-env': '核心逻辑单测已通过，但跨模块契约或外部环境验证因缺少外部依赖暂未实跑，真实联调仍需留意边界',
+  stale: '核心逻辑单测已通过，但跨模块契约或外部环境验证尚未随最新改动重跑，真实联调仍需留意边界',
 };
 
 const BLACKBOX_MODES = new Set([
@@ -51,12 +68,47 @@ export function deriveHardening(
   if (decision && (decision.level === 'L0' || decision.status === 'deferred')) return 'blackbox';
   const mode = (hardening?.mode || '').toLowerCase();
   if (mode && BLACKBOX_MODES.has(mode)) return 'blackbox';
-  if (mode === 'active-hardening' && hardening?.lastRunPassed === true) return 'locked';
+  if (mode === 'active-hardening') {
+    const hasLayered = hardening?.coreVerified !== undefined || hardening?.shellStatus !== undefined;
+    if (hasLayered) {
+      const shellOk =
+        hardening?.shellStatus === undefined
+          ? hardening?.lastRunPassed === true
+          : hardening.shellStatus === 'verified' || hardening.shellStatus === 'not-required';
+      if (hardening?.coreVerified === true && shellOk && hardening?.lastRunPassed !== false) {
+        return 'locked';
+      }
+      return 'clarified';
+    }
+    if (hardening?.lastRunPassed === true) return 'locked';
+  }
   return 'clarified';
 }
 
-export function hardeningInfo(level: HardeningLevel): HardeningInfo {
-  return { level, label: HARDENING_LABEL[level], scope: HARDENING_SCOPE[level] };
+export function formatGuardCountNote(count: number | null | undefined): string | undefined {
+  if (!count || count <= 0) return undefined;
+  return `已沉淀 ${count} 条历史回归防线，改动关联文件时自动复查`;
+}
+
+export function hardeningInfo(
+  level: HardeningLevel,
+  summary?: ModuleHardeningSummary | null,
+): HardeningInfo {
+  let scope = HARDENING_SCOPE[level];
+  if (level === 'clarified' && summary?.coreVerified === true) {
+    const st = summary.shellStatus;
+    if (st === 'unverified' || st === 'blocked-by-env' || st === 'stale') {
+      scope = SHELL_RISK_SCOPE[st];
+    }
+  }
+  const count = summary?.activeGuardCount && summary.activeGuardCount > 0 ? summary.activeGuardCount : undefined;
+  const guardNote = formatGuardCountNote(count);
+  return {
+    level,
+    label: HARDENING_LABEL[level],
+    scope,
+    ...(guardNote ? { guardNote, activeGuardCount: count } : {}),
+  };
 }
 
 /** 读取整张 IR 的模块固化度；`workbench.hardening` 缺失时退化为不出现「测试已固化」。 */
@@ -69,5 +121,5 @@ export function moduleHardening(
   if (!mod) return hardeningInfo('blackbox');
   const gov = ir.governance.modules.find((g) => g.moduleId === moduleId);
   const summary = workbench?.hardening ? workbench.hardening[moduleId] : undefined;
-  return hardeningInfo(deriveHardening(mod, gov, summary));
+  return hardeningInfo(deriveHardening(mod, gov, summary), summary);
 }

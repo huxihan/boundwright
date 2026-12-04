@@ -504,7 +504,14 @@ class WorkpackStageInferenceGatesAndAdaptersTests(unittest.TestCase):
             self.assertIn('基准已变化', wp_div['blockers'])
             _git(ws, 'checkout', 'main')
 
-            # 记录绿灯与最小回归通过
+            # 记录先红后绿与最小回归通过
+            _append_run_record(ws, {
+                'type': 'receipt',
+                'workpack': 'fix-drift',
+                'testId': 'python3 -m unittest tests/test_orders.py',
+                'exitCode': 1,
+                'at': '2026-12-01T09:58:00+00:00',
+            })
             _append_run_record(ws, {
                 'type': 'receipt',
                 'workpack': 'fix-drift',
@@ -639,6 +646,474 @@ class WorkpackStageInferenceGatesAndAdaptersTests(unittest.TestCase):
             wp_archived = get_workpack(ws, 'workbench-fixture')
             self.assertTrue(wp_archived['archived'])
             self.assertTrue(wp_archived['docs']['spec'])
+
+
+class EscapedDefectFastLaneAndRedGreenGateTests(unittest.TestCase):
+    def test_escaped_single_gate_red_before_green_asset_gate_staged_regression_and_zero_preload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            initialize_playground(output=ws)
+            _write_minimal_blueprint_snapshot(ws, 1, transition_status='VERIFIED')
+            save_workpack_config(ws, adapter='builtin')
+
+            # 非 fix 类型禁止传入 escaped / post-hoc
+            with self.assertRaises(WorkpackError):
+                create_workpack(ws, title='Bad Mode', kind='feature', fix_mode='escaped')
+
+            # 1) 真实漏测快车道（fixMode='escaped'）：单份复盘说明 1 次确认直达 build 并绑定施工边界
+            wp_esc = create_workpack(
+                ws,
+                title='拆单分摊尾差漏测修复',
+                kind='fix',
+                fix_mode='escaped',
+                name='fix-penny-tail',
+                origin={'moduleIds': ['orders']},
+            )
+            self.assertEqual('escaped', wp_esc['fixMode'])
+            self.assertEqual('assess', wp_esc['stage'])
+            esc_dir = ws / wp_esc['location']
+            (esc_dir / 'brief.md').write_text(
+                '# 漏测复盘：拆单分摊尾差\n\n'
+                '## 复现现象\n3 件商品拆单出现 0.01 元负余数。\n\n'
+                '## 分流归类\n微观数据边界，登记为 `orders` 代码级回归防线。\n\n'
+                '## 修复与防线要点\n余数统一归入末笔子单并绑定单测防线。\n',
+                encoding='utf-8',
+            )
+            (esc_dir / 'tasks.md').write_text('# 任务\n- [x] 1.1 先复现尾差红灯再修复转绿并入账防线\n', encoding='utf-8')
+
+            # 单次确认 scope 即直接进入 build（无需写 spec.md 或第二次确认），且已绑定 executionRef
+            wp_esc = confirm_gate(ws, 'fix-penny-tail', 'scope', by='owner')
+            self.assertEqual('build', wp_esc['stage'])
+            self.assertEqual('confirmed', wp_esc['gateStatus']['scope'])
+            self.assertEqual('confirmed', wp_esc['gateStatus']['spec'])
+            self.assertIsNotNone(wp_esc['executionRef'])
+
+            # 若事后修改复盘说明，摘要失配自动退回 assess 待确认
+            (esc_dir / 'brief.md').write_text(
+                (esc_dir / 'brief.md').read_text(encoding='utf-8') + '\n补充：末笔子单为空时顺延。\n',
+                encoding='utf-8',
+            )
+            self.assertEqual('assess', get_workpack(ws, 'fix-penny-tail')['stage'])
+            wp_esc = confirm_gate(ws, 'fix-penny-tail', 'scope', by='owner')
+            self.assertEqual('build', wp_esc['stage'])
+
+            # 2) 仅记录绿灯回执而无前置红灯 → 被先红后绿门禁拦截在 build
+            (ws / 'tests').mkdir(parents=True, exist_ok=True)
+            guard_test_rel = 'tests/test_penny_tail.py'
+            (ws / guard_test_rel).write_text(
+                'import unittest\n\n'
+                'class PennyTailTests(unittest.TestCase):\n'
+                '    def test_remainder(self):\n'
+                '        self.assertEqual(100, 33 + 33 + 34)\n',
+                encoding='utf-8',
+            )
+            guard_cmd = f'python3 -m unittest {guard_test_rel}'
+            _append_run_record(ws, {
+                'type': 'receipt',
+                'workpack': 'fix-penny-tail',
+                'testId': guard_cmd,
+                'command': guard_cmd,
+                'exitCode': 0,
+                'at': '2026-12-03T10:00:00+00:00',
+            })
+            _append_run_record(ws, {
+                'type': 'batch',
+                'workpack': 'fix-penny-tail',
+                'mode': 'command',
+                'passed': True,
+                'at': '2026-12-03T10:00:01+00:00',
+            })
+            wp_no_red = get_workpack(ws, 'fix-penny-tail')
+            self.assertEqual('build', wp_no_red['stage'])
+            self.assertFalse(wp_no_red['evidence']['redBeforeGreen'])
+            self.assertIn('缺少先失败后通过的测试实跑证据', wp_no_red['blockers'])
+
+            # 补入时间更早的红灯 + 更新绿灯回执 → 进入 verify，但因尚未回写模型或登记回归防线而阻断归档
+            _append_run_record(ws, {
+                'type': 'receipt',
+                'workpack': 'fix-penny-tail',
+                'testId': 'python3 -m unittest tests/test_repro_red_green.py',
+                'exitCode': 1,
+                'at': '2026-12-03T10:01:00+00:00',
+            })
+            _append_run_record(ws, {
+                'type': 'receipt',
+                'workpack': 'fix-penny-tail',
+                'testId': 'python3 -m unittest tests/test_repro_red_green.py',
+                'exitCode': 0,
+                'at': '2026-12-03T10:02:00+00:00',
+            })
+            wp_verify_blocked = get_workpack(ws, 'fix-penny-tail')
+            self.assertEqual('verify', wp_verify_blocked['stage'])
+            self.assertTrue(wp_verify_blocked['evidence']['redBeforeGreen'])
+            self.assertIn('尚未回写模型规则或登记回归防线', wp_verify_blocked['blockers'])
+            with self.assertRaises(WorkpackError):
+                complete_workpack(ws, 'fix-penny-tail')
+
+            # 登记代码级回归防线（未硬化暂存至 guards.json）后，无需新建空白蓝图快照即可归档完成！
+            p_guard = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'guard', 'add', '--workspace', str(ws),
+                    '--id', 'guard-orders-penny-tail', '--module', 'orders', '--watch', 'orders/service.py',
+                    '--test-file', guard_test_rel, '--case', 'PennyTailTests.test_remainder',
+                    '--scenario', '拆单 0.01 元尾差', '--reason', '余数归入末笔子单',
+                    '--workpack', 'fix-penny-tail', '--json',
+                ],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_guard.returncode, p_guard.stderr or p_guard.stdout)
+            done_esc = complete_workpack(ws, 'fix-penny-tail')
+            self.assertEqual('done', done_esc['stage'])
+
+            # 3) 验证后续新建功能工作包：评估上下文不预加载历史 regressionGuards，但固化验收时自动实跑暂存防线！
+            wp_feat = create_workpack(
+                ws,
+                title='新增满减优惠',
+                kind='feature',
+                name='feat-discount',
+                origin={'moduleIds': ['orders']},
+            )
+            feat_view = get_workpack(ws, 'feat-discount')
+            self.assertNotIn('regressionGuards', feat_view)
+            self.assertNotIn('guard-orders-penny-tail', json.dumps(feat_view, ensure_ascii=False))
+
+            feat_dir = ws / wp_feat['location']
+            (feat_dir / 'brief.md').write_text('# 评估\n在 `orders` 增加满减。\n', encoding='utf-8')
+            (feat_dir / 'spec.md').write_text('# 规格\n满 100 减 10。\n', encoding='utf-8')
+            (feat_dir / 'tasks.md').write_text('# 任务\n- [x] 1.1 满减测试与实现\n', encoding='utf-8')
+            confirm_gate(ws, 'feat-discount', 'scope')
+            confirm_gate(ws, 'feat-discount', 'spec')
+            _append_run_record(ws, {
+                'type': 'receipt',
+                'workpack': 'feat-discount',
+                'testId': 'python3 -m unittest tests/test_discount.py',
+                'exitCode': 1,
+                'at': '2026-12-03T11:00:00+00:00',
+            })
+            _append_run_record(ws, {
+                'type': 'receipt',
+                'workpack': 'feat-discount',
+                'testId': 'python3 -m unittest tests/test_discount.py',
+                'exitCode': 0,
+                'at': '2026-12-03T11:01:00+00:00',
+            })
+            _append_run_record(ws, {
+                'type': 'batch',
+                'workpack': 'feat-discount',
+                'mode': 'command',
+                'passed': True,
+                'at': '2026-12-03T11:01:05+00:00',
+            })
+            _write_minimal_blueprint_snapshot(ws, 2, transition_status='VERIFIED')
+
+            # 故意破坏历史暂存防线测试 → complete_workpack 自动补跑暂存防线并唤醒踩坑原因阻断归档！
+            (ws / guard_test_rel).write_text(
+                'import unittest\n\n'
+                'class PennyTailTests(unittest.TestCase):\n'
+                '    def test_remainder(self):\n'
+                '        self.assertEqual(100, 99)\n',
+                encoding='utf-8',
+            )
+            with self.assertRaises(WorkpackError) as broken_guard_err:
+                complete_workpack(ws, 'feat-discount')
+            self.assertIn('拆单 0.01 元尾差', str(broken_guard_err.exception))
+            wp_feat_after = get_workpack(ws, 'feat-discount')
+            self.assertEqual('build', wp_feat_after['stage'])
+            self.assertEqual('guard-orders-penny-tail', wp_feat_after['evidence']['triggeredGuards'][0]['guardId'])
+
+            # 修复防线后重新跑通并归档通过
+            (ws / guard_test_rel).write_text(
+                'import unittest\n\n'
+                'class PennyTailTests(unittest.TestCase):\n'
+                '    def test_remainder(self):\n'
+                '        self.assertEqual(100, 33 + 33 + 34)\n'
+                '    def test_hotfix_floor(self):\n'
+                '        self.assertEqual(0, max(0, -5))\n',
+                encoding='utf-8',
+            )
+            p_rerun = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'record-run', '--workspace', str(ws), '--workpack', 'feat-discount', '--command', guard_cmd],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_rerun.returncode, p_rerun.stderr or p_rerun.stdout)
+            self.assertEqual('done', complete_workpack(ws, 'feat-discount')['stage'])
+
+            # 4) 验证 harden 与 fix(post-hoc) 免除前置红灯要求，直接绿灯回执即可进入 verify
+            wp_post = create_workpack(
+                ws,
+                title='热修后补录防线',
+                kind='fix',
+                fix_mode='post-hoc',
+                name='hotfix-post-hoc',
+                origin={'moduleIds': ['orders']},
+            )
+            post_dir = ws / wp_post['location']
+            (post_dir / 'brief.md').write_text('# 热修说明\n线上已紧急修复，事后补录回归防线。\n', encoding='utf-8')
+            (post_dir / 'tasks.md').write_text('# 任务\n- [x] 1.1 补录回归防线\n', encoding='utf-8')
+            confirm_gate(ws, 'hotfix-post-hoc', 'scope')
+            p_ph = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'guard', 'add', '--workspace', str(ws),
+                    '--id', 'guard-orders-hotfix', '--module', 'orders', '--watch', 'orders/service.py',
+                    '--test-file', guard_test_rel, '--case', 'PennyTailTests.test_hotfix_floor',
+                    '--scenario', '热修边界', '--reason', '保底非负',
+                    '--workpack', 'hotfix-post-hoc', '--post-hoc', '--json',
+                ],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_ph.returncode, p_ph.stderr or p_ph.stdout)
+            wp_post_verify = get_workpack(ws, 'hotfix-post-hoc')
+            self.assertEqual('verify', wp_post_verify['stage'])
+            self.assertFalse(wp_post_verify['evidence']['redBeforeGreen'])
+            self.assertEqual('done', complete_workpack(ws, 'hotfix-post-hoc')['stage'])
+
+
+class WorkpackInteractionOptimizationTests(unittest.TestCase):
+    """覆盖 wp-20261203-9702：全文直达与安全截断、痛点与本地截图、关联阻塞联动、合并/关闭归档及防裂变门禁。"""
+
+    def test_assess_text_full_delivery_and_balanced_backtick_summary(self):
+        from boundwright import workpacks as wp_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            initialize_playground(output=str(ws))
+            wp = create_workpack(ws, title='修复说明页截断', kind='fix', name='wp-assess-full', origin={'moduleIds': ['orders']})
+            self.assertEqual('', wp.get('assessText'))
+            self.assertFalse(wp['docs']['assess'])
+
+            assess_body = (
+                '# 影响评估：修复说明页截断\n\n'
+                '> 类型：偏差修复\n\n'
+                '## 要做什么\n\n'
+                '修订 `README.md` 中已过期的把关台首屏说明：不再描述为默认打开独立的 `项目理解对照页`，'
+                '而是与现行实现一致，说明操作台由「全景蓝图 + 演进看板」双视图组成，默认进入全景蓝图，'
+                '并可按需切换演进看板；保留项目理解双向锚定、`ORPHAN_IMPL` 认领与 L0 黑盒防线说明。\n'
+            )
+            (ws / wp['location'] / 'brief.md').write_text(assess_body, encoding='utf-8')
+            refreshed = get_workpack(ws, 'wp-assess-full')
+            self.assertIn('## 要做什么', refreshed.get('assessText', ''))
+            self.assertIn('`项目理解对照页`', refreshed.get('assessText', ''))
+            # 截断边界即便恰好切在反引号词中间，摘要中也绝不残留孤立奇数个反引号（如 `OR…）
+            for max_c in range(60, 190, 5):
+                s = wp_mod.summarize(assess_body, max_lines=4, max_chars=max_c)
+                self.assertEqual(0, s.count('`') % 2, f'max_chars={max_c} 残留未闭合反引号: {s!r}')
+
+    def test_pain_point_attachments_auto_discovery_and_offline_size_tiers(self):
+        import base64
+        from boundwright import workpacks as wp_mod
+        from boundwright.server import export_offline_html
+
+        tiny_png = base64.b64encode(
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89'
+            b'\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82'
+        ).decode('ascii')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            initialize_playground(output=str(ws))
+            _write_minimal_blueprint_snapshot(ws, 1)
+
+            wp = create_workpack(
+                ws,
+                title='看板立项带痛点与截图',
+                kind='feature',
+                name='wp-pain-shot',
+                origin={'moduleIds': ['orders']},
+                pain_point='点击确认范围前看不到完整评估正文，且反引号吃词',
+                attachments=[
+                    {
+                        'name': 'paste-shot.png',
+                        'mimeType': 'image/png',
+                        'dataBase64': tiny_png,
+                    }
+                ],
+            )
+            # 写入痛点原声与截图不伪造正式评估正文，仍处于等待 Agent 起草评估状态
+            self.assertEqual('assess', wp['stage'])
+            self.assertFalse(wp['docs']['assess'])
+            self.assertEqual('点击确认范围前看不到完整评估正文，且反引号吃词', wp['painPoint'])
+            self.assertEqual(1, len(wp['attachments']))
+            self.assertEqual('paste-shot.png', wp['attachments'][0]['name'])
+            self.assertTrue(wp['attachments'][0]['path'].endswith('attachments/paste-shot.png'))
+            # CLI 默认不夹带 base64 dataUrl，避免污染 Agent 终端上下文
+            self.assertIsNone(wp['attachments'][0].get('dataUrl'))
+            self.assertTrue((ws / wp['attachments'][0]['path']).is_file())
+
+            # 手工放入 >256KiB 的截图文件：自动扫描发现，在线状态带 dataUrl，离线导出自动降级为路径（零外连审计通过）
+            att_dir = ws / wp['location'] / 'attachments'
+            big_jpg_bytes = b'\xff\xd8\xff\xe0' + (b'\x00' * (300 * 1024)) + b'\xff\xd9'
+            (att_dir / 'manual-large.jpg').write_bytes(big_jpg_bytes)
+
+            live_list = list_workpacks(ws, include_attachment_data=True)
+            live_wp = next(x for x in live_list if x['name'] == 'wp-pain-shot')
+            by_name_live = {a['name']: a for a in live_wp['attachments']}
+            self.assertTrue(str(by_name_live['paste-shot.png'].get('dataUrl') or '').startswith('data:image/png;base64,'))
+            self.assertTrue(str(by_name_live['manual-large.jpg'].get('dataUrl') or '').startswith('data:image/jpeg;base64,'))
+
+            offline_list = list_workpacks(ws, include_attachment_data=True, max_inline_bytes=256 * 1024)
+            off_wp = next(x for x in offline_list if x['name'] == 'wp-pain-shot')
+            by_name_off = {a['name']: a for a in off_wp['attachments']}
+            self.assertTrue(str(by_name_off['paste-shot.png'].get('dataUrl') or '').startswith('data:image/png;base64,'))
+            self.assertIsNone(by_name_off['manual-large.jpg'].get('dataUrl'))
+            self.assertTrue(by_name_off['manual-large.jpg']['path'].endswith('attachments/manual-large.jpg'))
+
+            exported = export_offline_html(ws)
+            self.assertTrue(exported['offlineVerified'])
+
+            # 增量补充痛点与校验 >2MiB 拒绝及路径穿越净化
+            updated = wp_mod.update_workpack_context(
+                ws,
+                'wp-pain-shot',
+                pain_point='补充：切回插件页签时还需立即刷新状态',
+                attachments=[{'name': '../extra.png', 'mimeType': 'image/png', 'dataBase64': tiny_png}],
+            )
+            self.assertIn('立即刷新状态', updated['painPoint'])
+            self.assertTrue(any(a['name'] == 'extra.png' for a in updated['attachments']))
+
+            oversized_b64 = base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'\x00' * (2 * 1024 * 1024 + 32)).decode('ascii')
+            with self.assertRaises(WorkpackError):
+                wp_mod.update_workpack_context(
+                    ws,
+                    'wp-pain-shot',
+                    attachments=[{'name': 'huge.png', 'mimeType': 'image/png', 'dataBase64': oversized_b64}],
+                )
+
+    def test_relations_archive_resolutions_intent_termination_and_anti_fission_hook(self):
+        from boundwright import cli as bw_cli
+        from boundwright import workpacks as wp_mod
+        from boundwright.mcp_server import BoundwrightMcpDispatcher
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            initialize_playground(output=str(ws))
+            _write_minimal_blueprint_snapshot(ws, 1)
+            _git(ws, 'add', '-A')
+            _git(ws, 'commit', '-m', 'seed snapshot')
+
+            # 1) 前置阻塞与防循环校验
+            wp_pre = create_workpack(ws, title='前置契约修复', kind='fix', name='wp-pre', origin={'moduleIds': ['orders']})
+            wp_main = create_workpack(
+                ws,
+                title='主流程改造',
+                kind='feature',
+                name='wp-main',
+                origin={'moduleIds': ['orders']},
+                blocked_by=['wp-pre'],
+            )
+            self.assertEqual(['wp-pre'], wp_main['relations']['blockedBy'])
+            self.assertTrue(any('前置契约修复' in b for b in wp_main['blockers']))
+            with self.assertRaises(WorkpackError):
+                wp_mod.update_workpack_context(ws, 'wp-pre', blocked_by=['wp-main'])
+
+            # 2) 旧工作包确认规格绑定 running 意图单后：越界拦截提示原地扩权（禁裂变），并入归档后自动终止悬挂意图单
+            wp_dup = create_workpack(ws, title='走偏裂变的旧包', kind='feature', name='wp-dup', origin={'moduleIds': ['orders']})
+            dup_dir = ws / wp_dup['location']
+            (dup_dir / 'brief.md').write_text('# 评估\n修改 `orders`。\n', encoding='utf-8')
+            (dup_dir / 'spec.md').write_text('# 规格\n只改订单。\n', encoding='utf-8')
+            (dup_dir / 'tasks.md').write_text('# 任务\n- [ ] 改订单\n', encoding='utf-8')
+            confirm_gate(ws, 'wp-dup', 'scope')
+            dup_confirmed = confirm_gate(ws, 'wp-dup', 'spec')
+            exec_ref = dup_confirmed['executionRef']
+            self.assertTrue(exec_ref and exec_ref.startswith('ACT-'))
+            self.assertEqual('running', load_intent(ws, exec_ref)['status'])
+
+            # 触发跨范围越界写入 shared/db.py（第二层白名单）与 coupons/wallet.py（第一层 L0）：均提示原地增补范围，严禁擅自裂变
+            code, hook_resp = run_hook_cli(
+                event_name='PreToolUse',
+                workspace=str(ws),
+                raw_stdin=json.dumps({'toolName': 'edit_file', 'tool_input': {'Path': str(ws / 'shared/db.py')}}),
+            )
+            self.assertEqual(0, code)
+            self.assertEqual('deny', hook_resp.get('decision'))
+            self.assertIn('wp-dup', hook_resp.get('reason', ''))
+            self.assertIn('增补影响范围', hook_resp.get('reason', ''))
+            self.assertIn('bw workpack new', hook_resp.get('reason', ''))
+
+            code_l0, hook_l0 = run_hook_cli(
+                event_name='PreToolUse',
+                workspace=str(ws),
+                raw_stdin=json.dumps({'toolName': 'edit_file', 'tool_input': {'Path': str(ws / 'coupons/wallet.py')}}),
+            )
+            self.assertEqual(0, code_l0)
+            self.assertEqual('deny', hook_l0.get('decision'))
+            self.assertIn('wp-dup', hook_l0.get('reason', ''))
+            self.assertEqual(2, get_workpack(ws, 'wp-dup')['boundary']['interceptCount'])
+
+            # 将 wp-dup 并入 wp-main 归档：双端建立关系 + 悬挂意图单终止为 failed + 越界幽灵拦截解除
+            archived_dup = wp_mod.archive_workpack(
+                ws,
+                'wp-dup',
+                resolution='superseded',
+                superseded_by='wp-main',
+                reason='范围与主流程合并推进',
+            )
+            self.assertEqual('done', archived_dup['stage'])
+            self.assertTrue(archived_dup['archived'])
+            self.assertEqual('superseded', archived_dup['resolution'])
+            self.assertEqual('wp-main', archived_dup['relations']['supersededBy'])
+            self.assertEqual('failed', load_intent(ws, exec_ref)['status'])
+
+            refreshed_main = get_workpack(ws, 'wp-main')
+            self.assertIn('wp-dup', refreshed_main['relations']['supersedes'])
+
+            # 3) 关闭归档必须填原因；前置包关闭/归档后主包前置阻塞解除
+            with self.assertRaises(WorkpackError):
+                wp_mod.archive_workpack(ws, 'wp-pre', resolution='cancelled', reason='   ')
+
+            # 通过 CLI 执行关闭归档
+            rc = bw_cli.main(['workpack', 'archive', 'wp-pre', '--cancel', '--reason', '前置问题已在主干消除', '--workspace', str(ws), '--json'])
+            self.assertEqual(0, rc)
+            pre_done = get_workpack(ws, 'wp-pre')
+            self.assertEqual('done', pre_done['stage'])
+            self.assertEqual('cancelled', pre_done['resolution'])
+            self.assertEqual('前置问题已在主干消除', pre_done['archiveReason'])
+
+            main_unblocked = get_workpack(ws, 'wp-main')
+            self.assertFalse(any('前置契约修复' in b for b in main_unblocked['blockers']))
+
+            # 4) MCP 新建替代包勾选 archiveSuperseded 一键归档原包 + 存量旧 registry 向后兼容
+            mcp = BoundwrightMcpDispatcher(ws)
+            mcp_res = mcp.handle_request({
+                'jsonrpc': '2.0',
+                'id': 1,
+                'method': 'tools/call',
+                'params': {
+                    'name': 'bw_create_workpack',
+                    'arguments': {
+                        'workspace': str(ws),
+                        'title': '统一订单重构包',
+                        'kind': 'feature',
+                        'name': 'wp-unified',
+                        'painPoint': '合并此前分散的订单需求',
+                        'supersedes': ['wp-main'],
+                        'archiveSuperseded': True,
+                    },
+                },
+            })
+            self.assertFalse(mcp_res['result']['isError'], mcp_res)
+            self.assertEqual('superseded', get_workpack(ws, 'wp-main')['resolution'])
+            self.assertEqual('wp-unified', get_workpack(ws, 'wp-main')['relations']['supersededBy'])
+            self.assertIn('wp-main', get_workpack(ws, 'wp-unified')['relations']['supersedes'])
+
+            # 模拟缺少新字段的历史已归档记录 -> 默认 resolution == "completed"
+            reg = load_registry(ws)
+            reg['workpacks']['wp-legacy-done'] = {
+                'name': 'wp-legacy-done',
+                'title': '历史已完成包',
+                'kind': 'fix',
+                'adapter': 'builtin',
+                'location': wp_pre['location'],
+                'origin': {'moduleIds': ['orders'], 'refs': [], 'summary': ''},
+                'gates': {'scope': None, 'spec': None},
+                'completedAt': '2026-11-01T00:00:00+00:00',
+                'createdAt': '2026-11-01T00:00:00+00:00',
+                'updatedAt': '2026-11-01T00:00:00+00:00',
+            }
+            _atomic_write_json(registry_path(ws), reg)
+            legacy_view = get_workpack(ws, 'wp-legacy-done')
+            self.assertEqual('done', legacy_view['stage'])
+            self.assertEqual('completed', legacy_view['resolution'])
+            self.assertEqual({'blockedBy': [], 'supersedes': [], 'supersededBy': None}, legacy_view['relations'])
 
 
 if __name__ == '__main__':

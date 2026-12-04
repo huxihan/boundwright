@@ -477,6 +477,7 @@ export function briefVisibleTexts(brief: Brief): string[] {
     ...brief.status.lines,
     brief.hardening.label,
     brief.hardening.scope,
+    ...(brief.hardening.guardNote ? [brief.hardening.guardNote] : []),
     ...brief.activity.items.flatMap((i) => [i.title, i.stageLabel]),
     brief.activity.emptyText,
     ...brief.drafts.flatMap((d) => [d.title, d.actionLabel]),

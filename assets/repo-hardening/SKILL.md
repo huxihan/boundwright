@@ -48,23 +48,25 @@ python3 assets/repo-hardening/scripts/hardening_cli.py plan \
    - `VERIFIED` → 真实正例状态迁移断言；
    - `FORBIDDEN` → 真实拒绝/异常负例断言；
    - `DRIFT` → 显式偏差回归锚点断言（修复历史漂移后升级为正例断言并收紧棘轮）；
-   - `PLAN` / `GAP` → **必须使用宿主测试框架原生的 `todo` / `skip` 标记**（如 `it.todo`、`test.skip`、`@unittest.skip`），严禁写成空 `pass` 或 `assert True` 假通过。
-2. **Tier 2 — 跨模块边界契约测试**：针对 `contractTargets` 中 `required=true` 的交接边界（尤其是邻接方为 `L0` 暂缓黑盒老模块时），锁死公开入口的输入输出 DTO/事件/只读契约。
-3. **Tier 3 — 高风险协调链路定向集成 / E2E 冒烟测试**：仅针对跨模块 `coordination-protocol` 状态机补充 1–2 条核心流转定向冒烟测试，严禁盲目堆砌全量慢速 UI E2E。
+   - `PLAN` / `GAP` → **必须使用宿主测试框架原生的 `todo` / `skip` 标记**（如 `it.todo`、`test.skip`、`@unittest.skip`），严禁写成空 `pass`、`assert True` 或仅非空弱断言桩（如 `assert x is not None`、`toBeDefined()`）假通过；
+   - 多个必测状态迁移若共用同一参数化或复合测试函数，必须为每个靶点显式声明互不相同且真实存在于函数体内的 `subcaseToken`。
+2. **代码级回归防线（`regressionGuards`）**：针对不改变宏观状态流转的局部数据边界或 I/O 壳层真实漏测，使用 `bw guard add`（或热修后 `bw guard add --post-hoc`）绑定受保护源文件路径 `watchedPaths`、触发场景、防护原因与原生测试，支持后续 `bw guard merge` 合并提炼、`bw guard reanchor` 路径重锚与 `bw guard retire` 退役，绝不向全景状态图塞入微观实现节点。
+3. **Tier 2 — 跨模块边界契约测试**：针对 `contractTargets` 中 `required=true` 的交接边界（尤其是邻接方为 `L0` 暂缓黑盒老模块时），锁死公开入口的输入输出 DTO/事件/只读契约。
+4. **Tier 3 — 高风险协调链路定向集成 / E2E 冒烟测试**：仅针对跨模块 `coordination-protocol` 状态机补充 1–2 条核心流转定向冒烟测试，严禁盲目堆砌全量慢速 UI E2E。
 
 ### 4. 计算最小回归命令并采集宿主实跑回执（`route` & `record-run`）
 
 每次硬化施工或后续增量需求修改后，先计算与变更半径精确匹配的最小回归集，再实跑采集回执：
 
 ```sh
-# 预览当前变更集对应的最小回归命令（Radius 0 越界拦截 / Radius 1 模块内仅跑 Tier 1 / Radius 2 跨界自动升级）
+# 预览当前变更集对应的最小回归命令（Radius 0 越界拦截 / Radius 1 模块内仅跑 Tier 1 与命中 watchedPaths 的防线 / Radius 2 跨界自动升级）
 python3 assets/repo-hardening/scripts/hardening_cli.py route --workspace <target-repo-root>
 
 # 实跑路由出的宿主原生命令并将退出码与源码树摘要封存入 run-receipts.json（首次全量对账可加 --all-tiers）
 python3 assets/repo-hardening/scripts/hardening_cli.py record-run --workspace <target-repo-root>
 ```
 
-若目标环境缺少外部中间件导致 Tier 2/Tier 3 暂时无法实跑，必须如实保留 `partial-blocked-by-env` / `static-verified` 状态并向用户报告阻塞原因，**绝不伪造 `runtime-verified` 结论**。
+当某条防线测试实跑失败时，回执自动附带 `triggeredGuards` 唤醒当年记录的触发场景与防护原因。验真报告显式拆分模块级 `coreVerified`（纯核与防线单测）与 `shellStatus`（跨模块契约/冒烟实跑状态：`verified / not-required / unverified / blocked-by-env / stale`）；若目标环境缺少外部中间件导致 Tier 2/Tier 3 暂时无法实跑，必须如实保留 `partial-blocked-by-env` / `static-verified` 与 `shellStatus != "verified"` 状态并向用户报告阻塞原因，**绝不将仅纯核通过伪造为完整测试固化**。
 
 ### 5. 静态对账核验与单向收紧棘轮（`verify` & `tighten`）
 

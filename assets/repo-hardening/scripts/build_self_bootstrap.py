@@ -61,6 +61,7 @@ from document_expression_api import (  # noqa: E402
 )
 from hardening_store import adopt_existing_test, build_plan, save_hardening  # noqa: E402
 from hardening_gates import measure_file_metrics_for_manifest  # noqa: E402
+from hardening_cli import _sync_manifest_guard_index  # noqa: E402
 from coverage_ledger import bind_test_case  # noqa: E402
 
 STAMP = '2026-11-25T08:00:00+08:00'
@@ -137,6 +138,7 @@ MODULE_OWNERSHIP = {
             'assets/document-expression/scripts/expression_readiness.py',
             'assets/document-expression/scripts/expression_store.py',
             'assets/document-expression/scripts/expression_visuals.py',
+            'docs/design/document-expression.md',
         ],
         public=[
             'assets/document-expression/scripts/document_expression_api.py',
@@ -281,6 +283,9 @@ UI_CONFIG_FILES = (
     'ui/inspector/tsconfig.test.json',
     'ui/inspector/vite.config.ts',
 )
+CONTROLLED_DESIGN_DOCS = (
+    'docs/design/document-expression.md',
+)
 UI_SOURCE_SUFFIXES = ('.ts', '.tsx', '.js', '.jsx', '.css')
 BLIND_SCAN_EXCLUDED_PARTS = frozenset({
     '.git', '__pycache__', '.boundwright', 'node_modules', 'dist', 'dist-test', '.pnpm-store',
@@ -329,7 +334,7 @@ def verify_repo_blind_scan_coverage(workspace: Path = ROOT, *, ownership: dict |
                 continue
             if p.suffix.lower() in UI_SOURCE_SUFFIXES:
                 disk_code_files.add(p.relative_to(ws).as_posix())
-    for rel_cfg in UI_CONFIG_FILES:
+    for rel_cfg in (*UI_CONFIG_FILES, *CONTROLLED_DESIGN_DOCS):
         if (ws / rel_cfg).is_file():
             disk_code_files.add(rel_cfg)
 
@@ -347,7 +352,12 @@ def verify_repo_blind_scan_coverage(workspace: Path = ROOT, *, ownership: dict |
                 invalid_public.append(f'{mid}:{pub}')
 
     unclaimed_code = sorted(disk_code_files - declared_owned)
-    missing_owned = sorted(p for p in declared_owned if p not in disk_code_files or not (ws / p).is_file())
+    missing_owned = sorted(
+        p
+        for p in declared_owned
+        if (p not in disk_code_files or not (ws / p).is_file())
+        and not (p in CONTROLLED_DESIGN_DOCS and not (ws / p).is_file())
+    )
 
     tests_root = ws / 'tests'
     disk_test_dirs: set[str] = set()
@@ -508,7 +518,11 @@ def verify_clean_naming_and_versions(workspace: Path = ROOT) -> dict:
 
 def build_investigation_bundle(workspace: Path) -> dict:
     """生成锚定本仓库真实源码 SHA-256 与 Python+TS/Playwright 双栈画像的模块 1 调查包。"""
-    all_controlled = sorted({p for cfg in MODULE_OWNERSHIP.values() for p in cfg['owned']})
+    all_controlled = [
+        p
+        for p in sorted({p for cfg in MODULE_OWNERSHIP.values() for p in cfg['owned']})
+        if p not in CONTROLLED_DESIGN_DOCS or (workspace / p).is_file()
+    ]
     extra_configs = [
         rel
         for rel in (
@@ -518,7 +532,6 @@ def build_investigation_bundle(workspace: Path) -> dict:
             'mcp_config.json',
             'hooks.json',
             'skills/bw/SKILL.md',
-            'docs/design/document-expression.md',
         )
         if (workspace / rel).is_file()
     ]
@@ -612,12 +625,15 @@ def build_investigation_bundle(workspace: Path) -> dict:
         _entry('prof-playwright', 'selection', 'Playwright Chromium 多视口离线渲染核验', 'ui/inspector', role='development'),
     ]
     doc_expr_read = read_id_by_path.get('docs/design/document-expression.md')
+    doc_expr_file = workspace / 'docs/design/document-expression.md'
+    doc_expr_text = doc_expr_file.read_text(encoding='utf-8') if doc_expr_file.is_file() else ''
+    has_stale_doc_expr = ('默认首屏项目理解' in doc_expr_text) or ('首屏 `understanding` 视图' in doc_expr_text)
     obs_list = [
         dict(id='obs-self-1', statement='模块 1–5 后端脚本全部基于 Python 3 标准库，ui/inspector 编译为单文件模板。',
              scope='bw-root:.', readRefs=['read-1'], validity='current'),
     ]
     obs_refs = ['obs-self-1']
-    if doc_expr_read:
+    if doc_expr_read and has_stale_doc_expr:
         obs_list.append(dict(
             id='obs-doc-expr-ui',
             statement='设计文档记载把关台默认首屏打开独立的项目理解对照页。',
@@ -712,6 +728,8 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
         validity=dict(status='current', reason=''), inputRef=None, sourceRefs=[],
     )
     has_doc_expr_obs = any(o['id'] == 'obs-doc-expr-ui' for o in inv_bundle.get('observations', ()))
+    present_paths = {m['path'] for m in inv_bundle.get('materials', ()) if m.get('path')}
+    owned_for = lambda cfg: [p for p in cfg['owned'] if p not in CONTROLLED_DESIGN_DOCS or p in present_paths]
     inv_src = dict(
         id='inv-bw-code', kind='investigation', actor='模块 1 本仓自举调查包', date=STAMP, scope=scope,
         statement='本仓模块 Python 脚本与 ui/inspector TypeScript 源码全文读取核对。',
@@ -783,7 +801,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
                 basis='按五模块单向制品交接与离线前端独立构建边界划分',
                 status='agreed',
                 sourceRefs=['owner-bw', 'inv-bw-code'],
-                codeMapping=list(cfg['owned']),
+                codeMapping=owned_for(cfg),
                 relatedModuleIds=[],
             )
             for mid, cfg in MODULE_OWNERSHIP.items()
@@ -1509,7 +1527,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
             dict(
                 id=f'unit-{mid}',
                 moduleId=mid,
-                paths=list(cfg['owned']),
+                paths=owned_for(cfg),
                 symbols=[Path(p).stem for p in cfg['public']],
                 sourceRefs=[inv_ref],
             )
@@ -1747,68 +1765,102 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
     # 非破坏性纳管本仓既有真实原生单测与契约测试用例（Tier 1 / Tier 2 / Tier 3）
     t1_bindings = {
         # atomic-snapshot-commit
-        'tier1:atomic-snapshot-commit#a-pass': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish'),
+        'tier1:atomic-snapshot-commit#a-pass': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish', 'save(self.root, directory, *example(), 0)'),
         'tier1:atomic-snapshot-commit#a-conflict': ('tests/understanding-model/test_store.py', 'StoreTests.test_precheck_revision_or_identity_conflict_aborts'),
         'tier1:atomic-snapshot-commit#a-busy': ('tests/understanding-model/test_store.py', 'StoreTests.test_writer_lock_busy_forbidden'),
         'tier1:atomic-snapshot-commit#a-no-orphan': ('tests/understanding-model/test_store.py', 'StoreTests.test_orphan_snapshot_without_pointer_forbidden'),
-        'tier1:atomic-snapshot-commit#a-written': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish'),
+        'tier1:atomic-snapshot-commit#a-written': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish', 'load_files(self.root, directory'),
         'tier1:atomic-snapshot-commit#a-verified': ('tests/understanding-model/test_store.py', 'StoreTests.test_corruption_detected'),
-        'tier1:atomic-snapshot-commit#a-sealed': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish'),
-        'tier1:atomic-snapshot-commit#a-stage-err': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish'),
-        'tier1:atomic-snapshot-commit#a-pub-err': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish'),
-        'tier1:atomic-snapshot-commit#a-published': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish'),
+        'tier1:atomic-snapshot-commit#a-sealed': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish', 'handoff.md'),
+        'tier1:atomic-snapshot-commit#a-stage-err': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish', 'RuntimeError'),
+        'tier1:atomic-snapshot-commit#a-pub-err': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish', 'before_publish=interrupt'),
+        'tier1:atomic-snapshot-commit#a-published': ('tests/understanding-model/test_store.py', 'StoreTests.test_roundtrip_and_interrupted_publish', 'revision'),
         # evidence-reanchor-lifecycle
-        'tier1:evidence-reanchor-lifecycle#r-refactor': ('tests/understanding-model/test_model.py', 'ChangeTests.test_reanchor_keeps_confirmation_for_pure_refactor'),
-        'tier1:evidence-reanchor-lifecycle#r-reanchor': ('tests/understanding-model/test_model.py', 'ChangeTests.test_reanchor_keeps_confirmation_for_pure_refactor'),
+        'tier1:evidence-reanchor-lifecycle#r-refactor': ('tests/understanding-model/test_model.py', 'ChangeTests.test_reanchor_keeps_confirmation_for_pure_refactor', 'posts-kernel'),
+        'tier1:evidence-reanchor-lifecycle#r-reanchor': ('tests/understanding-model/test_model.py', 'ChangeTests.test_reanchor_keeps_confirmation_for_pure_refactor', 'reanchor_successors'),
         'tier1:evidence-reanchor-lifecycle#r-block-unanchored': ('tests/repo-hardening/test_store_and_precheck.py', 'StoreAndPrecheckTests.test_source_sha256_drift_blocks_plan_and_save'),
         'tier1:evidence-reanchor-lifecycle#r-revise': ('tests/understanding-model/test_model.py', 'ChangeTests.test_semantic_revision_resets_review_and_marks_impacts'),
         'tier1:evidence-reanchor-lifecycle#r-impact': ('tests/document-expression/test_lifecycle.py', 'LifecycleAndDiffTests.test_saved_recovery_revision_impact_and_reanchor_non_disruption'),
         'tier1:evidence-reanchor-lifecycle#r-confirm': ('tests/understanding-model/test_model.py', 'ReviewTests.test_review_binding_and_in_place_change'),
         'tier1:evidence-reanchor-lifecycle#r-retire': ('tests/understanding-model/test_store.py', 'StoreTests.test_reanchor_survives_store'),
         # governance-approval-sync
-        'tier1:governance-approval-sync#g-approve': ('tests/document-expression/test_governance.py', 'DecisionTests.test_owner_chooses_l2_and_l0'),
-        'tier1:governance-approval-sync#g-defer': ('tests/document-expression/test_governance.py', 'DecisionTests.test_owner_chooses_l2_and_l0'),
-        'tier1:governance-approval-sync#g-draft-block': ('tests/repo-hardening/test_store_and_precheck.py', 'StoreAndPrecheckTests.test_draft_and_needs_review_modules_are_blocked'),
+        'tier1:governance-approval-sync#g-approve': ('tests/document-expression/test_governance.py', 'DecisionTests.test_owner_chooses_l2_and_l0', 'approved'),
+        'tier1:governance-approval-sync#g-defer': ('tests/document-expression/test_governance.py', 'DecisionTests.test_owner_chooses_l2_and_l0', 'deferred'),
+        'tier1:governance-approval-sync#g-draft-block': ('tests/repo-hardening/test_store_and_precheck.py', 'StoreAndPrecheckTests.test_draft_and_needs_review_modules_are_blocked', 'draft'),
         'tier1:governance-approval-sync#g-digest-drift': ('tests/document-expression/test_governance.py', 'DecisionTests.test_stale_decision_needs_review'),
-        'tier1:governance-approval-sync#g-stale-block': ('tests/repo-hardening/test_store_and_precheck.py', 'StoreAndPrecheckTests.test_draft_and_needs_review_modules_are_blocked'),
-        'tier1:governance-approval-sync#g-reapprove': ('tests/document-expression/test_governance.py', 'DecisionTests.test_owner_chooses_l2_and_l0'),
+        'tier1:governance-approval-sync#g-stale-block': ('tests/repo-hardening/test_store_and_precheck.py', 'StoreAndPrecheckTests.test_draft_and_needs_review_modules_are_blocked', 'needs-review'),
+        'tier1:governance-approval-sync#g-reapprove': ('tests/document-expression/test_governance.py', 'DecisionTests.test_owner_chooses_l2_and_l0', 'seamExtraction'),
         'tier1:governance-approval-sync#g-verify-seal': ('tests/repo-hardening/test_router_and_cli.py', 'RouterAndCliLifecycleTests.test_minimal_routing_escalation_and_cli_blocks_without_runtime_receipt'),
         # skill-mount-and-onboarding
-        'tier1:skill-mount-and-onboarding#m-install': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_coexist_with_third_party_skills_portable_links_and_clean_uninstall'),
-        'tier1:skill-mount-and-onboarding#m-conflict': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked'),
-        'tier1:skill-mount-and-onboarding#m-no-clobber': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked'),
-        'tier1:skill-mount-and-onboarding#m-reinstall': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked'),
-        'tier1:skill-mount-and-onboarding#m-uninstall': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_coexist_with_third_party_skills_portable_links_and_clean_uninstall'),
+        'tier1:skill-mount-and-onboarding#m-install': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_coexist_with_third_party_skills_portable_links_and_clean_uninstall', 'installed'),
+        'tier1:skill-mount-and-onboarding#m-conflict': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked', 'handwritten user skill'),
+        'tier1:skill-mount-and-onboarding#m-no-clobber': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked', 'uninstall_skills'),
+        'tier1:skill-mount-and-onboarding#m-reinstall': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_unmanaged_conflict_and_hand_edited_managed_file_are_blocked', 'managed_md'),
+        'tier1:skill-mount-and-onboarding#m-uninstall': ('tests/onboarding-and-distribution/test_installer.py', 'SkillAndPluginInstallerTests.test_coexist_with_third_party_skills_portable_links_and_clean_uninstall', 'uninstalled'),
         # action-intent-lifecycle
         'tier1:action-intent-lifecycle#i-start-run': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_scope_quickstart_intent_atomic_roundtrip_and_cli_apply'),
-        'tier1:action-intent-lifecycle#i-drift-block': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
-        'tier1:action-intent-lifecycle#i-no-unverified-apply': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
-        'tier1:action-intent-lifecycle#i-rebind-run': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
-        'tier1:action-intent-lifecycle#i-no-blind-exec': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution'),
-        'tier1:action-intent-lifecycle#i-complete': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
-        'tier1:action-intent-lifecycle#i-no-unverified-seal': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events'),
+        'tier1:action-intent-lifecycle#i-drift-block': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution', 'blocked-baseline'),
+        'tier1:action-intent-lifecycle#i-no-unverified-apply': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution', 'BaselineMismatchError'),
+        'tier1:action-intent-lifecycle#i-rebind-run': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution', '--rebind-baseline'),
+        'tier1:action-intent-lifecycle#i-no-blind-exec': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_branch_or_source_baseline_mismatch_blocks_blind_execution', 'self.assertEqual(1, code)'),
+        'tier1:action-intent-lifecycle#i-complete': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events', 'intent.completed'),
+        'tier1:action-intent-lifecycle#i-no-unverified-seal': ('tests/onboarding-and-distribution/test_intent_store_and_apply.py', 'IntentStoreAndApplyTests.test_clarify_understanding_and_governance_implementation_intents_with_live_events', 'executionPacket'),
         # git-branch-slot-sync
-        'tier1:git-branch-slot-sync#b-hot-swap': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges'),
-        'tier1:git-branch-slot-sync#b-slot-ready': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges'),
+        'tier1:git-branch-slot-sync#b-hot-swap': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges', 'switched-clean'),
+        'tier1:git-branch-slot-sync#b-slot-ready': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges', 'read_active_branch_pointer'),
         'tier1:git-branch-slot-sync#b-dirty': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_hand_editing_controlled_and_l0_protected_files_emits_drift_and_violation'),
-        'tier1:git-branch-slot-sync#b-sync-dirty': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check'),
-        'tier1:git-branch-slot-sync#b-diverge': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges'),
-        'tier1:git-branch-slot-sync#b-freeze-mutation': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check'),
-        'tier1:git-branch-slot-sync#b-sync-diverged': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check'),
+        'tier1:git-branch-slot-sync#b-sync-dirty': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check', 'agent.progress'),
+        'tier1:git-branch-slot-sync#b-diverge': ('tests/onboarding-and-distribution/test_branch_slots_and_watcher.py', 'BranchSlotsAndWatcherTests.test_switch_between_cached_branches_hot_swaps_and_unsynced_branch_diverges', 'diverged'),
+        'tier1:git-branch-slot-sync#b-freeze-mutation': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check', 'X-BW-CSRF-Token'),
+        'tier1:git-branch-slot-sync#b-sync-diverged': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_csrf_origin_host_guards_sse_events_and_offline_export_check', 'git.changed'),
         'tier1:git-branch-slot-sync#b-stop': ('tests/onboarding-and-distribution/test_live_server.py', 'LiveBlueprintServerTests.test_idempotent_daemon_reuse_and_clean_stop'),
         # sanitized-feedback-pipeline
         'tier1:sanitized-feedback-pipeline#f-ignore-domain': ('tests/issue-feedback/test_fault_classifier.py', 'FaultClassifierTests.test_domain_gap_drift_counterexample_gate_and_user_errors_are_blocked'),
         'tier1:sanitized-feedback-pipeline#f-no-unconsented-send': ('tests/issue-feedback/test_consent_store.py', 'ConsentStoreTests.test_default_off_without_creating_files'),
         'tier1:sanitized-feedback-pipeline#f-begin-scrub': ('tests/issue-feedback/test_consent_store.py', 'ConsentStoreTests.test_grant_switch_modes_and_revoke'),
-        'tier1:sanitized-feedback-pipeline#f-breach-abort': ('tests/issue-feedback/test_scrubber_adversarial.py', 'ScrubberAdversarialTests.test_adversarial_single_residual_token_triggers_hard_circuit_breaker'),
-        'tier1:sanitized-feedback-pipeline#f-no-raw-bypass': ('tests/issue-feedback/test_scrubber_adversarial.py', 'ScrubberAdversarialTests.test_adversarial_single_residual_token_triggers_hard_circuit_breaker'),
+        'tier1:sanitized-feedback-pipeline#f-breach-abort': ('tests/issue-feedback/test_scrubber_adversarial.py', 'ScrubberAdversarialTests.test_adversarial_single_residual_token_triggers_hard_circuit_breaker', 'ScrubbingBreachError'),
+        'tier1:sanitized-feedback-pipeline#f-no-raw-bypass': ('tests/issue-feedback/test_scrubber_adversarial.py', 'ScrubberAdversarialTests.test_adversarial_single_residual_token_triggers_hard_circuit_breaker', 'self.assertNotIn(injected'),
         'tier1:sanitized-feedback-pipeline#f-scrub-pass': ('tests/issue-feedback/test_scrubber_stage_a.py', 'ScrubberStageATests.test_stage_a_strips_exception_message_paths_and_remaps_topology'),
         'tier1:sanitized-feedback-pipeline#f-submit-or-dedup': ('tests/issue-feedback/test_issue_reporter.py', 'IssueReporterTests.test_auto_submit_creates_issue_then_hits_local_cooldown'),
         'tier1:sanitized-feedback-pipeline#f-offline-outbox': ('tests/issue-feedback/test_issue_reporter.py', 'IssueReporterTests.test_unauthenticated_or_offline_falls_back_to_local_outbox'),
         'tier1:sanitized-feedback-pipeline#f-replay-ratchet': ('tests/crowdsourced-regressions/test_crowdsourced_cases.py', 'CrowdsourcedRegressionTests.test_all_ingested_crowdsourced_cases_replay_cleanly'),
     }
-    for tid, (tfile, cname) in t1_bindings.items():
-        adopt_existing_test(manifest, target_id=tid, test_file=tfile, case_name=cname, workspace_root=workspace)
+    for tid, binding in t1_bindings.items():
+        tfile, cname = binding[0], binding[1]
+        sub_tok = binding[2] if len(binding) > 2 else None
+        adopt_existing_test(
+            manifest,
+            target_id=tid,
+            test_file=tfile,
+            case_name=cname,
+            workspace_root=workspace,
+            subcase_token=sub_tok,
+        )
+
+    self_bootstrap_guards = [
+        dict(
+            guardId='guard-repo-hardening-watched-path-router',
+            moduleId='repo-hardening',
+            status='active',
+            watchedPaths=['assets/repo-hardening/scripts/regression_router.py'],
+            scenario='同模块多源文件防线在 Radius 1 局部改动下按受保护路径精确唤醒',
+            reason='修改 regression_router.py 时必须实跑源文件级防线过滤单测，同时避免无关内部文件改动陪跑全部历史防线',
+            boundTestFile='tests/repo-hardening/test_router_and_cli.py',
+            boundCaseName='RouterAndCliLifecycleTests.test_file_level_watched_paths_regression_guard_routing',
+            command='python3 -m unittest tests/repo-hardening/test_router_and_cli.py',
+            createdAt=STAMP,
+            updatedAt=STAMP,
+        ),
+    ]
+    existing_guards = {
+        g['guardId']: g
+        for g in manifest['coverageLedger'].get('regressionGuards', ())
+        if isinstance(g, dict) and g.get('guardId')
+    }
+    for g in self_bootstrap_guards:
+        existing_guards[g['guardId']] = g
+    manifest['coverageLedger']['regressionGuards'] = [existing_guards[k] for k in sorted(existing_guards)]
+    _sync_manifest_guard_index(manifest, workspace)
 
     t2_boundary_specs = {
         'rel-m0-to-m1': ('tests/onboarding-and-distribution/test_quickstart.py', 'ScopedQuickstartTests.test_nested_focus_partitions_siblings_into_peripheral_and_blocks_out_of_scope_edits'),

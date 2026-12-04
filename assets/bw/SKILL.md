@@ -18,7 +18,7 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
    ```sh
    bw workpack show <name> --workspace . --json
    ```
-   读取返回的 `stage`（`assess` / `spec` / `build` / `verify` / `done`）、`adapter`（`openspec` / `builtin`）、`location`、`gateStatus`、`blockers`、`impactModuleIds` 与 `confirmedRationale`，严格进入下方「工作包四阶段 SDD + TDD 执行规程」，**绝不跨阶段抢跑**！
+   读取返回的 `stage`（`assess` / `spec` / `build` / `verify` / `done`）、`kind`、`fixMode`（`standard` / `escaped` / `post-hoc`）、`adapter`（`openspec` / `builtin`）、`location`、`gateStatus`、`blockers`、`impactModuleIds`、`confirmedRationale`、`painPoint`、`attachments` 与 `relations`，严格进入下方「工作包四阶段 SDD + TDD 执行规程」，**绝不跨阶段抢跑，严禁遇门禁或白名单阻断时擅自调用 `bw workpack new` 裂变创建新工作包，也严禁在评估与规格阶段主动预加载或逐条核对模块历史 `regressionGuards` 回归防线清单（保持事前零打扰）**！
 3. **若用户输入包含 `/bw apply <intent-id>`（如 `ACT-0001`）**：立即先在目标仓库根目录运行：
    ```sh
    bw apply <intent-id> --workspace . --json
@@ -42,10 +42,11 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
    - **定性与动刀分离（全程不改业务文件）**：对齐会话只回写 `.boundwright/` 下的工作记录、理解模型与蓝图快照，**严禁新增、修改或删除业务仓库中的任何文档或源码文件**。若本轮判定产生了过期文档或旧方案残留代码，收尾时主动询问负责人是否创建对应的清理工作包（`bw workpack new --kind fix --title "..." --module <id> --workspace .`），交由受控工作包门禁执行实际删改。
 
 0b. **工作包四阶段 SDD + TDD 执行规程（`/bw workpack <name>`）**
-   - **`assess`（影响评估）**：仅编写或修订评估文档（`adapter == "builtin"` 写 `<location>/brief.md`；`adapter == "openspec"` 写 `openspec/changes/<name>/proposal.md`），明确改动目标、波及模块（用反引号标注模块 ID）、涉及状态流转与主要风险，并对照 `bw workpack show --json` 返回的 `confirmedRationale` **明确写出本次改动与所涉模块已确认方案 / 设计的符合性**。若改动意图与已确认设计相悖，**必须立即停下提示先走 `/bw clarify <模块>` 更新设计脉络并经负责人确认**，未对齐前严禁进入规格阶段；符合时写完评估文档后**立即停下**，请用户在演进看板点击「确认范围」或运行 `bw workpack confirm <name> --gate scope --workspace .`，未确认前严禁起草规格或改业务代码。
-   - **`spec`（规格设计）**：编写目标业务规则、流转变化、验收标准与测试先行任务清单（内置模式维护 `<location>/spec.md` 与 `<location>/tasks.md`；`adapter == "openspec"` 时可配合 `/openspec-propose` 或 `/openspec-update-change` 技能维护 `specs/**/spec.md`、`design.md` 与 `tasks.md`）。写完后**立即停下**等待用户点击「确认规格」（或 `bw workpack confirm <name> --gate spec --workspace .`）；若确认后再次修改规格文档，门禁会自动回退为待确认，须重新确认后才可继续施工。
-   - **`build`（测试与施工，严格测试先行）**：若 `blockers` 含 `基准已变化`，先停手请用户同步分支或重绑基准。仅在工作包允许路径内修改（`adapter == "openspec"` 时可配合 `/openspec-apply-change` 按序推进）：**必须先新增或更新覆盖目标规则的失败测试**，运行 `bw record-run --workspace . --workpack <name>`（或附加 `--command "<测试命令>"`）记录**红灯回执**；随后完成业务实现并再次运行同一测试记录**绿灯回执**，同步将 `tasks.md` 对应项勾选为 `- [x]`。
-   - **`verify`（固化验收）**：按需读 [仓库硬化规程](../repo-hardening/SKILL.md) 与 [蓝图表达规程](../document-expression/SKILL.md)，执行最小回归路由并实跑封存（`bw route --workspace . && bw record-run --workspace . --workpack <name>`），更新模型与最新蓝图快照后运行 `bw workpack complete <name> --workspace . --json`（最小回归通过 + 新快照 + 零回退方予归档；`adapter == "openspec"` 归档后可衔接 `/openspec-archive-change`）。
+   - **`assess`（影响评估 / 漏测单门禁复盘）**：结合 `painPoint` 痛点原声并按需查看 `attachments` 中的现场截图，仅编写或修订评估文档（`adapter == "builtin"` 写 `<location>/brief.md`；`adapter == "openspec"` 写 `openspec/changes/<name>/proposal.md`），明确改动目标、波及模块（用反引号标注模块 ID）、涉及状态流转与主要风险，并对照 `bw workpack show --json` 返回的 `confirmedRationale` **明确写出本次改动与所涉模块已确认方案 / 设计的符合性**（**严禁预加载历史 `regressionGuards` 列表**）。若改动意图与已确认设计相悖，**必须立即停下提示先走 `/bw clarify <模块>` 更新设计脉络并经负责人确认**；当 `fixMode == "escaped"`（真实场景漏测快车道）时，将评估与规格合并为一页精简「漏测复盘说明」（复现现象、宏观流转/契约回写 vs 代码级防线分流归类、修复与防线要点），写完后**立即停下**请用户点击「确认复盘并开工」（或运行 `bw workpack confirm <name> --gate scope --workspace .`），**仅需人工确认 1 次即直达 `build`**；常规工作包写完评估后停下等待「确认范围」。
+   - **`spec`（规格设计，单门禁快车道自动跳过）**：对常规 `feature` / `fix(standard)` / `harden` 工作包，编写目标业务规则、流转变化、验收标准与测试先行任务清单（内置模式维护 `<location>/spec.md` 与 `<location>/tasks.md`；`adapter == "openspec"` 时可配合 `/openspec-propose` 或 `/openspec-update-change` 技能维护 `specs/**/spec.md`、`design.md` 与 `tasks.md`）。写完后**立即停下**等待用户点击「确认规格」（或 `bw workpack confirm <name> --gate spec --workspace .`）；若确认后再次修改规格或复盘文档，门禁会自动回退为待确认。
+   - **`build`（测试与施工，按场景差异化先红后绿）**：若 `blockers` 含 `基准已变化` 或 `等待前置工作包`，先停手请用户同步分支或待前置工作包完成。仅在工作包允许路径内修改（`adapter == "openspec"` 时可配合 `/openspec-apply-change` 按序推进）；**若施工中遇到写前门禁拦截或发现还需修改其他关联模块，严禁擅自调用 `bw workpack new` 裂变新工作包**，必须停下引导负责人在**当前工作包**原地增补影响范围并重新确认范围/规格门禁（保留既有任务与红绿记录）。对 `feature`、常规 `fix` 与真实漏测 `fix --escaped`，**必须先调用真实待测业务入口编写复现/失败单测并运行 `bw record-run --workspace . --workpack <name>`（或附加 `--command "<测试命令>"`）记录前置红灯回执（严禁写裸 `assert False` 伪造红灯），再修改业务代码跑通绿灯回执**；对 `harden` 与热修事后补录 `fix --post-hoc`，免除前置红灯要求，以强断言单测与绿灯回执把关。若实跑失败回执附带 `triggeredGuards`，按其中唤醒的历史触发场景与防护原因修复，同步将 `tasks.md` 对应项勾选为 `- [x]`。
+   - **`verify`（固化验收与漏测资产双轨入账）**：按需读 [仓库硬化规程](../repo-hardening/SKILL.md) 与 [蓝图表达规程](../document-expression/SKILL.md)，执行最小回归路由并实跑封存（`bw route --workspace . && bw record-run --workspace . --workpack <name>`）。若为 `fix --escaped`：宏观状态/契约遗漏回写理解模型并刷新蓝图快照；局部数据边界或 I/O 壳层踩坑通过 `bw guard add --workpack <name> --module <id> --watch <path>...` 登记代码级回归防线（不污染状态图）。随后运行 `bw workpack complete <name> --workspace . --json`（最小回归通过 + 资产入账/新快照 + 零回退方予归档；`adapter == "openspec"` 归档后可衔接 `/openspec-archive-change`）。
+   - **线上紧急热修事后补录路由**：若开发者已完成线上紧急热修提交，无需回退代码重走前置审批，直接运行 `bw guard add --post-hoc --module <id> --watch <path>... --test-file <file> --case <case> --scenario "..." --reason "..." --workspace .`（或立项 `bw workpack new --kind fix --post-hoc`），核验强断言并实跑通过后直接记入回归防线账本。
    - **受控执行独立意图单（`/bw apply <intent-id>`）**：`scope-quickstart` 衔接第 1 条极速破冰；`clarify-understanding` 自动回写无主实现澄清或设计脉络决策并重算蓝图；`approve-and-harden` / `implement-solutions` 限定在 `allowedPaths` 内施工，完成后执行 `bw apply <intent-id> --complete --workspace .`。
 
 1. **单模块极速破冰（首次接入存量仓库默认推荐，`stage == "uninitialized"` 或 `"quickstart-ready"`）**
@@ -79,7 +80,8 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
 | --- | --- |
 | 一键自举挂载并注册当前仓库 | `bw bootstrap --workspace . --auto-host` |
 | 启动/复用本机实时筑界操作台服务 | `bw serve --workspace .` |
-| 立项 / 查看 / 确认 / 验收工作包 | `bw workpack new\|list\|show\|confirm\|complete --workspace .` |
+| 立项 / 查看 / 确认 / 验收 / 合并关闭工作包 | `bw workpack new\|list\|show\|context\|confirm\|complete\|archive --workspace .`（漏测快修加 `--escaped`，合并用 `archive --into <target>`） |
+| 登记 / 查询 / 合并 / 重锚回归防线 | `bw guard add\|list\|merge\|reanchor\|retire --workspace .`（热修补录加 `--post-hoc`） |
 | 查看待确认设计脉络 / 提交对齐决策 | `bw rationale list --pending --json` / `bw rationale resolve --file <json>` |
 | 记录工作包红绿测试与最小回归回执 | `bw record-run --workspace . --workpack <name>` |
 | 受控执行蓝图结构化意图单 | `bw apply <intent-id> --workspace .` |

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { IrStateMachine, OrphanTodo, WorkpackOrigin } from '../types';
+import type { IrStateMachine, OrphanTodo, WorkpackFixMode, WorkpackOrigin } from '../types';
 import type { RuntimeMode } from '../runtime/types';
 import type { Brief } from '../presentation/brief';
 import { humanText } from '../presentation/copy';
@@ -32,6 +32,7 @@ interface BriefPanelProps {
   onCreateWorkpack: (input: {
     title: string;
     kind: WorkpackDraft['kind'];
+    fixMode?: WorkpackFixMode | null;
     origin: WorkpackOrigin;
   }) => Promise<{ readOnly?: boolean; command?: string; message?: string; error?: string }>;
   onClarifyOrphan?: (
@@ -307,6 +308,11 @@ export function BriefPanel({
             </span>
             <span className="bw-body-text">{brief.hardening.scope}</span>
           </div>
+          {brief.hardening.guardNote && (
+            <p className="bw-muted-note" data-hardening-guards>
+              {brief.hardening.guardNote}
+            </p>
+          )}
         </section>
 
         {/* 第 4 层：关联动态 */}

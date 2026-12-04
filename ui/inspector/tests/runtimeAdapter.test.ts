@@ -61,6 +61,18 @@ describe('8.1 runtime adapters 工作包读写、订阅与离线只读行为', (
     assert.equal(created.workpack, undefined);
     assert.match(created.command || '', /^bw workpack new --title "修复审核绕过" --kind fix --module posts/);
 
+    const createdEscaped = await rt.createWorkpack({
+      title: '修复优惠券拆单尾差',
+      kind: 'fix',
+      fixMode: 'escaped',
+      origin: { moduleIds: ['posts'], refs: [], summary: '' },
+    });
+    assert.equal(createdEscaped.readOnly, true);
+    assert.equal(
+      createdEscaped.command,
+      'bw workpack new --title "修复优惠券拆单尾差" --kind fix --escaped --module posts',
+    );
+
     // 确认门禁：只读提示 + 可复制 bw workpack confirm 命令
     const confirmed = await rt.confirmWorkpack('fix-diet-write', 'scope');
     assert.equal(confirmed.readOnly, true);
@@ -305,5 +317,140 @@ describe('8.1 runtime adapters 工作包读写、订阅与离线只读行为', (
     const ratFallback = await mcp.launchRationaleAlignment(['posts']);
     assert.equal(ratFallback.launched, false);
     assert.equal(ratFallback.shortCommand, '/bw clarify posts');
+  });
+
+  it('McpAppAdapter 在 visibilitychange 切回可见时立即同步状态，且归档与上下文更新贯通三大适配器', async () => {
+    // 1) StaticHtmlAdapter 归档与补充上下文只读命令
+    const staticRt = new StaticHtmlAdapter({
+      ir: sampleIr,
+      config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] },
+    }) as unknown as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    assert.equal(typeof staticRt.archiveWorkpack, 'function');
+    assert.equal(typeof staticRt.updateWorkpackContext, 'function');
+    const roArch = await staticRt.archiveWorkpack('wp-old', {
+      resolution: 'superseded',
+      supersededBy: 'wp-target',
+    });
+    assert.equal(roArch.readOnly, true);
+    assert.equal(roArch.command, 'bw workpack archive wp-old --into wp-target');
+
+    // 2) LiveServiceAdapter 转发 /context 与 /archive
+    const livePaths: string[] = [];
+    const wp = makeSampleWorkpack();
+    const liveRt = new LiveServiceAdapter(
+      { ir: sampleIr, config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] } },
+      {
+        mode: 'live',
+        async request<T>(path: string): Promise<T> {
+          livePaths.push(path);
+          return { status: 'ok', workpack: { ...wp, stage: 'done' }, workpacks: [{ ...wp, stage: 'done' }] } as unknown as T;
+        },
+        subscribe: () => () => {},
+      },
+    ) as unknown as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    await liveRt.updateWorkpackContext('fix-diet-write', { painPoint: '补充复现路径' });
+    await liveRt.archiveWorkpack('fix-diet-write', { resolution: 'cancelled', reason: '已由重构覆盖' });
+    assert.deepEqual(livePaths, [
+      '/api/workpacks/fix-diet-write/context',
+      '/api/workpacks/fix-diet-write/archive',
+    ]);
+
+    // 3) McpAppAdapter visibilitychange 即时拉取 + 门禁/正文/归档指纹变更推送
+    let currentWpState: Record<string, unknown> = {
+      ...wp,
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      assessText: '',
+    };
+    let getStateCount = 0;
+    const mcpToolCalls: string[] = [];
+    const mockClient: McpAppClientLike = {
+      ontoolinput: null,
+      ontoolresult: null,
+      onhostcontextchanged: null,
+      async connect() {},
+      async callServerTool(params) {
+        mcpToolCalls.push(params.name);
+        if (params.name === 'bw_get_state') {
+          getStateCount += 1;
+          return {
+            structuredContent: {
+              workspace: '/repo/alpha',
+              payload: {
+                ir: sampleIr,
+                config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] },
+              },
+              gitSync: null,
+              intents: [],
+              workpacks: [currentWpState],
+              recentEvents: [],
+              blueprintDiff: null,
+            },
+          };
+        }
+        if (params.name === 'bw_update_workpack' || params.name === 'bw_archive_workpack') {
+          return {
+            structuredContent: {
+              status: 'ok',
+              workpack: { ...wp, stage: 'done' },
+              workpacks: [{ ...wp, stage: 'done' }],
+            },
+          };
+        }
+        throw new Error(`unexpected ${params.name}`);
+      },
+      async sendMessage() {
+        return {};
+      },
+    };
+
+    const listeners: Record<string, Array<() => void>> = {};
+    const prevDoc = (globalThis as Record<string, unknown>).document;
+    const fakeDoc = {
+      visibilityState: 'hidden',
+      addEventListener(ev: string, fn: () => void) {
+        (listeners[ev] ||= []).push(fn);
+      },
+      removeEventListener(ev: string, fn: () => void) {
+        listeners[ev] = (listeners[ev] || []).filter((x) => x !== fn);
+      },
+    };
+    (globalThis as Record<string, unknown>).document = fakeDoc;
+    try {
+      const mcp = new McpAppAdapter(
+        { ir: sampleIr, config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] } },
+        () => mockClient,
+      );
+      await mcp.connect();
+      assert.equal(getStateCount, 1);
+
+      const updates: Workpack[][] = [];
+      const unsub = mcp.subscribe((ev) => {
+        if (ev.type === 'workpack.updated') updates.push(ev.payload.workpacks);
+      });
+
+      // Agent 在后台写入了 assessText（updatedAt 假设相同精度或仅正文与门禁变化），切回面板可见立即拉取并触发更新
+      currentWpState = {
+        ...currentWpState,
+        docs: { assess: true, spec: false, tasks: false },
+        assessText: '# 影响评估\n完整正文内容',
+        gateStatus: { scope: 'confirmed', spec: 'pending' },
+      };
+      fakeDoc.visibilityState = 'visible';
+      for (const fn of listeners.visibilitychange || []) {
+        fn();
+      }
+      await new Promise((r) => setTimeout(r, 25));
+      assert.equal(getStateCount, 2);
+      assert.equal(updates.length, 1);
+
+      const dynMcp = mcp as unknown as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+      await dynMcp.updateWorkpackContext('fix-diet-write', { painPoint: '立项痛点' });
+      await dynMcp.archiveWorkpack('fix-diet-write', { resolution: 'superseded', supersededBy: 'wp-next' });
+      assert.ok(mcpToolCalls.includes('bw_update_workpack'));
+      assert.ok(mcpToolCalls.includes('bw_archive_workpack'));
+      unsub();
+    } finally {
+      (globalThis as Record<string, unknown>).document = prevDoc;
+    }
   });
 });

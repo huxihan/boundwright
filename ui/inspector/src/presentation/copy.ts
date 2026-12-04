@@ -3,17 +3,22 @@
  * 契约枚举名与「证明工具已校验」类套话。视图组件只展示经过本层处理的文字。
  */
 
-/** 源码位置：`path/to/file.py:12`、`file.ts:3-8`、带扩展名的相对路径与以 `/` 结尾的目录路径。 */
-export const CODE_REF_PATTERNS: RegExp[] = [
-  /`[^`]*`/g,
+const PATH_AND_LOCATION_PATTERNS: RegExp[] = [
   /[A-Za-z0-9_./-]+:\d+(?:-\d+)?/g,
   /(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,6}\b/g,
   /\b[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\/(?=[^A-Za-z0-9_.-]|$)/g,
+  /\b[A-Za-z0-9_-]+\.(?:py|ts|tsx|js|jsx|mjs|cjs|json|md|yaml|yml|toml|html|css|sh)\b/g,
+];
+
+/** 源码位置：`path/to/file.py:12`、`file.ts:3-8`、带扩展名的相对路径与以 `/` 结尾的目录路径。 */
+export const CODE_REF_PATTERNS: RegExp[] = [
+  /`[^`]*`/g,
+  ...PATH_AND_LOCATION_PATTERNS,
 ];
 
 /** 机器标识：需求 / 单元 / 意图单编号、`ref@版本`、`机#迁移`、提交哈希、契约枚举名与挡位代号。 */
 export const INTERNAL_ID_PATTERNS: RegExp[] = [
-  /\b(?:goal|unit|req|rule|scene|cand|input|claim|evidence|cluster|orphan|tr|sm|rationale)[:-][A-Za-z0-9_.:-]+/gi,
+  /\b(?:goal|unit|req|rule|scene|cand|input|claim|evidence|cluster|orphan|tr|sm|rationale|guard)[:-][A-Za-z0-9_.:-]+/gi,
   /\bACT-\d+\b/g,
   /\b[A-Za-z][A-Za-z0-9_-]*@\d+\b/g,
   /\b[A-Za-z0-9_-]+#[A-Za-z0-9_-]+\b/g,
@@ -51,8 +56,19 @@ function tidy(text: string): string {
     .trim();
 }
 
+/** 脱去成对反引号但保留词面，并清理尾部截断遗留的未闭合半截反引号片段（如 `` `OR… ``）。 */
+export function unwrapBackticksSafe(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/`([^`\n]*)`/g, '$1')
+    .replace(/`[A-Za-z0-9_./:-]*…\s*$/g, '…')
+    .replace(/`[^\s`]*$/g, '')
+    .replace(/`/g, '');
+}
+
 export function stripCodeRefs(text: string): string {
-  return tidy(applyAll(text || '', CODE_REF_PATTERNS));
+  const unwrapped = unwrapBackticksSafe(text || '');
+  return tidy(applyAll(unwrapped, PATH_AND_LOCATION_PATTERNS));
 }
 
 export function stripInternalIds(text: string): string {

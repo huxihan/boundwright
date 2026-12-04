@@ -130,6 +130,39 @@ describe('7.1 & 7.4 WorkbenchShell 双视图导航与 BriefPanel 四层简报渲
     assert.match(html, /完整核对表/);
     assert.match(html, /暂无进行中的工作/);
     assert.match(html, /转为修复工作包/);
+
+    // 模块纯核已过但跨模块壳层未实跑 + 沉淀历史防线计数
+    const modBrief = buildBrief(
+      {
+        ir,
+        workbench: {
+          hardening: {
+            posts: {
+              mode: 'active-hardening',
+              lastRunPassed: false,
+              lastRunAt: '2026-12-03T00:00:00Z',
+              coreVerified: true,
+              shellStatus: 'unverified',
+              activeGuardCount: 2,
+            },
+          },
+        },
+        workpacks: [],
+      },
+      { kind: 'module', moduleId: 'posts' },
+    );
+    const modHtml = renderToStaticMarkup(
+      <BriefPanel
+        brief={modBrief}
+        runtimeMode="live"
+        onClose={() => {}}
+        onCreateWorkpack={async () => ({})}
+      />,
+    );
+    assert.match(modHtml, /规则已理清/);
+    assert.match(modHtml, /核心逻辑单测已通过，但跨模块契约或外部环境验证尚未实跑/);
+    assert.match(modHtml, /data-hardening-guards[^>]*>已沉淀 2 条历史回归防线/);
+    assert.doesNotMatch(modHtml, /测试已固化/);
   });
 });
 
@@ -239,5 +272,353 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
     assert.match(html, /新增 2 处偏差/);
     // 绝不暴露内部执行边界编号 ACT-0099 / ACT-0088
     assert.doesNotMatch(html, /ACT-0099|ACT-0088/);
+  });
+
+  it('4.2 支持勾选「真实场景漏测」、单门禁「确认复盘并开工」、红灯唤醒防线原因展示与离线可复制命令', () => {
+    const escapedAssessWp: Workpack = {
+      contractVersion: '1.0',
+      name: 'fix-penny-escaped',
+      title: '修复拆单分摊尾差',
+      kind: 'fix',
+      fixMode: 'escaped',
+      adapter: 'builtin',
+      location: '.boundwright/workpacks/items/fix-penny-escaped',
+      origin: { moduleIds: ['posts'], refs: [], summary: '联调暴露尾差 0.01 元' },
+      stage: 'assess',
+      gates: { scope: null, spec: null },
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      docs: { assess: true, spec: false, tasks: false },
+      progress: { tasksDone: 0, tasksTotal: 0 },
+      evidence: { red: [], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      assessSummary: '分摊余数归入末笔子单，沉淀代码级回归防线。',
+      specSummary: '',
+      blockers: ['漏测复盘待确认'],
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: '2026-12-03T00:00:00Z',
+    };
+
+    const htmlSingleGate = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[escapedAssessWp]}
+        selectedWorkpackName="fix-penny-escaped"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{
+          mode: 'static',
+          canLaunchConversation: false,
+          canOpenWorkspaceFile: false,
+          hostKind: 'offline-html',
+        }}
+        initialCreatingOpen
+        initialNewKind="fix"
+        initialEscaped
+        initialNewTitle="修复退款并发尾差"
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: false, shortCommand: '/bw workpack fix-penny-escaped' })}
+        onSyncBranch={async () => {}}
+      />,
+    );
+
+    assert.match(htmlSingleGate, /data-escaped-checkbox/);
+    assert.match(htmlSingleGate, /真实场景漏测/);
+    assert.match(htmlSingleGate, /bw workpack new --title &quot;修复退款并发尾差&quot; --kind fix --escaped/);
+    assert.match(htmlSingleGate, /data-fix-mode-badge[^>]*>真实场景漏测</);
+    assert.match(htmlSingleGate, /确认复盘并开工/);
+    assert.match(htmlSingleGate, /漏测复盘摘要/);
+    assert.doesNotMatch(htmlSingleGate, />escaped<|>post-hoc</);
+
+    // 红灯触发历史回归防线 + 先红后绿阻塞展示，且不泄漏 guardId 或源文件路径
+    const triggeredWp: Workpack = {
+      ...escapedAssessWp,
+      stage: 'build',
+      gates: {
+        scope: { confirmedAt: '2026-12-03T00:10:00Z', by: 'Owner', digest: 'd1' },
+        spec: { confirmedAt: '2026-12-03T00:10:00Z', by: 'Owner', digest: 'd1' },
+      },
+      gateStatus: { scope: 'confirmed', spec: 'confirmed' },
+      progress: { tasksDone: 1, tasksTotal: 1 },
+      evidence: {
+        red: [
+          {
+            testId: 'pytest tests/test_pricing.py',
+            at: '2026-12-03T00:20:00Z',
+            exitCode: 1,
+            triggeredGuards: [
+              {
+                guardId: 'guard-posts-penny-tail',
+                scenario: '3 件商品用券拆单退款出现尾差（guard-posts-penny-tail，`orders/pricing.py:18`）',
+                reason: '分摊余数须归入末笔子单，防止出现负退款金额',
+                watchedPaths: ['orders/pricing.py'],
+              },
+            ],
+          },
+        ],
+        green: [],
+        failingTestIds: ['pytest tests/test_pricing.py'],
+        regression: 'failed',
+      },
+      blockers: ['有测试最近一次实跑未通过', '触发历史防线：3 件商品用券拆单退款出现尾差'],
+    };
+
+    const htmlTriggered = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[triggeredWp]}
+        selectedWorkpackName="fix-penny-escaped"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{
+          mode: 'live',
+          canLaunchConversation: true,
+          canOpenWorkspaceFile: false,
+          hostKind: 'live-http',
+        }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack fix-penny-escaped' })}
+        onSyncBranch={async () => {}}
+      />,
+    );
+
+    assert.match(htmlTriggered, /data-triggered-guards/);
+    assert.match(htmlTriggered, /触发场景：3 件商品用券拆单退款出现尾差/);
+    assert.match(htmlTriggered, /防护原因：分摊余数须归入末笔子单，防止出现负退款金额/);
+    assert.match(htmlTriggered, /复盘已由 Owner 确认/);
+    assert.doesNotMatch(htmlTriggered, /guard-posts-penny-tail|orders\/pricing\.py/);
+  });
+
+  it('9.2 评估阶段聚焦全文与设计脉络并隐藏空白测试噪音、支持痛点与截图粘贴立项及离线图片降级', () => {
+    const assessWp: Workpack = {
+      contractVersion: '1.0',
+      name: 'wp-ux-assess',
+      title: '重构看板评估体验',
+      kind: 'feature',
+      adapter: 'builtin',
+      location: '.boundwright/workpacks/items/wp-ux-assess',
+      origin: { moduleIds: ['posts'], refs: [], summary: '涉及模块：帖子管理' },
+      painPoint: '点击确认范围前看不到完整评估正文，且反引号吃词',
+      attachments: [
+        {
+          name: 'paste-1.png',
+          path: '.boundwright/workpacks/items/wp-ux-assess/attachments/paste-1.png',
+          mimeType: 'image/png',
+          bytes: 128,
+          dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        },
+        {
+          name: 'large-offline.jpg',
+          path: '.boundwright/workpacks/items/wp-ux-assess/attachments/large-offline.jpg',
+          mimeType: 'image/jpeg',
+          bytes: 409600,
+          dataUrl: null,
+        },
+      ],
+      stage: 'assess',
+      gates: { scope: null, spec: null },
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      docs: { assess: true, spec: false, tasks: false },
+      progress: { tasksDone: 0, tasksTotal: 0 },
+      tasks: [],
+      evidence: { red: [], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      confirmedRationale: [
+        {
+          moduleId: 'posts',
+          moduleName: '帖子模块',
+          solution: '帖子必须先审后发',
+          design: '状态机门禁独立校验',
+        },
+      ],
+      assessSummary: '修订 `README.md` 与 `项目理解对照页` 说明。',
+      assessText:
+        '# 影响评估：重构看板评估体验\n\n## 要做什么\n\n- 补齐 `assessText` 评估全文\n- 修复 `项目理解对照页` 反引号吃词\n',
+      specSummary: '',
+      blockers: ['影响范围待确认'],
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: '2026-12-04T00:00:00Z',
+    };
+
+    const htmlAssess = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[assessWp]}
+        selectedWorkpackName="wp-ux-assess"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{
+          mode: 'live',
+          canLaunchConversation: true,
+          canOpenWorkspaceFile: true,
+          hostKind: 'antigravity',
+        }}
+        initialCreatingOpen
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack wp-ux-assess' })}
+        onSyncBranch={async () => {}}
+      />,
+    );
+
+    // 1) 新建表单支持痛点输入与截图粘贴/选择
+    assert.match(htmlAssess, /data-pain-point-input/);
+    assert.match(htmlAssess, /data-attachment-picker/);
+    // 2) 评估阶段主焦点：呈现痛点原声、内联截图缩略图、超阈值截图路径降级、完整结构化评估正文与设计脉络符合性
+    assert.match(htmlAssess, /点击确认范围前看不到完整评估正文/);
+    assert.match(htmlAssess, /data:image\/png;base64,/);
+    assert.match(htmlAssess, /large-offline\.jpg/);
+    assert.match(htmlAssess, /<code[^>]*class="bw-inline-code"[^>]*>assessText<\/code>/);
+    assert.match(htmlAssess, /项目理解对照页/);
+    assert.match(htmlAssess, /帖子必须先审后发/);
+    assert.match(htmlAssess, /状态机门禁独立校验/);
+    // 3) 评估阶段无任务与测试记录时隐藏空白「尚无测试实跑记录」噪音卡
+    assert.doesNotMatch(htmlAssess, /尚无测试实跑记录/);
+  });
+
+  it('9.3 支持四阶段进度条点击回溯历史、越界原地扩权引导、阻塞/替代关联条及内联合并/关闭三态归档', () => {
+    const wpBlocker: Workpack = {
+      contractVersion: '1.0',
+      name: 'wp-core-fix',
+      title: '前置核心契约修复',
+      kind: 'fix',
+      adapter: 'builtin',
+      location: '.boundwright/workpacks/items/wp-core-fix',
+      origin: { moduleIds: ['posts'], refs: [], summary: '' },
+      stage: 'build',
+      gates: {
+        scope: { confirmedAt: '2026-12-03T01:00:00Z', by: 'Alice', digest: 'd1' },
+        spec: { confirmedAt: '2026-12-03T02:00:00Z', by: 'Alice', digest: 'd2' },
+      },
+      gateStatus: { scope: 'confirmed', spec: 'confirmed' },
+      docs: { assess: true, spec: true, tasks: true },
+      progress: { tasksDone: 1, tasksTotal: 2 },
+      tasks: [{ text: '修复契约', done: true }, { text: '补齐校验', done: false }],
+      evidence: { red: [{ testId: 't1', at: 't', exitCode: 1 }], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      assessText: '## 历史评估全文\n最初只评估了 `posts` 模块。',
+      specSummary: '修复前置契约',
+      specText: '## 历史规格全文\n前置契约细则。',
+      boundary: { baselineChanged: false, interceptCount: 2 },
+      executionRef: 'ACT-0101',
+      resultDiff: null,
+      updatedAt: '2026-12-04T01:00:00Z',
+    };
+
+    const wpBlocked: Workpack = {
+      ...wpBlocker,
+      name: 'wp-follow-feat',
+      title: '依赖前置的看板优化',
+      kind: 'feature',
+      stage: 'spec',
+      boundary: { baselineChanged: false, interceptCount: 0 },
+      relations: {
+        blockedBy: ['wp-core-fix'],
+        supersedes: ['wp-old-dup'],
+        supersededBy: null,
+      },
+      executionRef: null,
+    };
+
+    const wpCompleted: Workpack = {
+      ...wpBlocker,
+      name: 'wp-done-ok',
+      title: '已通过验收工作包',
+      stage: 'done',
+      resolution: 'completed',
+      executionRef: null,
+    };
+    const wpSuperseded: Workpack = {
+      ...wpBlocker,
+      name: 'wp-old-dup',
+      title: '早期重复拆分的旧包',
+      stage: 'done',
+      resolution: 'superseded',
+      relations: { blockedBy: [], supersedes: [], supersededBy: 'wp-follow-feat' },
+      executionRef: null,
+    };
+    const wpCancelled: Workpack = {
+      ...wpBlocker,
+      name: 'wp-dropped',
+      title: '已放弃的临时方案',
+      stage: 'done',
+      resolution: 'cancelled',
+      archiveReason: '需求方向调整关闭',
+      executionRef: null,
+    };
+
+    const allWps = [wpBlocked, wpBlocker, wpCompleted, wpSuperseded, wpCancelled];
+
+    // A) 在 build 阶段回看 assess 历史阶段 + 越界拦截原地扩权推荐动作
+    const extraBacktrackProps: Record<string, unknown> = { initialViewingStage: 'assess' };
+    const htmlBacktrack = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={allWps}
+        selectedWorkpackName="wp-core-fix"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack wp-core-fix' })}
+        onSyncBranch={async () => {}}
+        {...extraBacktrackProps}
+      />,
+    );
+    // 进度条节点为可点击 button，展示历史回看横幅与历史评估全文，并提供「在当前工作包增补影响范围（推荐）」
+    assert.match(htmlBacktrack, /<button[^>]*data-stage="assess"/);
+    assert.match(htmlBacktrack, /data-history-stage-banner/);
+    assert.match(htmlBacktrack, /返回当前阶段/);
+    assert.match(htmlBacktrack, /最初只评估了/);
+    assert.match(htmlBacktrack, /在当前工作包增补影响范围（推荐）/);
+    // 左侧列表：受阻包带「等待前置修复」标签，已归档区分「已完成」「已并入」「已关闭」
+    assert.match(htmlBacktrack, /data-blocked-badge[^>]*>等待前置修复</);
+    assert.match(htmlBacktrack, /data-resolution-badge="completed"[^>]*>已完成</);
+    assert.match(htmlBacktrack, /data-resolution-badge="superseded"[^>]*>已并入</);
+    assert.match(htmlBacktrack, /data-resolution-badge="cancelled"[^>]*>已关闭</);
+
+    // B) 选中含关联关系的 wp-follow-feat 并展开内联归档面板
+    const extraArchiveProps: Record<string, unknown> = { initialArchiveOpen: true };
+    const htmlRelations = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={allWps}
+        selectedWorkpackName="wp-follow-feat"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack wp-follow-feat' })}
+        onSyncBranch={async () => {}}
+        {...extraArchiveProps}
+      />,
+    );
+    assert.match(htmlRelations, /data-relation-strip/);
+    assert.match(htmlRelations, /前置阻塞：前置核心契约修复/);
+    assert.match(htmlRelations, /替代自：早期重复拆分的旧包/);
+    assert.match(htmlRelations, /data-archive-panel/);
+    assert.match(htmlRelations, /并入已有工作包/);
+    assert.match(htmlRelations, /直接关闭/);
+    assert.doesNotMatch(htmlRelations, /ACT-0101/);
   });
 });

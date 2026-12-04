@@ -5,6 +5,7 @@ import type {
   StatechartIR,
   WorkbenchPayload,
   Workpack,
+  WorkpackFixMode,
   WorkpackOrigin,
 } from '../types';
 import type { RuntimeMode } from '../runtime/types';
@@ -78,6 +79,7 @@ interface BlueprintViewProps {
   onCreateWorkpack: (input: {
     title: string;
     kind: WorkpackDraft['kind'];
+    fixMode?: WorkpackFixMode | null;
     origin: WorkpackOrigin;
   }) => Promise<{ readOnly?: boolean; command?: string; message?: string; error?: string }>;
   onClarifyOrphan: (

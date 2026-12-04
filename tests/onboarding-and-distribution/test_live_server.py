@@ -322,16 +322,49 @@ class LiveBlueprintServerTests(unittest.TestCase):
                     {
                         'contractVersion': '1.0',
                         'manifestId': 'h-test',
+                        'coverageLedger': {
+                            'tier1UnitMatrix': [],
+                            'tier2BoundaryContracts': [],
+                            'tier3TargetedSmoke': [],
+                            'regressionGuards': [
+                                {
+                                    'guardId': 'guard-orders-tail',
+                                    'moduleId': 'orders',
+                                    'status': 'active',
+                                    'watchedPaths': ['orders/service.py'],
+                                    'scenario': '尾差',
+                                    'reason': '余数归末单',
+                                    'boundTestFile': 'tests/test_orders.py',
+                                    'boundCaseName': 'OrderTests.test_tail',
+                                    'command': 'python3 -m unittest tests/test_orders.py',
+                                }
+                            ],
+                        },
                         'modules': [
                             {
                                 'moduleId': 'orders',
                                 'mode': 'active-hardening',
+                                'ownedPaths': ['orders/service.py'],
                                 'testSuites': {'tier1Unit': ['python3 -m unittest tests/test_orders.py']},
                             },
                             {
                                 'moduleId': 'coupons',
                                 'mode': 'active-hardening',
                                 'testSuites': {'tier1Unit': ['python3 -m unittest tests/test_coupons.py']},
+                            },
+                            {
+                                'moduleId': 'shipping',
+                                'mode': 'active-hardening',
+                                'testSuites': {
+                                    'tier1Unit': ['python3 -m unittest tests/test_shipping_core.py'],
+                                    'tier2Contracts': [
+                                        {
+                                            'boundaryId': 'ship-handoff',
+                                            'peerModuleIds': ['orders'],
+                                            'command': 'python3 -m unittest tests/test_shipping_contract.py',
+                                        }
+                                    ],
+                                },
                             },
                             {
                                 'moduleId': 'shared',
@@ -359,6 +392,12 @@ class LiveBlueprintServerTests(unittest.TestCase):
                                 'exitCode': 1,
                                 'executedAt': '2026-12-01T08:05:00+00:00',
                             },
+                            {
+                                'command': 'python3 -m unittest tests/test_shipping_core.py',
+                                'moduleIds': ['shipping'],
+                                'exitCode': 0,
+                                'executedAt': '2026-12-01T08:06:00+00:00',
+                            },
                         ]
                     }
                 ),
@@ -370,15 +409,48 @@ class LiveBlueprintServerTests(unittest.TestCase):
                 self.assertEqual(200, code)
                 h_map = state_data['payload']['workbench']['hardening']
                 self.assertEqual(
-                    {'mode': 'active-hardening', 'lastRunPassed': True, 'lastRunAt': '2026-12-01T08:00:00+00:00'},
+                    {
+                        'mode': 'active-hardening',
+                        'lastRunPassed': True,
+                        'lastRunAt': '2026-12-01T08:00:00+00:00',
+                        'coreVerified': True,
+                        'shellStatus': 'not-required',
+                        'activeGuardCount': 1,
+                    },
                     h_map['orders'],
                 )
                 self.assertEqual(
-                    {'mode': 'active-hardening', 'lastRunPassed': False, 'lastRunAt': '2026-12-01T08:05:00+00:00'},
+                    {
+                        'mode': 'active-hardening',
+                        'lastRunPassed': False,
+                        'lastRunAt': '2026-12-01T08:05:00+00:00',
+                        'coreVerified': False,
+                        'shellStatus': 'not-required',
+                        'activeGuardCount': 0,
+                    },
                     h_map['coupons'],
                 )
+                # shipping 模块纯核通过但跨模块契约未实跑 → coreVerified=True, shellStatus='unverified', lastRunPassed=False
                 self.assertEqual(
-                    {'mode': 'black-box-protected-zone', 'lastRunPassed': None, 'lastRunAt': None},
+                    {
+                        'mode': 'active-hardening',
+                        'lastRunPassed': False,
+                        'lastRunAt': '2026-12-01T08:06:00+00:00',
+                        'coreVerified': True,
+                        'shellStatus': 'unverified',
+                        'activeGuardCount': 0,
+                    },
+                    h_map['shipping'],
+                )
+                self.assertEqual(
+                    {
+                        'mode': 'black-box-protected-zone',
+                        'lastRunPassed': None,
+                        'lastRunAt': None,
+                        'coreVerified': False,
+                        'shellStatus': 'not-required',
+                        'activeGuardCount': 0,
+                    },
                     h_map['shared'],
                 )
 
@@ -392,7 +464,29 @@ class LiveBlueprintServerTests(unittest.TestCase):
                 self.assertIsNotNone(m_live)
                 embedded = json.loads(m_live.group(1))
                 self.assertTrue(embedded['workbench']['hardening']['orders']['lastRunPassed'])
+                self.assertFalse(embedded['workbench']['hardening']['shipping']['lastRunPassed'])
                 self.assertIsNone(embedded['workbench']['hardening']['shared']['lastRunPassed'])
+
+            # 3) 若回执携带过期 workspaceDigest，则 coreVerified 与 lastRunPassed 均降为 False（防假绿灯）
+            (snap / 'run-receipts.json').write_text(
+                json.dumps(
+                    {
+                        'receipts': [
+                            {
+                                'command': 'python3 -m unittest tests/test_orders.py',
+                                'moduleIds': ['orders'],
+                                'exitCode': 0,
+                                'workspaceDigest': 'f' * 64,
+                                'executedAt': '2026-12-01T08:00:00+00:00',
+                            }
+                        ]
+                    }
+                ),
+                encoding='utf-8',
+            )
+            stale_payload, _ = load_current_blueprint_payload(ws)
+            self.assertFalse(stale_payload['workbench']['hardening']['orders']['coreVerified'])
+            self.assertFalse(stale_payload['workbench']['hardening']['orders']['lastRunPassed'])
 
     def test_workpack_endpoints_csrf_confirm_launch_sse_watch_and_offline_export(self):
         import re
@@ -577,7 +671,65 @@ class LiveBlueprintServerTests(unittest.TestCase):
                 stop_reader.set()
                 self.assertIsNotNone(matched_update, f'未收到 tasks.md 更新后的 workpack.updated 事件: {received_wp_events}')
 
-                # 7) 离线 HTML 导出内嵌 payload.workbench.workpacks 并通过 check_offline_html 校验
+                # 7) 创建 escaped 漏测快车道工作包并单次确认直达 build，同时验证 CLI `bw workpack new --escaped` 与 MCP `fixMode`
+                c_esc, esc_res = _http_json(
+                    srv,
+                    '/api/workpacks',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={
+                        'title': '拆单尾差漏测修复',
+                        'kind': 'fix',
+                        'fixMode': 'escaped',
+                        'name': 'fix-escaped-live',
+                        'origin': {'moduleIds': ['orders'], 'summary': '线上拆单尾差'},
+                    },
+                )
+                self.assertEqual(201, c_esc, esc_res)
+                self.assertEqual('escaped', esc_res['workpack']['fixMode'])
+                esc_dir = ws / esc_res['workpack']['location']
+                (esc_dir / 'brief.md').write_text('# 漏测复盘\n现象：尾差；归类：防线；要点：末笔兜底。\n', encoding='utf-8')
+                c_esc_cf, esc_cf = _http_json(
+                    srv,
+                    '/api/workpacks/fix-escaped-live/confirm',
+                    method='POST',
+                    headers=csrf_hdr,
+                    body={'gate': 'scope', 'by': 'owner'},
+                )
+                self.assertEqual(200, c_esc_cf, esc_cf)
+                self.assertEqual('build', esc_cf['workpack']['stage'])
+
+                p_cli_esc = subprocess.run(
+                    [
+                        sys.executable, '-m', 'boundwright', 'workpack', 'new',
+                        '--workspace', str(ws), '--title', 'CLI 漏测工作包', '--kind', 'fix',
+                        '--escaped', '--name', 'fix-escaped-cli', '--module', 'orders', '--json',
+                    ],
+                    cwd=ROOT, capture_output=True, text=True,
+                )
+                self.assertEqual(0, p_cli_esc.returncode, p_cli_esc.stderr or p_cli_esc.stdout)
+                self.assertEqual('escaped', json.loads(p_cli_esc.stdout)['workpack']['fixMode'])
+
+                from boundwright.mcp_server import BoundwrightMcpDispatcher
+                mcp_disp = BoundwrightMcpDispatcher(ws)
+                mcp_resp = mcp_disp.handle_request({
+                    'jsonrpc': '2.0',
+                    'id': 1,
+                    'method': 'tools/call',
+                    'params': {
+                        'name': 'bw_create_workpack',
+                        'arguments': {
+                            'workspace': str(ws),
+                            'title': 'MCP 事后补录工作包',
+                            'kind': 'fix',
+                            'fixMode': 'post-hoc',
+                            'name': 'fix-posthoc-mcp',
+                        },
+                    },
+                })
+                self.assertEqual('post-hoc', mcp_resp['result']['structuredContent']['workpack']['fixMode'])
+
+                # 8) 离线 HTML 导出内嵌 payload.workbench.workpacks 并通过 check_offline_html 校验
                 out_offline = ws / 'offline-with-workpacks.html'
                 exp_code, exp_res = _http_json(
                     srv,
@@ -591,7 +743,8 @@ class LiveBlueprintServerTests(unittest.TestCase):
                 m_off = re.search(r'<script type="application/json" id="statechart-ir-data">(.*?)</script>', raw_offline, re.S)
                 self.assertIsNotNone(m_off)
                 off_payload = json.loads(m_off.group(1))
-                self.assertEqual(['fix-refund-dup'], [w['name'] for w in off_payload['workbench']['workpacks']])
+                self.assertIn('fix-refund-dup', [w['name'] for w in off_payload['workbench']['workpacks']])
+                self.assertIn('fix-escaped-live', [w['name'] for w in off_payload['workbench']['workpacks']])
 
     def test_rationale_launch_endpoint_host_dispatch_fallback_and_csrf_protection(self):
         import io

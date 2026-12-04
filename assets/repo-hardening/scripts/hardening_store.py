@@ -7,6 +7,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 import posixpath
 import re
 import sys
@@ -22,7 +23,16 @@ from document_expression_api import (allowed_new_file_globs, build_test_targets,
 
 CONTRACT_VERSION = '1.0'
 STORE_KIND = 'repo-hardening'
+STAGED_GUARDS_REL = '.boundwright/workpacks/guards.json'
 VERIFICATION_STATUSES = ('plan-only', 'static-verified', 'runtime-verified', 'partial-blocked-by-env')
+GUARD_STATUSES = ('active', 'superseded', 'retired')
+REQUIRED_LEDGER_KEYS = {'tier1UnitMatrix', 'tier2BoundaryContracts', 'tier3TargetedSmoke'}
+OPTIONAL_LEDGER_KEYS = {'regressionGuards'}
+ALLOWED_GUARD_KEYS = {
+    'guardId', 'moduleId', 'status', 'watchedPaths', 'scenario', 'reason',
+    'boundTestFile', 'boundCaseName', 'subcaseToken', 'command',
+    'originWorkpack', 'supersededBy', 'retiredReason', 'createdAt', 'updatedAt',
+}
 REQUIRED_MANIFEST_KEYS = {
     'contractVersion', 'manifestId', 'generatedAt', 'project', 'upstream', 'hostStack',
     'sourceAnchors', 'existingHandwrittenTests', 'protectedZones', 'modules',
@@ -68,6 +78,176 @@ def aggregate_tree_digest(root: Path, rel_paths) -> str:
 
 def _is_hex64(value) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
+
+
+def _compile_simple_glob(pattern: str) -> re.Pattern:
+    i = 0
+    n = len(pattern)
+    out = ['^']
+    while i < n:
+        if pattern.startswith('**/', i):
+            out.append('(?:.+/)?')
+            i += 3
+        elif pattern.startswith('/**', i) and i + 3 == n:
+            out.append('(?:/.*)?')
+            i += 3
+        elif pattern.startswith('**', i):
+            out.append('.*')
+            i += 2
+        elif pattern[i] == '*':
+            out.append('[^/]*')
+            i += 1
+        elif pattern[i] == '?':
+            out.append('[^/]')
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    out.append('$')
+    return re.compile(''.join(out))
+
+
+def is_module_controlled_path(rel_path: str, mod: dict) -> bool:
+    """判定路径是否位于模块受控路径（ownedPaths / pureKernelPaths / entangledPaths 或核白名单模式）内。"""
+    relative_path(rel_path)
+    exact = (
+        set(mod.get('ownedPaths', ()))
+        | set(mod.get('pureKernelPaths', ()))
+        | set(mod.get('entangledPaths', ()))
+    )
+    if rel_path in exact:
+        return True
+    rel_prefix = rel_path.rstrip('/') + '/'
+    for p in exact:
+        if not p:
+            continue
+        p_prefix = p.rstrip('/') + '/'
+        if rel_path.startswith(p_prefix) or p.startswith(rel_prefix):
+            return True
+    globs = list(mod.get('pureKernelGlobs', ())) + list(mod.get('allowedNewFileGlobs', ()))
+    return any(_compile_simple_glob(pat).match(rel_path) for pat in globs if isinstance(pat, str) and pat)
+
+
+def validate_regression_guard(guard, *, label: str = 'regressionGuards', mod_by_id: dict | None = None) -> list[str]:
+    """校验单条代码级回归防线结构与模块路径归属。"""
+    errors = []
+    if not isinstance(guard, dict):
+        return [f'{label}: 必须为 JSON 对象']
+    extra = set(guard) - ALLOWED_GUARD_KEYS
+    if extra:
+        errors.append(f"{label}: 含未定义字段 {', '.join(sorted(extra))}")
+    for req_str in ('guardId', 'moduleId', 'scenario', 'reason', 'boundTestFile', 'boundCaseName', 'command'):
+        val = guard.get(req_str)
+        if not isinstance(val, str) or not val.strip():
+            errors.append(f'{label}.{req_str}: 必须为非空字符串')
+    tfile = guard.get('boundTestFile')
+    if isinstance(tfile, str) and tfile.strip():
+        try:
+            relative_path(tfile)
+        except ModelError as exc:
+            errors.append(f'{label}.boundTestFile: {exc}')
+
+    status = guard.get('status')
+    if status not in GUARD_STATUSES:
+        errors.append(f'{label}.status: 非法状态 {status!r}')
+    elif status == 'superseded':
+        sup = guard.get('supersededBy')
+        if not isinstance(sup, str) or not sup.strip() or sup.strip() == guard.get('guardId'):
+            errors.append(f'{label}.supersededBy: 已取代防线必须指向不同的有效新防线标识')
+    elif status == 'retired':
+        ret = guard.get('retiredReason')
+        if not isinstance(ret, str) or not ret.strip():
+            errors.append(f'{label}.retiredReason: 已退役防线必须填写非空退役原因')
+
+    watched = guard.get('watchedPaths')
+    if not isinstance(watched, list) or not watched:
+        errors.append(f'{label}.watchedPaths: 必须为非空受保护源文件路径数组')
+        valid_watched = []
+    else:
+        valid_watched = []
+        for wp in watched:
+            if not isinstance(wp, str) or not wp.strip():
+                errors.append(f'{label}.watchedPaths: 包含空路径')
+                continue
+            try:
+                relative_path(wp)
+                valid_watched.append(wp)
+            except ModelError as exc:
+                errors.append(f'{label}.watchedPaths: {exc}')
+
+    for opt_str in ('subcaseToken', 'originWorkpack', 'supersededBy', 'retiredReason'):
+        if opt_str in guard and guard[opt_str] is not None:
+            if not isinstance(guard[opt_str], str) or not guard[opt_str].strip():
+                errors.append(f'{label}.{opt_str}: 提供时必须为非空字符串')
+
+    for ts_key in ('createdAt', 'updatedAt'):
+        if not check_stamp(guard.get(ts_key)):
+            errors.append(f'{label}.{ts_key}: 必须为带时区 ISO 8601 时间戳')
+
+    if mod_by_id is not None and isinstance(guard.get('moduleId'), str) and guard['moduleId'].strip():
+        mid = guard['moduleId']
+        mod = mod_by_id.get(mid)
+        if mod is None:
+            errors.append(f'{label}.moduleId: 模块不存在 {mid!r}')
+        elif status == 'active':
+            if mod.get('mode') != 'active-hardening':
+                errors.append(f'{label}.moduleId: 生效防线所属模块 {mid!r} 必须处于 active-hardening 状态')
+            else:
+                for wp in valid_watched:
+                    if not is_module_controlled_path(wp, mod):
+                        errors.append(f'{label}.watchedPaths: 路径 {wp!r} 不在模块 {mid} 受控路径范围内')
+    return errors
+
+
+def load_staged_guards(workspace_root: Path) -> list[dict]:
+    """读取未硬化工作区暂存防线清单（.boundwright/workpacks/guards.json）。"""
+    path = Path(workspace_root).resolve() / STAGED_GUARDS_REL
+    if not path.is_file():
+        return []
+    try:
+        doc = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise HardeningError(f'暂存防线清单解析失败 ({STAGED_GUARDS_REL}): {exc}') from exc
+    if not isinstance(doc, dict) or doc.get('contractVersion') != CONTRACT_VERSION or not isinstance(doc.get('guards'), list):
+        raise HardeningError(f'暂存防线清单结构无效 ({STAGED_GUARDS_REL})')
+    seen = set()
+    errs = []
+    for idx, g in enumerate(doc['guards']):
+        errs.extend(validate_regression_guard(g, label=f'guards[{idx}]'))
+        gid = g.get('guardId') if isinstance(g, dict) else None
+        if gid:
+            if gid in seen:
+                errs.append(f'guards[{idx}]: 重复的防线标识 {gid!r}')
+            seen.add(gid)
+    if errs:
+        raise HardeningError('\n'.join(errs))
+    return copy.deepcopy(doc['guards'])
+
+
+def save_staged_guards(workspace_root: Path, guards: list[dict]) -> Path:
+    """原子校验并写入未硬化工作区暂存防线清单（.boundwright/workpacks/guards.json）。"""
+    if not isinstance(guards, list):
+        raise HardeningError('guards 必须为数组')
+    seen = set()
+    errs = []
+    for idx, g in enumerate(guards):
+        errs.extend(validate_regression_guard(g, label=f'guards[{idx}]'))
+        gid = g.get('guardId') if isinstance(g, dict) else None
+        if gid:
+            if gid in seen:
+                errs.append(f'guards[{idx}]: 重复的防线标识 {gid!r}')
+            seen.add(gid)
+    if errs:
+        raise HardeningError('\n'.join(errs))
+
+    root = Path(workspace_root).resolve()
+    target = root / STAGED_GUARDS_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = encode(dict(contractVersion=CONTRACT_VERSION, guards=guards))
+    tmp = target.with_name(f'.{target.name}.{os.getpid()}.tmp')
+    tmp.write_bytes(payload)
+    os.replace(tmp, target)
+    return target
 
 
 def _normalize_investigations(investigations):
@@ -449,8 +629,20 @@ def verify_source_anchors_current(manifest, workspace_root: Path):
                 drifted.append(rel)
         elif expected and actual != expected:
             drifted.append(rel)
+    missing_guards = []
+    for guard in manifest.get('coverageLedger', {}).get('regressionGuards', ()):
+        if guard.get('status') != 'active':
+            continue
+        for wp in guard.get('watchedPaths', ()):
+            if not (workspace_root / wp).exists():
+                missing_guards.append(f"{guard.get('guardId')}:{wp}")
     if drifted:
         raise HardeningError('受控源码与硬化清单锚定摘要不一致，拒绝破坏性写入或验收通过: ' + ', '.join(drifted))
+    if missing_guards:
+        raise HardeningError(
+            '生效回归防线监控的受保护源文件已迁移或删除，请执行 bw guard reanchor 平移路径或 bw guard retire 退役: '
+            + ', '.join(missing_guards)
+        )
 
 
 def discover_existing_tests(investigations, workspace_root: Path | None = None):
@@ -508,9 +700,11 @@ def check_non_destructive_writes(workspace_root: Path, proposed_writes, *, manag
 
 
 def adopt_existing_test(manifest, *, target_id: str, test_file: str, case_name: str,
-                        workspace_root: Path | None = None):
+                        workspace_root: Path | None = None, subcase_token: str | None = None):
     """非破坏性纳管：将目标仓库既有手写测试文件中的用例绑定到覆盖账本靶点，绝不改写原测试文件。"""
     relative_path(test_file)
+    if subcase_token is not None and (not isinstance(subcase_token, str) or not subcase_token.strip()):
+        raise HardeningError('subcaseToken 提供时必须为非空字符串')
     if workspace_root is not None:
         disk_path = workspace_root / test_file
         if not disk_path.is_file():
@@ -532,6 +726,8 @@ def adopt_existing_test(manifest, *, target_id: str, test_file: str, case_name: 
             if entry['targetId'] == target_id:
                 entry['boundTestFile'] = test_file
                 entry['boundCaseName'] = case_name
+                if subcase_token is not None:
+                    entry['subcaseToken'] = subcase_token.strip()
                 entry['adoptionMode'] = 'adopted-existing'
                 entry['status'] = 'bound'
                 updated = True
@@ -909,6 +1105,56 @@ def build_plan(ir, investigations, workspace_root: Path | None = None, *,
         freshness_list.append(g_copy)
         freshness_watch[g_copy['id']] = list(g_copy['sourcePaths']) + [g_copy['targetPath']]
 
+    # 自动吸收旧硬化快照与未硬化暂存（.boundwright/workpacks/guards.json）中归属 active-hardening 模块的防线
+    active_mods_map = {m['moduleId']: m for m in modules_out if m.get('mode') == 'active-hardening'}
+    absorbed_by_id: dict[str, dict] = {}
+    staged_guards = []
+    absorbed_staged_ids = set()
+    if workspace_root is not None and workspace_root.exists():
+        prev_hdir = workspace_root.resolve() / '.boundwright/hardening'
+        if (prev_hdir / 'CURRENT.json').is_file():
+            try:
+                prev_files, _ = load_files(workspace_root.resolve(), prev_hdir, STORE_KIND)
+                prev_manifest = json.loads(prev_files['hardening-manifest.json'])
+                for pg in prev_manifest.get('coverageLedger', {}).get('regressionGuards', ()):
+                    if not isinstance(pg, dict):
+                        continue
+                    pmid = pg.get('moduleId')
+                    pstatus = pg.get('status')
+                    if pmid in active_mods_map and pstatus in ('active', 'superseded'):
+                        if not validate_regression_guard(pg, mod_by_id=active_mods_map):
+                            absorbed_by_id[pg['guardId']] = copy.deepcopy(pg)
+            except Exception:
+                pass
+        staged_guards = load_staged_guards(workspace_root)
+        for sg in staged_guards:
+            smid = sg.get('moduleId')
+            sstatus = sg.get('status')
+            if smid in active_mods_map and sstatus in ('active', 'superseded'):
+                absorbed_by_id[sg['guardId']] = copy.deepcopy(sg)
+                absorbed_staged_ids.add(sg['guardId'])
+
+        existing_test_map = {item['path']: item for item in existing_tests}
+        for g_item in absorbed_by_id.values():
+            btf = g_item.get('boundTestFile')
+            if btf and btf not in existing_test_map:
+                disk_btf = workspace_root / btf
+                if disk_btf.is_file():
+                    existing_test_map[btf] = dict(
+                        path=btf,
+                        sha256=sha256_path(disk_btf),
+                        discoveredFrom='regression-guard',
+                        protection='preserve-never-overwrite',
+                    )
+        existing_tests = [existing_test_map[k] for k in sorted(existing_test_map)]
+
+    absorbed_guards = [absorbed_by_id[k] for k in sorted(absorbed_by_id)]
+    guard_watch_map = {
+        g['guardId']: sorted(set(g['watchedPaths']))
+        for g in absorbed_guards
+        if g.get('status') == 'active'
+    }
+
     ir_sha = digest(ir)
     manifest = dict(
         contractVersion=CONTRACT_VERSION,
@@ -936,12 +1182,14 @@ def build_plan(ir, investigations, workspace_root: Path | None = None, *,
             tier1UnitMatrix=sorted(tier1_by_target.values(), key=lambda x: x['targetId']),
             tier2BoundaryContracts=sorted(tier2_ledger, key=lambda x: x['targetId']),
             tier3TargetedSmoke=sorted(tier3_ledger, key=lambda x: x['targetId']),
+            regressionGuards=absorbed_guards,
         ),
         routingIndex=dict(
             moduleOwnedMap=module_owned_map,
             publicEntryPaths=public_entry_map,
             sharedObjectPaths={},
             freshnessWatchPaths=freshness_watch,
+            guardWatchPaths=guard_watch_map,
         ),
         freshnessGates=freshness_list,
         verificationStatus='plan-only',
@@ -964,6 +1212,9 @@ def build_plan(ir, investigations, workspace_root: Path | None = None, *,
     }
     files.update(matrix_files)
     verify_package_files(files)
+    if workspace_root is not None and not allow_missing_sources and absorbed_staged_ids:
+        remaining_staged = [g for g in staged_guards if g.get('guardId') not in absorbed_staged_ids]
+        save_staged_guards(workspace_root, remaining_staged)
     return files
 
 
@@ -1018,6 +1269,7 @@ def validate_manifest(manifest):
             if f_entry.get('status') == 'drifted':
                 errors.append(f"sourceAnchors: 包含未解决的漂移源码 {f_entry.get('path')}")
 
+    mod_by_id = {}
     if not isinstance(manifest['modules'], list) or not manifest['modules']:
         errors.append('modules: 必须为非空模块数组')
     else:
@@ -1027,6 +1279,8 @@ def validate_manifest(manifest):
             if not mid or mid in seen_mods:
                 errors.append(f'modules: 模块标识缺失或重复 {mid!r}')
             seen_mods.add(mid)
+            if isinstance(mid, str) and mid:
+                mod_by_id[mid] = mod
             if mod.get('governanceStatus') not in ('approved', 'deferred'):
                 errors.append(f'modules[{mid}]: 禁止包含未获批或摘要失配状态 {mod.get("governanceStatus")!r}')
             if mod.get('governanceLevel') not in ('L0', 'L1', 'L2', 'L3'):
@@ -1037,8 +1291,47 @@ def validate_manifest(manifest):
                 errors.append(f'modules[{mid}]: L0 暂缓模块不得附带强制门禁或新建文件白名单')
 
     ledger = manifest['coverageLedger']
-    if not isinstance(ledger, dict) or set(ledger) != {'tier1UnitMatrix', 'tier2BoundaryContracts', 'tier3TargetedSmoke'}:
-        errors.append('coverageLedger: 必须包含完整三层覆盖账本键')
+    if not isinstance(ledger, dict):
+        errors.append('coverageLedger: 必须为 JSON 对象')
+    else:
+        ledger_keys = set(ledger)
+        if not REQUIRED_LEDGER_KEYS.issubset(ledger_keys):
+            errors.append('coverageLedger: 必须包含完整三层覆盖账本键')
+        extra_ledger = ledger_keys - (REQUIRED_LEDGER_KEYS | OPTIONAL_LEDGER_KEYS)
+        if extra_ledger:
+            errors.append('coverageLedger: 含未定义账本键 ' + ', '.join(sorted(extra_ledger)))
+        for grp in sorted(REQUIRED_LEDGER_KEYS):
+            items = ledger.get(grp)
+            if grp not in ledger:
+                continue
+            if not isinstance(items, list):
+                errors.append(f'coverageLedger.{grp}: 必须为数组')
+                continue
+            for idx, entry in enumerate(items):
+                if not isinstance(entry, dict):
+                    errors.append(f'coverageLedger.{grp}[{idx}]: 必须为 JSON 对象')
+                    continue
+                if 'subcaseToken' in entry and entry['subcaseToken'] is not None:
+                    tok = entry['subcaseToken']
+                    if not isinstance(tok, str) or not tok.strip():
+                        errors.append(f'coverageLedger.{grp}[{idx}].subcaseToken: 提供时必须为非空字符串')
+        if 'regressionGuards' in ledger:
+            rguards = ledger['regressionGuards']
+            if not isinstance(rguards, list):
+                errors.append('coverageLedger.regressionGuards: 必须为数组')
+            else:
+                seen_guards = set()
+                for idx, g in enumerate(rguards):
+                    errors.extend(validate_regression_guard(
+                        g,
+                        label=f'coverageLedger.regressionGuards[{idx}]',
+                        mod_by_id=mod_by_id if mod_by_id else None,
+                    ))
+                    gid = g.get('guardId') if isinstance(g, dict) else None
+                    if gid:
+                        if gid in seen_guards:
+                            errors.append(f'coverageLedger.regressionGuards[{idx}]: 重复的防线标识 {gid!r}')
+                        seen_guards.add(gid)
 
     for fg in manifest['freshnessGates']:
         if not isinstance(fg, dict) or not fg.get('id') or not fg.get('sourcePaths') or not fg.get('targetPath'):

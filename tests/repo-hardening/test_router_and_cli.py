@@ -16,7 +16,7 @@ from governance_planner import decision_for  # noqa: E402
 from change_scope import compute  # noqa: E402
 from hardening_store import build_plan, load_hardening, save_hardening  # noqa: E402
 from coverage_ledger import bind_test_case  # noqa: E402
-from regression_router import compute_minimal_route  # noqa: E402
+from regression_router import _collect_all_active_commands, compute_minimal_route  # noqa: E402
 from test_store_and_precheck import make_synthetic_workspace  # noqa: E402
 
 CLI = ROOT / 'assets/repo-hardening/scripts/hardening_cli.py'
@@ -391,6 +391,400 @@ class RouterAndCliLifecycleTests(unittest.TestCase):
             self.assertEqual(1, len(ev2['red']))
             self.assertEqual(1, len(ev2['green']))
             self.assertEqual('passed', ev2['regression'])
+
+    def test_file_level_watched_paths_regression_guard_routing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            bundle = make_synthetic_workspace(ws, self.model)
+            draft_ir = build_ir(self.model, module_ids=['posts', 'im'])
+            decisions = [
+                decision_for(draft_ir, 'posts', 'L2', '负责人', '微创抽核'),
+                decision_for(draft_ir, 'im', 'L0', '负责人', '黑盒'),
+                decision_for(draft_ir, 'diet', 'L0', '负责人', '黑盒'),
+            ]
+            ir = build_ir(self.model, module_ids=['posts', 'im'], decisions=decisions)
+            files = build_plan(ir, bundle, workspace_root=ws)
+            manifest = json.loads(files['hardening-manifest.json'])
+            posts_mod = next(m for m in manifest['modules'] if m['moduleId'] == 'posts')
+            posts_mod['ownedPaths'] = [
+                'server/posts/models.py',
+                'server/posts/pricing.py',
+                'server/posts/exporter.py',
+                'server/posts/service.py',
+            ]
+            posts_mod['publicEntryPaths'] = ['server/posts/service.py']
+            posts_mod['staticCheckCommands'] = ['python3 -m py_compile server/posts/models.py']
+            posts_mod['testSuites']['tier1Unit'] = ['python3 -m unittest tests/posts/test_matrix.py']
+            posts_mod['testSuites']['tier2Contracts'] = [
+                dict(boundaryId='share-handoff', peerModuleIds=['im'], command='python3 -m unittest tests/contracts/test_share.py')
+            ]
+            posts_mod['testSuites']['tier3Smoke'] = [
+                dict(stateMachineId='post-lifecycle', command='python3 -m unittest tests/e2e/test_smoke.py')
+            ]
+            manifest['coverageLedger']['regressionGuards'] = [
+                dict(
+                    guardId='guard-posts-pricing',
+                    moduleId='posts',
+                    status='active',
+                    watchedPaths=['server/posts/pricing.py'],
+                    scenario='拆单尾差',
+                    reason='余数归末单',
+                    boundTestFile='tests/posts/test_pricing_guard.py',
+                    boundCaseName='PricingGuardTests.test_tail',
+                    command='python3 -m unittest tests/posts/test_pricing_guard.py',
+                    createdAt='2026-12-03T08:00:00+00:00',
+                    updatedAt='2026-12-03T08:00:00+00:00',
+                ),
+                dict(
+                    guardId='guard-posts-exporter',
+                    moduleId='posts',
+                    status='active',
+                    watchedPaths=['server/posts/exporter.py'],
+                    scenario='CSV 公式注入',
+                    reason='转义前导等号',
+                    boundTestFile='tests/posts/test_exporter_guard.py',
+                    boundCaseName='ExporterGuardTests.test_csv_escape',
+                    command='python3 -m unittest tests/posts/test_exporter_guard.py',
+                    createdAt='2026-12-03T08:00:00+00:00',
+                    updatedAt='2026-12-03T08:00:00+00:00',
+                ),
+                dict(
+                    guardId='guard-posts-superseded',
+                    moduleId='posts',
+                    status='superseded',
+                    supersededBy='guard-posts-pricing',
+                    watchedPaths=['server/posts/pricing.py'],
+                    scenario='旧尾差防线',
+                    reason='已合并',
+                    boundTestFile='tests/posts/test_old_pricing.py',
+                    boundCaseName='OldPricingTests.test_old',
+                    command='python3 -m unittest tests/posts/test_old_pricing.py',
+                    createdAt='2026-12-03T08:00:00+00:00',
+                    updatedAt='2026-12-03T08:00:00+00:00',
+                ),
+            ]
+
+            # 1) 仅改 exporter.py → Radius 1：只触发 exporter 防线命令，跳过 pricing 防线与 superseded 旧防线
+            r_exp = compute_minimal_route(manifest, changed_files=['server/posts/exporter.py'])
+            self.assertEqual(1, r_exp['radius'])
+            exp_cmds = [c['command'] for c in r_exp['commands']]
+            self.assertIn('python3 -m unittest tests/posts/test_exporter_guard.py', exp_cmds)
+            self.assertNotIn('python3 -m unittest tests/posts/test_pricing_guard.py', exp_cmds)
+            self.assertNotIn('python3 -m unittest tests/posts/test_old_pricing.py', exp_cmds)
+            guard_entry = next(c for c in r_exp['commands'] if c['tier'] == 'guard')
+            self.assertEqual(['guard-posts-exporter'], guard_entry['guardIds'])
+
+            # 2) 直接改 pricing 防线测试文件本身 → Radius 1：仅唤醒 pricing 防线命令
+            r_test = compute_minimal_route(manifest, changed_files=['tests/posts/test_pricing_guard.py'])
+            self.assertEqual(1, r_test['radius'])
+            test_cmds = [c['command'] for c in r_test['commands']]
+            self.assertIn('python3 -m unittest tests/posts/test_pricing_guard.py', test_cmds)
+            self.assertNotIn('python3 -m unittest tests/posts/test_exporter_guard.py', test_cmds)
+
+            # 3) 改同模块无关 models.py → Radius 1：两条源文件专属防线均被跳过
+            r_mod = compute_minimal_route(manifest, changed_files=['server/posts/models.py'])
+            self.assertEqual(1, r_mod['radius'])
+            self.assertEqual(['static', 'tier1'], [c['tier'] for c in r_mod['commands']])
+
+            # 4) 改公开入口 service.py → Radius 2 跨界升级保持不变
+            r_pub = compute_minimal_route(manifest, changed_files=['server/posts/service.py'])
+            self.assertEqual(2, r_pub['radius'])
+            self.assertEqual({'static', 'tier1', 'tier2', 'tier3'}, {c['tier'] for c in r_pub['commands']})
+
+            # 5) --all-tiers 全量收集包含全部 active 防线命令，但不含 superseded 防线
+            all_cmds = [c['command'] for c in _collect_all_active_commands(manifest)]
+            self.assertIn('python3 -m unittest tests/posts/test_pricing_guard.py', all_cmds)
+            self.assertIn('python3 -m unittest tests/posts/test_exporter_guard.py', all_cmds)
+            self.assertNotIn('python3 -m unittest tests/posts/test_old_pricing.py', all_cmds)
+
+    def test_guard_lifecycle_post_hoc_merge_reanchor_and_retire(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            bundle = make_synthetic_workspace(ws, self.model)
+            draft_ir = build_ir(self.model, module_ids=['posts', 'im'])
+            decisions = [
+                decision_for(draft_ir, 'posts', 'L2', '负责人', '微创抽核'),
+                decision_for(draft_ir, 'im', 'L0', '负责人', '黑盒'),
+                decision_for(draft_ir, 'diet', 'L0', '负责人', '黑盒'),
+            ]
+            ir = build_ir(self.model, module_ids=['posts', 'im'], decisions=decisions)
+            files = build_plan(ir, bundle, workspace_root=ws)
+            save_hardening(ws, ws / '.boundwright/hardening', files, expected_revision=0)
+
+            (ws / 'tests/posts').mkdir(parents=True, exist_ok=True)
+            g1_test = 'tests/posts/test_guard_one.py'
+            (ws / g1_test).write_text(
+                'import unittest\n\n'
+                'class GuardOneTests(unittest.TestCase):\n'
+                '    def test_weak(self):\n'
+                '        res = {"v": 1}\n'
+                '        self.assertIsNotNone(res)\n'
+                '    def test_fail(self):\n'
+                '        self.assertEqual(1, 2)\n'
+                '    def test_tail_one(self):\n'
+                '        self.assertEqual(100, 33 + 33 + 34)\n',
+                encoding='utf-8',
+            )
+
+            # 1) 弱断言桩或实跑失败的用例在 --post-hoc 补录时被机械拦截
+            p_weak = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'add', '--workspace', str(ws),
+                    '--module', 'posts', '--watch', 'server/posts/models.py',
+                    '--test-file', g1_test, '--case', 'GuardOneTests.test_weak',
+                    '--scenario', '弱断言糊弄', '--reason', '拦截', '--post-hoc',
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, p_weak.returncode)
+
+            p_fail = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'add', '--workspace', str(ws),
+                    '--module', 'posts', '--watch', 'server/posts/models.py',
+                    '--test-file', g1_test, '--case', 'GuardOneTests.test_fail',
+                    '--command', f'python3 -m unittest {g1_test}',
+                    '--scenario', '失败用例', '--reason', '拦截', '--post-hoc',
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, p_fail.returncode)
+
+            # 修正移除失败用例后执行 --post-hoc 实跑入账两条防线
+            (ws / g1_test).write_text(
+                'import unittest\n\n'
+                'class GuardOneTests(unittest.TestCase):\n'
+                '    def test_tail_one(self):\n'
+                '        self.assertEqual(100, 33 + 33 + 34)\n',
+                encoding='utf-8',
+            )
+            g2_test = 'tests/posts/test_guard_two.py'
+            (ws / g2_test).write_text(
+                'import unittest\n\n'
+                'class GuardTwoTests(unittest.TestCase):\n'
+                '    def test_tail_two(self):\n'
+                '        self.assertEqual(0, 100 - 100)\n',
+                encoding='utf-8',
+            )
+            p_add1 = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'add', '--workspace', str(ws),
+                    '--id', 'guard-posts-tail-1', '--module', 'posts', '--watch', 'server/posts/models.py',
+                    '--test-file', g1_test, '--case', 'GuardOneTests.test_tail_one',
+                    '--scenario', '三件尾差', '--reason', '余数归末笔', '--post-hoc',
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_add1.returncode, p_add1.stderr or p_add1.stdout)
+            self.assertEqual('hardening', json.loads(p_add1.stdout)['storage'])
+
+            p_add2 = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'add', '--workspace', str(ws),
+                    '--id', 'guard-posts-tail-2', '--module', 'posts', '--watch', 'server/posts/models.py',
+                    '--test-file', g2_test, '--case', 'GuardTwoTests.test_tail_two',
+                    '--scenario', '整除零余数', '--reason', '不得多扣一分', '--post-hoc',
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_add2.returncode, p_add2.stderr or p_add2.stdout)
+
+            # 2) 合并两条零散防线至表驱动新防线，旧防线标为 superseded 且不再重复调度
+            merged_test = 'tests/posts/test_guard_table.py'
+            (ws / merged_test).write_text(
+                'import unittest\n\n'
+                'class GuardTableTests(unittest.TestCase):\n'
+                '    def test_all_tails(self):\n'
+                '        for total, parts in [(100, [33, 33, 34]), (100, [50, 50])]:\n'
+                '            self.assertEqual(total, sum(parts))\n',
+                encoding='utf-8',
+            )
+            p_merge = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'merge', '--workspace', str(ws),
+                    '--into', 'guard-posts-tail-table',
+                    '--from', 'guard-posts-tail-1', '--from', 'guard-posts-tail-2',
+                    '--test-file', merged_test, '--case', 'GuardTableTests.test_all_tails',
+                    '--scenario', '合并尾差表驱动测试', '--reason', '统一校验拆单总和守恒',
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_merge.returncode, p_merge.stderr or p_merge.stdout)
+
+            files_m, _ = load_hardening(ws, ws / '.boundwright/hardening')
+            man_m = json.loads(files_m['hardening-manifest.json'])
+            r_after_merge = compute_minimal_route(man_m, changed_files=['server/posts/models.py'])
+            routed_cmds = [c['command'] for c in r_after_merge['commands']]
+            self.assertIn(f'python3 -m unittest {merged_test}', routed_cmds)
+            self.assertNotIn(f'python3 -m unittest {g1_test}', routed_cmds)
+            self.assertNotIn(f'python3 -m unittest {g2_test}', routed_cmds)
+
+            # 3) 受保护源文件拆分迁移后执行 reanchor 平移路径，随后执行 retire 退役
+            split_rel = 'server/posts/pricing_kernel.py'
+            (ws / split_rel).write_text('def split_amount(total): return [total]\n', encoding='utf-8')
+            p_reanchor = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'reanchor', '--workspace', str(ws),
+                    '--id', 'guard-posts-tail-table', '--watch', split_rel,
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_reanchor.returncode, p_reanchor.stderr or p_reanchor.stdout)
+            self.assertEqual([split_rel], json.loads(p_reanchor.stdout)['guard']['watchedPaths'])
+
+            p_retire = subprocess.run(
+                [
+                    sys.executable, str(CLI), 'guard', 'retire', '--workspace', str(ws),
+                    '--id', 'guard-posts-tail-table', '--reason', '拆单业务已下线',
+                ],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_retire.returncode, p_retire.stderr or p_retire.stdout)
+            p_active = subprocess.run(
+                [sys.executable, str(CLI), 'guard', 'list', '--workspace', str(ws), '--active-only'],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, json.loads(p_active.stdout)['count'])
+
+    def test_triggered_guards_on_red_run_and_core_vs_shell_layered_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            bundle = make_synthetic_workspace(ws, self.model)
+            draft_ir = build_ir(self.model, module_ids=['posts', 'im'])
+            decisions = [
+                decision_for(draft_ir, 'posts', 'L2', '负责人', '微创抽核'),
+                decision_for(draft_ir, 'im', 'L0', '负责人', '黑盒边界隔离'),
+                decision_for(draft_ir, 'diet', 'L0', '负责人', '黑盒'),
+            ]
+            ir = build_ir(self.model, module_ids=['posts', 'im'], decisions=decisions)
+
+            (ws / 'tests/posts').mkdir(parents=True, exist_ok=True)
+            unit_rel = 'tests/posts/test_post_core.py'
+            (ws / unit_rel).write_text(
+                'import unittest\n\n'
+                'class PostCoreTests(unittest.TestCase):\n'
+                '    def test_submit(self): self.assertEqual(2, 1 + 1)\n'
+                '    def test_approve(self): self.assertEqual("ok", "ok")\n'
+                '    def test_reject(self): self.assertEqual("draft", "draft")\n'
+                '    def test_archive(self): self.assertEqual("archived", "archived")\n'
+                '    def test_legacy(self): self.assertEqual("drift", "drift")\n'
+                '    @unittest.skip("PLAN")\n'
+                '    def test_schedule(self): pass\n'
+                '    @unittest.skip("PLAN")\n'
+                '    def test_fire(self): pass\n',
+                encoding='utf-8',
+            )
+            guard_rel = 'tests/posts/test_penny_guard.py'
+            (ws / guard_rel).write_text(
+                'import unittest\n\n'
+                'class PennyGuardTests(unittest.TestCase):\n'
+                '    def test_penny_remainder(self):\n'
+                '        self.assertEqual(100, 99)  # 故意触发红灯\n',
+                encoding='utf-8',
+            )
+            (ws / 'tests/contracts').mkdir(parents=True, exist_ok=True)
+            contract_rel = 'tests/contracts/test_posts_contract.py'
+            (ws / contract_rel).write_text(
+                'import unittest\n\n'
+                'class PostsContractTests(unittest.TestCase):\n'
+                '    def test_share(self): self.assertEqual("card", "card")\n'
+                '    def test_diet_gate(self): self.assertNotEqual("diet", "posts")\n',
+                encoding='utf-8',
+            )
+
+            files = build_plan(ir, bundle, workspace_root=ws)
+            manifest = json.loads(files['hardening-manifest.json'])
+            posts_mod = next(m for m in manifest['modules'] if m['moduleId'] == 'posts')
+            posts_mod['publicEntryPaths'] = ['server/posts/service.py']
+            posts_mod['staticCheckCommands'] = []
+            posts_mod['testSuites']['tier1Unit'] = [f'python3 -m unittest {unit_rel}']
+            posts_mod['testSuites']['tier2Contracts'] = []
+            posts_mod['testSuites']['tier3Smoke'] = []
+
+            for tid, cname in [
+                ('tier1:post-lifecycle#p-submit', 'PostCoreTests.test_submit'),
+                ('tier1:post-lifecycle#p-approve', 'PostCoreTests.test_approve'),
+                ('tier1:post-lifecycle#p-reject', 'PostCoreTests.test_reject'),
+                ('tier1:post-lifecycle#p-archive', 'PostCoreTests.test_archive'),
+                ('tier1:post-lifecycle#p-legacy', 'PostCoreTests.test_legacy'),
+                ('tier1:post-lifecycle#p-schedule', 'PostCoreTests.test_schedule'),
+                ('tier1:post-lifecycle#p-fire', 'PostCoreTests.test_fire'),
+            ]:
+                bind_test_case(manifest, target_id=tid, test_file=unit_rel, case_name=cname, command=f'python3 -m unittest {unit_rel}')
+            bind_test_case(manifest, target_id='tier2:posts:share-handoff', test_file=contract_rel, case_name='PostsContractTests.test_share', command=f'python3 -m unittest {contract_rel}')
+            bind_test_case(manifest, target_id='tier2:posts:diet-writes-post', test_file=contract_rel, case_name='PostsContractTests.test_diet_gate', command=f'python3 -m unittest {contract_rel}')
+
+            manifest['coverageLedger']['regressionGuards'] = [
+                dict(
+                    guardId='guard-posts-penny',
+                    moduleId='posts',
+                    status='active',
+                    watchedPaths=['server/posts/models.py'],
+                    scenario='3 件商品用券拆单出现 0.01 元尾差',
+                    reason='分摊余数必须归入末笔子单防止负退款',
+                    boundTestFile=guard_rel,
+                    boundCaseName='PennyGuardTests.test_penny_remainder',
+                    command=f'python3 -m unittest {guard_rel}',
+                    createdAt='2026-12-03T08:00:00+00:00',
+                    updatedAt='2026-12-03T08:00:00+00:00',
+                )
+            ]
+            files['hardening-manifest.json'] = encode(manifest)
+            save_hardening(ws, ws / '.boundwright/hardening', files, expected_revision=0)
+
+            # 1) 修改 models.py 触发防线测试失败 → 回执与输出携带 triggeredGuards 唤醒当年踩坑场景与原因
+            p_red = subprocess.run(
+                [sys.executable, str(CLI), 'record-run', '--workspace', str(ws), '--changed', 'server/posts/models.py', '--workpack', 'wp-red-guard'],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, p_red.returncode)
+            red_json = json.loads(p_red.stdout)
+            self.assertEqual('guard-posts-penny', red_json['triggeredGuards'][0]['guardId'])
+            self.assertIn('0.01 元尾差', red_json['triggeredGuards'][0]['scenario'])
+            self.assertIn('末笔子单', red_json['triggeredGuards'][0]['reason'])
+
+            # 2) 修复防线测试并仅跑 Radius 1（模块内纯核 + 防线通过，但跨模块 Tier 2 契约尚未实跑）
+            (ws / guard_rel).write_text(
+                'import unittest\n\n'
+                'class PennyGuardTests(unittest.TestCase):\n'
+                '    def test_penny_remainder(self):\n'
+                '        self.assertEqual(100, 33 + 33 + 34)\n',
+                encoding='utf-8',
+            )
+            p_core_only = subprocess.run(
+                [sys.executable, str(CLI), 'record-run', '--workspace', str(ws), '--changed', 'server/posts/models.py'],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_core_only.returncode, p_core_only.stderr or p_core_only.stdout)
+
+            p_ver_partial = subprocess.run(
+                [sys.executable, str(CLI), 'verify', '--workspace', str(ws), '--require-runtime'],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, p_ver_partial.returncode)
+            ver_partial = json.loads(p_ver_partial.stdout)
+            posts_layer = ver_partial['runtimeReceipts']['modules']['posts']
+            self.assertTrue(posts_layer['coreVerified'])
+            self.assertEqual('unverified', posts_layer['shellStatus'])
+            self.assertFalse(posts_layer['lastRunPassed'])
+            self.assertEqual(1, posts_layer['activeGuardCount'])
+            self.assertIn('跨模块契约或外部环境验证尚未实跑', posts_layer['note'])
+
+            # 3) 执行 --all-tiers 补齐跨模块契约实跑后，coreVerified=True 且 shellStatus=verified，lastRunPassed=True
+            p_all = subprocess.run(
+                [sys.executable, str(CLI), 'record-run', '--workspace', str(ws), '--all-tiers'],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_all.returncode, p_all.stderr or p_all.stdout)
+            p_ver_full = subprocess.run(
+                [sys.executable, str(CLI), 'verify', '--workspace', str(ws), '--require-runtime'],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_ver_full.returncode, p_ver_full.stdout)
+            posts_full = json.loads(p_ver_full.stdout)['runtimeReceipts']['modules']['posts']
+            self.assertTrue(posts_full['coreVerified'])
+            self.assertEqual('verified', posts_full['shellStatus'])
+            self.assertTrue(posts_full['lastRunPassed'])
 
 
 if __name__ == '__main__':

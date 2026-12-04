@@ -105,6 +105,9 @@ class SkillAndPluginInstallerTests(unittest.TestCase):
             skill_txt = (pdir / 'skills/bw/SKILL.md').read_text(encoding='utf-8')
             self.assertIn('/bw clarify', skill_txt)
             self.assertIn('confirmedRationale', skill_txt)
+            self.assertIn('--escaped', skill_txt)
+            self.assertIn('bw guard add --post-hoc', skill_txt)
+            self.assertIn('严禁预加载历史 `regressionGuards`', skill_txt)
 
             p_un = bw_cli.main(['uninstall', '--plugin-dir', str(pdir), '--json'])
             self.assertEqual(0, p_un)

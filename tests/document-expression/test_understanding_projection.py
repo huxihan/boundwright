@@ -407,6 +407,63 @@ class RationaleProjectionTests(unittest.TestCase):
         self.assertNotIn('plan:rc-intent', [r['id'] for m in bound['modules'] for r in m['requirements']])
         self.assertEqual(base['summary'], bound['summary'])
 
+    def test_active_rule_with_cleanup_verb_not_flagged_as_residue(self):
+        from model_work import handoff_draft, start
+        from statechart_checker import _is_cleanup_claim
+        from understanding_model_api import digest
+
+        base_model, _ = _load('snapshot-protocol')
+        raw_content = base_model['inputs'][0]['content']
+        work = json.loads(raw_content) if isinstance(raw_content, str) else copy.deepcopy(raw_content)
+        stmt = '托管技能目录卸载时仅清理验签通过的托管条目并保留第三方技能。'
+        target_entry = next(
+            e for e in work['entries']
+            if e['review']['status'] == 'confirmed' and e['implementation']['value']
+        )
+        target_entry['statement'] = stmt
+        target_entry['planning'] = dict(target_entry['planning'], value=None, reason='已落地生效')
+        target_entry['usage'] = dict(
+            target_entry['usage'],
+            value='本仓日常开发与 CI 全量运行',
+            sourceRefs=target_entry['usage'].get('sourceRefs') or list(target_entry['review']['sourceRefs']),
+        )
+        with tempfile.TemporaryDirectory() as td:
+            work_path = Path(td) / 'work-cleanup-verb.json'
+            work_path.write_bytes(encode(work))
+            m, t = start(work_path, 'cleanup-verb-ir')
+            model, _ = handoff_draft(m, t, {}, digest(m))
+
+        active_rule = claim_from_entry(
+            model,
+            model['inputs'][0]['id'],
+            f"{target_entry['id']}@{target_entry['version']}",
+            'c-active-cleanup-verb',
+            kind='observed',
+        )
+        model['claims'].append(active_rule)
+        self.assertFalse(_is_cleanup_claim(active_rule))
+
+        ir = build_ir(model)
+        mod = ir['understanding']['modules'][0]
+        for impl in mod['implementations']:
+            self.assertNotEqual('CLEANUP_PLANNED', impl['alignmentStatus'])
+        rationale = ir['understanding']['rationale']
+        self.assertEqual(0, rationale['summary']['residueCount'])
+        self.assertEqual([], rationale['modules'][0]['implementation']['residues'])
+
+        # 真实待清理/历史残留声明仍必须识别为待清理
+        plan_cleanup = copy.deepcopy(active_rule)
+        plan_cleanup['planning'] = dict(plan_cleanup['planning'], value='计划清理历史旧路由')
+        self.assertTrue(_is_cleanup_claim(plan_cleanup))
+
+        unused_residue = copy.deepcopy(active_rule)
+        unused_residue['usage'] = dict(unused_residue['usage'], value='当前业务不再使用（历史残留实现）')
+        self.assertTrue(_is_cleanup_claim(unused_residue))
+
+        stmt_residue = copy.deepcopy(active_rule)
+        stmt_residue['statement'] = '确认该旧实现属于待清理的历史残留'
+        self.assertTrue(_is_cleanup_claim(stmt_residue))
+
 
 if __name__ == '__main__':
     unittest.main()

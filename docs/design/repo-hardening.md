@@ -32,13 +32,14 @@
 - **派生资产新鲜度门禁（`check_freshness_gates`）**：校验上游源码树聚合 SHA-256 与预编译产物摘要同步（如本仓 `ui/inspector/src/` 与离线模板 `inspector-template.html`）。
 - **双粒度存量豁免棘轮（`check_ratchet` / `tighten_ratchet`）**：分离“模型级漂移/病灶条目计数（`modelMetrics`，避免被多文件粗粒度 `codeUnit` 放大）”与“文件级静态特征计数（`fileMetrics`）”，执行严格 `no-increase` 并支持修复后单向收紧防回潮。
 
-### 3. 三层原生测试网与双向覆盖对账（`coverage_ledger.py`）
+### 3. 三层原生测试网、代码级回归防线与双向覆盖对账（`coverage_ledger.py`）
 
-1. **Tier 1（模块内状态与守卫单测）**：核对状态机每条迁移是否绑定真实原生单测且符合四态语义——`VERIFIED`/`FORBIDDEN` 对应强正负断言、`DRIFT` 对应显式偏差锚点、`PLAN`/`GAP` 强制使用宿主原生 `todo`/`skip`（机械拦截空 `pass`、`assert True` 或把未实现分支伪造为通过）。
-2. **Tier 2（跨模块边界契约测试）**：核对跨模块公开交接（尤其邻接对端为 `L0` 暂缓老模块时）是否建立契约测试锁死输入输出语义。
-3. **Tier 3（高风险协调链路定向冒烟测试）**：仅针对跨模块 `coordination-protocol` 状态机且宿主具备集成/E2E 运行器时核对最小关键链路冒烟绑定。
+1. **Tier 1（模块内状态与守卫单测）**：按单函数花括号体/AST 作用域解析 Python、JS/TS、Go、Java/Kotlin 与 Rust 测试体，核对状态机每条迁移是否绑定真实原生单测且符合四态语义——`VERIFIED`/`FORBIDDEN` 对应强正负断言、`DRIFT` 对应显式偏差锚点、`PLAN`/`GAP` 强制使用宿主原生 `todo`/`skip`（机械拦截空 `pass`、`assert True`、仅判非空/已定义的弱断言桩 `weak-assertion-stub` 以及未声明差异化 `subcaseToken` 的多靶点静默混绑 `undeclared-shared-test-case`）。
+2. **代码级回归防线（`regressionGuards`）**：沉淀局部数据边界与 I/O 壳层真实漏测，绑定受保护源文件路径 `watchedPaths`、触发场景与防护原因；支持未硬化仓库 `.boundwright/workpacks/guards.json` 暂存与 `plan` 自动吸收，以及 `guard list|add|merge|reanchor|retire` 新陈代谢闭环。
+3. **Tier 2（跨模块边界契约测试）**：核对跨模块公开交接（尤其邻接对端为 `L0` 暂缓老模块时）是否建立契约测试锁死输入输出语义。
+4. **Tier 3（高风险协调链路定向冒烟测试）**：仅针对跨模块 `coordination-protocol` 状态机且宿主具备集成/E2E 运行器时核对最小关键链路冒烟绑定。
 
-### 4. 最小回归命令路由器与无上下文独立盲审（`regression_router.py` & `hardening_cli.py`）
+### 4. 最小回归命令路由器、防线红灯唤醒与纯核/壳层分层验真（`regression_router.py` & `hardening_cli.py`）
 
 `hardening_cli.py` 提供完整生命周期子命令（可通过 `python3 assets/repo-hardening/scripts/hardening_cli.py --help` 查看）：
 
@@ -46,12 +47,13 @@
 python3 assets/repo-hardening/scripts/hardening_cli.py plan --ir <ir.json> --investigation <bundle.json> --workspace .
 python3 assets/repo-hardening/scripts/hardening_cli.py route --workspace .
 python3 assets/repo-hardening/scripts/hardening_cli.py record-run --workspace .
+python3 assets/repo-hardening/scripts/hardening_cli.py guard list --workspace .
 python3 assets/repo-hardening/scripts/hardening_cli.py verify --workspace . --require-runtime
 python3 assets/repo-hardening/scripts/hardening_cli.py tighten --workspace .
 python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet --workspace . --output <audit-dir>
 ```
 
-路由器按变更波及半径实现分级提速：模块内部纯实现修改（Radius 1）只跑本模块毫秒/秒级单测与静态检查；唯当触及 `publicEntryPaths`、跨模块交接、共享对象或跨模块派生模板时（Radius 2），才自动升级加跑关联 Tier 2 契约测试与 Tier 3 定向冒烟测试。缺少匹配当前 `workspaceDigest` 的绿灯实跑回执时，`verify --require-runtime` 与 `audit-packet` 均拒绝放行验收。
+路由器按变更波及半径实现分级提速：模块内部纯实现修改（Radius 1）只跑本模块毫秒/秒级基线单测、静态检查与 `watchedPaths` 精确命中的代码级回归防线，跳过无关源文件的防线；触及 `publicEntryPaths`、跨模块交接、共享对象或跨模块派生模板时（Radius 2），自动升级加跑关联 Tier 2 契约测试与 Tier 3 定向冒烟测试。防线实跑失败时，回执自动附带 `triggeredGuards` 唤醒当年踩坑场景与原因；`verify_runtime_receipts` 显式拆分模块级 `coreVerified` 与 `shellStatus`（区分纯核通过与跨模块契约/壳层冒烟未实跑、过期或受环境阻塞），防止将仅纯核单测通过误判为完整固化。
 
 ### 5. 本仓八模块七状态机自举硬化与源码树无预设盲扫对账（`build_self_bootstrap.py`）
 

@@ -154,6 +154,11 @@ def _extract_scope_whitelist(scope_spec, module_ids=None, allow_hardening_dir=Tr
             for entry in ledger.get(group, ()):
                 if entry.get('moduleId') in requested and entry.get('boundTestFile'):
                     owned.add(entry['boundTestFile'])
+        for guard in ledger.get('regressionGuards', ()):
+            if guard.get('moduleId') in requested and guard.get('status') == 'active':
+                if guard.get('boundTestFile'):
+                    owned.add(guard['boundTestFile'])
+                owned.update(guard.get('watchedPaths', ()))
         for gate in scope_spec.get('freshnessGates', ()):
             if set(gate.get('moduleIds', ())) & requested:
                 if gate.get('targetPath'):

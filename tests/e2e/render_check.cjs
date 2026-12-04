@@ -555,6 +555,15 @@ const readModuleBadges = (page) =>
           await page.locator('[data-action="new-workpack"]').click();
           await page.locator('[data-new-workpack-form] input[type="text"]').fill('离线测试工作包');
           await page.waitForSelector('[data-readonly-notice] [data-offline-command]', { timeout: 3000 });
+          await page.locator('[data-new-workpack-form] select').selectOption('fix');
+          await page.waitForSelector('[data-escaped-checkbox]', { timeout: 3000 });
+          await page.locator('[data-escaped-checkbox]').check();
+          const escapedOfflineCmd = await page.locator('[data-offline-command]').first().innerText();
+          if (!escapedOfflineCmd.includes('--kind fix --escaped')) {
+            throw new Error(
+              `${c.name}@${width}: 勾选真实场景漏测后离线命令未包含 --kind fix --escaped: ${escapedOfflineCmd}`,
+            );
+          }
           offlinePromptVerified = true;
 
           // 返回全景蓝图以便最终通用 SVG 检查通过
@@ -562,22 +571,117 @@ const readModuleBadges = (page) =>
           await page.waitForSelector('.bw-module-card', { timeout: 5000 });
           await page.waitForTimeout(240);
 
-          // 6) 桌面视口附加核验：注入真实 blueprintDiff 与工作包时切换到演进看板正常展示进展/回退，绝不白屏
+          // 6) 桌面视口附加核验：壳层未实跑四层简报提示 + 真实漏测单门禁确认与防线唤醒 + blueprintDiff 演进看板不白屏
           if (width === 1000) {
             const diffPage = await context.newPage();
             const diffErrors = [];
             diffPage.on('pageerror', (err) => diffErrors.push(err.message));
             await diffPage.addInitScript((injectedDiff) => {
+              let escapedStage = 'assess';
               window.__BW_RUNTIME__ = {
                 mode: 'live',
-                async request(reqPath) {
+                async request(reqPath, opts) {
+                  const embedded = JSON.parse(
+                    document.getElementById('statechart-ir-data').textContent || '{}',
+                  );
+                  const readyMod =
+                    (embedded.ir?.modules || []).find((m) => m.ready)?.id ||
+                    (embedded.ir?.modules || [])[0]?.id ||
+                    'mod';
+                  const makeEscapedWp = () =>
+                    escapedStage === 'assess'
+                      ? {
+                          contractVersion: '1.0',
+                          name: 'escaped-penny-tail',
+                          title: '修复优惠券拆单分摊尾差',
+                          kind: 'fix',
+                          fixMode: 'escaped',
+                          adapter: 'builtin',
+                          location: '.boundwright/workpacks/items/escaped-penny-tail',
+                          origin: { moduleIds: [readyMod], refs: [], summary: '联调暴露拆单余数丢失' },
+                          stage: 'assess',
+                          gates: { scope: null, spec: null },
+                          gateStatus: { scope: 'pending', spec: 'pending' },
+                          docs: { assess: true, spec: false, tasks: false },
+                          progress: { tasksDone: 0, tasksTotal: 1 },
+                          tasks: [{ text: '先复现红灯再修复尾差并沉淀防线', done: false }],
+                          evidence: { red: [], green: [], regression: 'none' },
+                          impactModuleIds: [readyMod],
+                          assessSummary: '分摊余数归入末笔子单，登记代码级回归防线。',
+                          specSummary: '',
+                          blockers: ['漏测复盘待确认'],
+                          executionRef: null,
+                          resultDiff: null,
+                          updatedAt: '2026-12-03T00:05:00Z',
+                        }
+                      : {
+                          contractVersion: '1.0',
+                          name: 'escaped-penny-tail',
+                          title: '修复优惠券拆单分摊尾差',
+                          kind: 'fix',
+                          fixMode: 'escaped',
+                          adapter: 'builtin',
+                          location: '.boundwright/workpacks/items/escaped-penny-tail',
+                          origin: { moduleIds: [readyMod], refs: [], summary: '联调暴露拆单余数丢失' },
+                          stage: 'build',
+                          gates: {
+                            scope: { confirmedAt: '2026-12-03T00:06:00Z', by: 'e2e', digest: 'd-esc' },
+                            spec: { confirmedAt: '2026-12-03T00:06:00Z', by: 'e2e', digest: 'd-esc' },
+                          },
+                          gateStatus: { scope: 'confirmed', spec: 'confirmed' },
+                          docs: { assess: true, spec: false, tasks: true },
+                          progress: { tasksDone: 0, tasksTotal: 1 },
+                          tasks: [{ text: '先复现红灯再修复尾差并沉淀防线', done: false }],
+                          evidence: {
+                            red: [
+                              {
+                                testId: 'python3 -m unittest tests/test_pricing.py',
+                                at: '2026-12-03T00:07:00Z',
+                                exitCode: 1,
+                                triggeredGuards: [
+                                  {
+                                    guardId: 'guard-orders-penny-tail',
+                                    scenario: '3 件商品用券拆单退款出现尾差',
+                                    reason: '分摊余数须归入末笔子单，防止出现负退款金额',
+                                  },
+                                ],
+                              },
+                            ],
+                            green: [],
+                            failingTestIds: ['python3 -m unittest tests/test_pricing.py'],
+                            regression: 'failed',
+                          },
+                          impactModuleIds: [readyMod],
+                          assessSummary: '分摊余数归入末笔子单，登记代码级回归防线。',
+                          specSummary: '分摊余数归入末笔子单，登记代码级回归防线。',
+                          blockers: ['有测试最近一次实跑未通过'],
+                          executionRef: 'ACT-0043',
+                          resultDiff: null,
+                          updatedAt: '2026-12-03T00:08:00Z',
+                        };
+
+                  if (reqPath === '/api/workpacks/escaped-penny-tail/confirm' && opts?.method === 'POST') {
+                    escapedStage = 'build';
+                    return { status: 'ok', workpack: makeEscapedWp() };
+                  }
                   if (reqPath === '/api/state') {
-                    const embedded = JSON.parse(
-                      document.getElementById('statechart-ir-data').textContent || '{}',
-                    );
-                    const firstMod = (embedded.ir?.modules || [])[0]?.id || 'mod';
                     return {
-                      payload: embedded,
+                      payload: {
+                        ...embedded,
+                        workbench: {
+                          ...(embedded.workbench || {}),
+                          hardening: {
+                            [readyMod]: {
+                              mode: 'active-hardening',
+                              lastRunPassed: false,
+                              lastRunAt: '2026-12-03T00:00:00Z',
+                              coreVerified: true,
+                              shellStatus: 'unverified',
+                              activeGuardCount: 2,
+                            },
+                          },
+                        },
+                      },
                       gitSync: null,
                       intents: [],
                       workpacks: [
@@ -588,7 +692,7 @@ const readModuleBadges = (page) =>
                           kind: 'fix',
                           adapter: 'builtin',
                           location: '.boundwright/workpacks/items/verify-diff-render',
-                          origin: { moduleIds: [firstMod], refs: [], summary: '验证演进看板容错与对比展示' },
+                          origin: { moduleIds: [readyMod], refs: [], summary: '验证演进看板容错与对比展示' },
                           stage: 'verify',
                           gates: {
                             scope: { confirmedAt: '2026-12-01T00:00:00Z', by: 'e2e', digest: 's1' },
@@ -606,12 +710,13 @@ const readModuleBadges = (page) =>
                             green: [{ testId: 't1', at: '2026-12-01T00:20:00Z', exitCode: 0 }],
                             regression: 'passed',
                           },
-                          impactModuleIds: [firstMod],
+                          impactModuleIds: [readyMod],
                           specSummary: '修复状态流转偏差并验证无回退',
                           executionRef: 'ACT-0042',
                           resultDiff: injectedDiff,
                           updatedAt: '2026-12-01T00:25:00Z',
                         },
+                        makeEscapedWp(),
                       ],
                       recentEvents: [],
                       blueprintDiff: injectedDiff,
@@ -633,9 +738,32 @@ const readModuleBadges = (page) =>
             await diffPage.goto('file://' + c.inspector, { waitUntil: 'load' });
             await diffPage.waitForSelector('#blueprint-view', { timeout: 8000 });
             const badgeCount = await diffPage.locator('[data-workboard-count]').innerText();
-            if (badgeCount.trim() !== '1') {
-              throw new Error(`${c.name}: 有 1 个进行中工作包时演进看板计数应为 1，实际为 ${badgeCount}`);
+            if (badgeCount.trim() !== '2') {
+              throw new Error(`${c.name}: 有 2 个进行中工作包时演进看板计数应为 2，实际为 ${badgeCount}`);
             }
+
+            // 校验纯核单测已过但跨模块/壳层未实跑时：模块保持「规则已理清」并在四层简报提示壳层风险与防线计数
+            const targetModId = await diffPage.evaluate(() => {
+              const raw = JSON.parse(document.getElementById('statechart-ir-data').textContent || '{}');
+              return (
+                (raw.ir?.modules || []).find((m) => m.ready)?.id ||
+                (raw.ir?.modules || [])[0]?.id ||
+                ''
+              );
+            });
+            await diffPage.locator(`.bw-module-card[data-id="${targetModId}"]`).click({ force: true });
+            await diffPage.waitForSelector('#inspector-drawer [data-brief-layer="hardening"]', { timeout: 4000 });
+            const hardeningLayerText = await diffPage
+              .locator('#inspector-drawer [data-brief-layer="hardening"]')
+              .innerText();
+            if (
+              !hardeningLayerText.includes('规则已理清') ||
+              !hardeningLayerText.includes('核心逻辑单测已通过，但跨模块契约或外部环境验证尚未实跑') ||
+              !hardeningLayerText.includes('已沉淀 2 条历史回归防线')
+            ) {
+              throw new Error(`${c.name}: 壳层未实跑模块简报风险或防线计数提示缺失: ${hardeningLayerText}`);
+            }
+
             await diffPage.locator('#workspace-tabs [data-workspace="workboard"]').click();
             await diffPage.waitForSelector('#blueprint-diff-banner', { timeout: 4000 });
             await diffPage.waitForSelector('#workpack-detail', { timeout: 4000 });
@@ -643,6 +771,25 @@ const readModuleBadges = (page) =>
             if (!wbText.includes('消除') || !wbText.includes('偏差') || wbText.includes('ACT-0042')) {
               throw new Error(`${c.name}: 演进看板快照对比摘要或零自证渲染不符合预期`);
             }
+
+            // 选中真实漏测工作包 -> 验证单门禁「确认复盘并开工」直达测试与施工，并展示红灯唤醒防线原因
+            await diffPage.locator('[data-workpack-item="escaped-penny-tail"]').click();
+            await diffPage.waitForSelector('[data-fix-mode-badge]', { timeout: 3000 });
+            const confirmBtnText = await diffPage.locator('[data-action="confirm-gate"]').innerText();
+            if (confirmBtnText.trim() !== '确认复盘并开工') {
+              throw new Error(`${c.name}: 真实漏测单门禁按钮文案应为「确认复盘并开工」，实际为 ${confirmBtnText}`);
+            }
+            await diffPage.locator('[data-action="confirm-gate"]').click();
+            await diffPage.waitForSelector('[data-triggered-guards]', { timeout: 3000 });
+            const guardWakeText = await diffPage.locator('[data-triggered-guards]').innerText();
+            if (
+              !guardWakeText.includes('触发场景：3 件商品用券拆单退款出现尾差') ||
+              !guardWakeText.includes('防护原因：分摊余数须归入末笔子单') ||
+              guardWakeText.includes('guard-orders-penny-tail')
+            ) {
+              throw new Error(`${c.name}: 红灯唤醒防线展示或零自证过滤异常: ${guardWakeText}`);
+            }
+
             if ((await diffPage.locator('[data-view-error]').count()) > 0 || diffErrors.length > 0) {
               throw new Error(`${c.name}: 打开带 blueprintDiff 的演进看板发生异常: ${diffErrors.join('; ')}`);
             }

@@ -618,15 +618,27 @@ export interface StatechartIR {
   limitations: string[];
 }
 
+export type ShellVerificationStatus =
+  | 'verified'
+  | 'not-required'
+  | 'unverified'
+  | 'blocked-by-env'
+  | 'stale';
+
 export interface ModuleHardeningSummary {
   mode: string;
   lastRunPassed: boolean | null;
   lastRunAt: string | null;
+  coreVerified?: boolean;
+  shellStatus?: ShellVerificationStatus;
+  activeGuardCount?: number;
 }
 
 export type WorkpackKind = 'feature' | 'fix' | 'harden';
+export type WorkpackFixMode = 'standard' | 'escaped' | 'post-hoc';
 export type WorkpackStage = 'assess' | 'spec' | 'build' | 'verify' | 'done';
 export type WorkpackGateStatus = 'pending' | 'confirmed' | 'stale';
+export type WorkpackResolution = 'completed' | 'superseded' | 'cancelled';
 
 export interface WorkpackGate {
   confirmedAt: string;
@@ -634,10 +646,19 @@ export interface WorkpackGate {
   digest: string;
 }
 
+export interface WorkpackTriggeredGuard {
+  guardId: string;
+  moduleId?: string;
+  scenario: string;
+  reason: string;
+  watchedPaths?: string[];
+}
+
 export interface WorkpackReceipt {
   testId: string;
   at: string;
   exitCode: number;
+  triggeredGuards?: WorkpackTriggeredGuard[];
 }
 
 export interface WorkpackOrigin {
@@ -646,15 +667,50 @@ export interface WorkpackOrigin {
   summary: string;
 }
 
+export interface WorkpackAttachment {
+  name: string;
+  path: string;
+  mimeType: string;
+  bytes: number;
+  dataUrl?: string | null;
+}
+
+export interface WorkpackAttachmentInput {
+  name: string;
+  mimeType: string;
+  dataBase64?: string;
+  dataUrl?: string;
+}
+
+export interface WorkpackRelations {
+  blockedBy: string[];
+  supersedes: string[];
+  supersededBy: string | null;
+}
+
+export interface WorkpackConfirmedRationale {
+  moduleId: string;
+  moduleName: string;
+  requirement?: string;
+  solution?: string;
+  design?: string;
+}
+
 /** 工作包统一契约（contractVersion 1.0），前后端共享。 */
 export interface Workpack {
   contractVersion: string;
   name: string;
   title: string;
   kind: WorkpackKind;
+  fixMode?: WorkpackFixMode | null;
   adapter: 'openspec' | 'builtin';
   location: string;
   origin: WorkpackOrigin;
+  painPoint?: string;
+  attachments?: WorkpackAttachment[];
+  relations?: WorkpackRelations;
+  resolution?: WorkpackResolution | null;
+  archiveReason?: string | null;
   stage: WorkpackStage;
   gates: { scope: WorkpackGate | null; spec: WorkpackGate | null };
   gateStatus?: { scope: WorkpackGateStatus; spec: WorkpackGateStatus };
@@ -664,17 +720,24 @@ export interface Workpack {
   evidence: {
     red: WorkpackReceipt[];
     green: WorkpackReceipt[];
+    redBeforeGreen?: boolean;
     regression: 'passed' | 'failed' | 'none';
+    failingTestIds?: string[];
+    triggeredGuards?: WorkpackTriggeredGuard[];
   };
   impactModuleIds: string[];
+  confirmedRationale?: WorkpackConfirmedRationale[];
   assessSummary?: string;
+  assessText?: string;
   specSummary: string;
   specText?: string;
   blockers?: string[];
-  boundary?: { baselineChanged: boolean; interceptCount: number };
+  nextStep?: string;
+  boundary?: { baselineChanged: boolean; interceptCount: number; active?: boolean };
   /** 内部执行边界编号：仅用于关联施工事件，界面不展示。 */
   executionRef: string | null;
   resultDiff: BlueprintDiff | null;
+  archived?: boolean;
   createdAt?: string;
   updatedAt: string;
 }

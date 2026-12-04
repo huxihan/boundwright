@@ -1,7 +1,15 @@
 import type { ActionIntent, InspectorPayload, Workpack } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
-import { continueCommand, offlineConfirmCommand, offlineCreateCommand } from '../presentation/workpack';
+import {
+  continueCommand,
+  offlineArchiveCommand,
+  offlineConfirmCommand,
+  offlineContextCommand,
+  offlineCreateCommand,
+} from '../presentation/workpack';
 import type {
+  ArchiveWorkpackInput,
+  ArchiveWorkpackResult,
   BlueprintRuntime,
   ConfirmWorkpackResult,
   CreateIntentInput,
@@ -12,6 +20,8 @@ import type {
   LaunchWorkpackResult,
   RuntimeStateBundle,
   RuntimeStreamEvent,
+  UpdateWorkpackContextInput,
+  UpdateWorkpackContextResult,
 } from './types';
 
 /**
@@ -145,13 +155,34 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
     const command = offlineCreateCommand({
       title: input.title,
       kind: input.kind,
+      fixMode: input.fixMode,
       origin: input.origin || { moduleIds: [], refs: [], summary: '' },
+      painPoint: input.painPoint,
+      blockedBy: input.blockedBy,
+      supersedes: input.supersedes,
+      archiveSuperseded: input.archiveSuperseded,
     });
     return {
       status: 'readonly',
       readOnly: true,
       command,
       message: '当前为只读离线快照，请复制以下命令在工作区创建工作包：',
+    };
+  }
+
+  async updateWorkpackContext(
+    name: string,
+    input: UpdateWorkpackContextInput,
+  ): Promise<UpdateWorkpackContextResult> {
+    const command = offlineContextCommand(name, {
+      painPoint: input.painPoint,
+      blockedBy: input.blockedBy,
+    });
+    return {
+      status: 'readonly',
+      readOnly: true,
+      command,
+      message: '当前为只读离线快照，请复制以下命令在工作区补充工作包上下文：',
     };
   }
 
@@ -165,8 +196,22 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
     };
   }
 
-  async launchWorkpack(name: string): Promise<LaunchWorkpackResult> {
-    const shortCommand = continueCommand(name);
+  async archiveWorkpack(name: string, input: ArchiveWorkpackInput): Promise<ArchiveWorkpackResult> {
+    const command = offlineArchiveCommand(name, {
+      resolution: input.resolution,
+      supersededBy: input.supersededBy,
+      reason: input.reason,
+    });
+    return {
+      status: 'readonly',
+      readOnly: true,
+      command,
+      message: '当前为只读离线快照，请复制以下命令在工作区归档该工作包：',
+    };
+  }
+
+  async launchWorkpack(name: string, customPrompt?: string): Promise<LaunchWorkpackResult> {
+    const shortCommand = customPrompt?.trim() || continueCommand(name);
     return {
       launched: false,
       readOnly: true,

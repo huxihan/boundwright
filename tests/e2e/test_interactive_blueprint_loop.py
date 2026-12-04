@@ -787,6 +787,247 @@ class InteractiveBlueprintEndToEndLoopTests(unittest.TestCase):
                     check_offline_html(offline_out.read_text(encoding='utf-8'), offline_out.name, errs)
                     self.assertEqual([], errs)
 
+    def test_shell_unverified_summary_and_escaped_defect_fast_lane_to_guard_ledger_loop(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            '_cli_status_helper',
+            ROOT / 'tests/onboarding-and-distribution/test_cli_and_status.py',
+        )
+        assert spec and spec.loader
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+
+        ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
+        from hardening_cli import compute_workspace_digest
+        from hardening_store import load_hardening, save_hardening
+        from understanding_model_api import encode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'escaped-e2e'
+            ws.mkdir(parents=True)
+            _git(ws, 'init', '-b', 'main')
+            (ws / '.gitignore').write_text('.boundwright/\n__pycache__/\n', encoding='utf-8')
+            helper._build_mini_hardened_workspace(ws)
+            _git(ws, 'add', '-A')
+            _git(ws, 'commit', '-m', 'init hardened mini workspace')
+
+            self.assertEqual(
+                0,
+                bw_cli.main(['install', '--workspace', str(ws), '--workpack-adapter', 'builtin', '--json']),
+            )
+
+            (ws / 'tests/test_orders_contract.py').write_text(
+                'import unittest\nfrom orders.service import pay_order\n\n'
+                'class OrdersBillingContractTests(unittest.TestCase):\n'
+                '    def test_contract_state(self):\n'
+                '        self.assertEqual("paid", pay_order("created"))\n',
+                encoding='utf-8',
+            )
+            _git(ws, 'add', 'tests/test_orders_contract.py')
+            _git(ws, 'commit', '-m', 'add shell contract test file')
+
+            # 为 orders 注入尚未实跑的跨模块契约命令，并刷新既有纯核单测回执摘要
+            h_dir = ws / '.boundwright/hardening'
+            h_files, h_meta = load_hardening(ws, h_dir)
+            manifest = json.loads(h_files['hardening-manifest.json'])
+            receipts_doc = json.loads(h_files['run-receipts.json'])
+            for mod in manifest['modules']:
+                if mod['moduleId'] == 'orders':
+                    mod['publicEntryPaths'] = ['orders/service.py']
+                    mod['testSuites']['tier2Contracts'] = [
+                        {
+                            'boundaryId': 'orders-billing',
+                            'peerModuleIds': ['billing'],
+                            'command': 'python3 -m unittest tests/test_orders_contract.py',
+                        }
+                    ]
+            manifest['routingIndex']['publicEntryPaths'] = {'orders': ['orders/service.py'], 'billing': []}
+            fresh_digest = compute_workspace_digest(manifest, ws)
+            for r in receipts_doc['receipts']:
+                r['workspaceDigest'] = fresh_digest
+            h_files['hardening-manifest.json'] = encode(manifest)
+            h_files['run-receipts.json'] = encode(receipts_doc)
+            save_hardening(ws, h_dir, h_files, expected_revision=h_meta['revision'], check_workspace=False)
+
+            def _run_bw(*args: str, expect_code: int = 0) -> subprocess.CompletedProcess[str]:
+                proc = subprocess.run(
+                    [sys.executable, '-m', 'boundwright', *args],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(expect_code, proc.returncode, f'{args} -> stdout={proc.stdout}\nstderr={proc.stderr}')
+                return proc
+
+            with BlueprintLiveServer(ws, poll_interval=0.08) as srv:
+                token = json.loads(server_info_path(ws).read_text(encoding='utf-8'))['csrfToken']
+
+                # 1) 纯核单测通过但跨模块契约未实跑时：coreVerified=True, shellStatus='unverified', lastRunPassed=False
+                st_code, st_shell = _http_json(srv, '/api/state')
+                self.assertEqual(200, st_code)
+                ord_summary = st_shell['payload']['workbench']['hardening']['orders']
+                self.assertTrue(ord_summary['coreVerified'])
+                self.assertEqual('unverified', ord_summary['shellStatus'])
+                self.assertFalse(ord_summary['lastRunPassed'])
+                self.assertEqual(0, ord_summary['activeGuardCount'])
+
+                # 2) 在线创建真实漏测工作包（escaped）-> 评估上下文零防线预加载 -> 单次确认直达 build
+                cr_code, cr_res = _http_json(
+                    srv,
+                    '/api/workpacks',
+                    method='POST',
+                    headers={'X-BW-CSRF-Token': token},
+                    body={
+                        'title': '修复拆单优惠券分摊尾差',
+                        'kind': 'fix',
+                        'fixMode': 'escaped',
+                        'name': 'escaped-penny-e2e',
+                        'origin': {'moduleIds': ['orders'], 'refs': [], 'summary': '联调发现余数丢失'},
+                    },
+                )
+                self.assertEqual(201, cr_code, cr_res)
+                wp_created = cr_res['workpack']
+                self.assertEqual('escaped', wp_created['fixMode'])
+                self.assertEqual('assess', wp_created['stage'])
+                self.assertNotIn('regressionGuards', wp_created)
+
+                wp_show = json.loads(
+                    _run_bw('workpack', 'show', 'escaped-penny-e2e', '--workspace', str(ws), '--json').stdout
+                )
+                self.assertNotIn('regressionGuards', wp_show)
+
+                wp_dir = ws / wp_created['location']
+                (wp_dir / 'brief.md').write_text(
+                    '# 漏测复盘：修复拆单优惠券分摊尾差\n\n'
+                    '## 复现现象\n100 分拆 3 单丢失 1 分余数。\n\n'
+                    '## 分流归类\n局部计价边界，登记代码级回归防线。\n\n'
+                    '## 修复与防线要点\n余数归入末笔子单并绑定 `orders/service.py`。\n',
+                    encoding='utf-8',
+                )
+                (wp_dir / 'tasks.md').write_text(
+                    '# 任务\n\n- [x] 1.1 复现尾差红灯并修复沉淀回归防线\n',
+                    encoding='utf-8',
+                )
+
+                cf_code, cf_res = _http_json(
+                    srv,
+                    '/api/workpacks/escaped-penny-e2e/confirm',
+                    method='POST',
+                    headers={'X-BW-CSRF-Token': token},
+                    body={'gate': 'scope', 'by': 'Owner'},
+                )
+                self.assertEqual(200, cf_code, cf_res)
+                self.assertEqual('build', cf_res['workpack']['stage'])
+                self.assertEqual('confirmed', cf_res['workpack']['gateStatus']['scope'])
+                self.assertEqual('confirmed', cf_res['workpack']['gateStatus']['spec'])
+                self.assertTrue(cf_res['workpack']['executionRef'])
+
+                # 3) 先复现红灯、再改码转绿；未登记防线前拒绝归档，登记防线并实跑后成功归档为 done
+                svc_path = ws / 'orders/service.py'
+                base_svc = svc_path.read_text(encoding='utf-8')
+                svc_path.write_text(
+                    base_svc
+                    + '\ndef split_penny_shares(total_cents: int, count: int) -> list[int]:\n'
+                    + '    return [total_cents // count] * count\n',
+                    encoding='utf-8',
+                )
+                (ws / 'tests/test_penny_tail.py').write_text(
+                    'import unittest\nfrom orders.service import split_penny_shares\n\n'
+                    'class PennyTailE2ETests(unittest.TestCase):\n'
+                    '    def test_split_remainder(self):\n'
+                    '        self.assertEqual([33, 33, 34], split_penny_shares(100, 3))\n',
+                    encoding='utf-8',
+                )
+
+                _run_bw(
+                    'record-run',
+                    '--workspace',
+                    str(ws),
+                    '--workpack',
+                    'escaped-penny-e2e',
+                    '--command',
+                    'python3 -m unittest tests/test_penny_tail.py',
+                    expect_code=1,
+                )
+
+                svc_path.write_text(
+                    base_svc
+                    + '\ndef split_penny_shares(total_cents: int, count: int) -> list[int]:\n'
+                    + '    q, r = divmod(total_cents, count)\n'
+                    + '    shares = [q] * count\n'
+                    + '    shares[-1] += r\n'
+                    + '    return shares\n',
+                    encoding='utf-8',
+                )
+                _run_bw(
+                    'record-run',
+                    '--workspace',
+                    str(ws),
+                    '--workpack',
+                    'escaped-penny-e2e',
+                    '--command',
+                    'python3 -m unittest tests/test_penny_tail.py',
+                )
+                _run_bw('record-run', '--workspace', str(ws), '--workpack', 'escaped-penny-e2e', '--all-tiers')
+
+                p_block_asset = _run_bw(
+                    'workpack', 'complete', 'escaped-penny-e2e', '--workspace', str(ws), '--json', expect_code=1
+                )
+                self.assertIn('尚未回写模型规则或登记回归防线', p_block_asset.stdout)
+
+                p_guard = _run_bw(
+                    'guard',
+                    'add',
+                    '--workspace',
+                    str(ws),
+                    '--workpack',
+                    'escaped-penny-e2e',
+                    '--module',
+                    'orders',
+                    '--watch',
+                    'orders/service.py',
+                    '--test-file',
+                    'tests/test_penny_tail.py',
+                    '--case',
+                    'PennyTailE2ETests.test_split_remainder',
+                    '--scenario',
+                    '3 件商品用券拆单出现 0.01 元尾差',
+                    '--reason',
+                    '余数归入末笔子单防止少退',
+                    '--post-hoc',
+                    '--json',
+                )
+                self.assertEqual('added', json.loads(p_guard.stdout)['status'])
+
+                _run_bw('record-run', '--workspace', str(ws), '--workpack', 'escaped-penny-e2e', '--all-tiers')
+                p_done = _run_bw('workpack', 'complete', 'escaped-penny-e2e', '--workspace', str(ws), '--json')
+                self.assertEqual('done', json.loads(p_done.stdout)['workpack']['stage'])
+
+                # 4) 壳层契约与防线全部实跑有效后：lastRunPassed=True, shellStatus='verified', activeGuardCount=1
+                _, st_locked = _http_json(srv, '/api/state')
+                ord_locked = st_locked['payload']['workbench']['hardening']['orders']
+                self.assertTrue(ord_locked['coreVerified'])
+                self.assertEqual('verified', ord_locked['shellStatus'])
+                self.assertTrue(ord_locked['lastRunPassed'])
+                self.assertEqual(1, ord_locked['activeGuardCount'])
+
+                # 5) 破坏受保护文件 orders/service.py 并按变更路由实跑 -> 失败回执精准唤醒 triggeredGuards
+                svc_path.write_text(
+                    base_svc
+                    + '\ndef split_penny_shares(total_cents: int, count: int) -> list[int]:\n'
+                    + '    return [0] * count\n',
+                    encoding='utf-8',
+                )
+                p_wake = _run_bw(
+                    'record-run', '--workspace', str(ws), '--changed', 'orders/service.py', expect_code=1
+                )
+                wake_data = json.loads(p_wake.stdout)
+                self.assertEqual('failed', wake_data['status'])
+                self.assertEqual(1, len(wake_data.get('triggeredGuards', [])))
+                self.assertEqual('3 件商品用券拆单出现 0.01 元尾差', wake_data['triggeredGuards'][0]['scenario'])
+                self.assertEqual('余数归入末笔子单防止少退', wake_data['triggeredGuards'][0]['reason'])
+
 
 if __name__ == '__main__':
     unittest.main()

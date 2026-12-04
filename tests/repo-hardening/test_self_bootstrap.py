@@ -99,7 +99,7 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
         self.assertTrue(report['runtimeReceipts']['passed'])
 
     def test_self_bootstrap_minimal_regression_routing_by_radius(self):
-        # 1) 仅修改模块 5 内部脚本（非公开入口）→ Radius 1：只跑模块 5 自身秒级 Tier 1 单测
+        # 1) 仅修改模块 5 内部脚本（非公开入口）→ Radius 1：只跑模块 5 自身秒级 Tier 1 单测，跳过 regression_router.py 专属防线
         r_internal = compute_minimal_route(
             self.manifest,
             changed_files=['assets/repo-hardening/scripts/coverage_ledger.py'],
@@ -109,6 +109,17 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
         self.assertEqual(['repo-hardening'], r_internal['touchedModules'])
         self.assertEqual(['tier1'], [c['tier'] for c in r_internal['commands']])
         self.assertEqual(1, len(r_internal['commands']))
+
+        # 1b) 修改绑定了源文件级回归防线的 regression_router.py → Radius 1：精准追加 guard 防线命令
+        r_guarded = compute_minimal_route(
+            self.manifest,
+            changed_files=['assets/repo-hardening/scripts/regression_router.py'],
+        )
+        self.assertEqual('ready', r_guarded['status'])
+        self.assertEqual(1, r_guarded['radius'])
+        self.assertEqual(['tier1', 'guard'], [c['tier'] for c in r_guarded['commands']])
+        guard_cmd = next(c for c in r_guarded['commands'] if c['tier'] == 'guard')
+        self.assertIn('guard-repo-hardening-watched-path-router', guard_cmd['guardIds'])
 
         # 2) 修改模块 3 跨模块公开入口 understanding_model_api.py → Radius 2：自动升级加跑跨模块 Tier 2 契约与 Tier 3 双轨冒烟
         r_public = compute_minimal_route(
@@ -172,6 +183,27 @@ class SelfBootstrapHardeningTests(unittest.TestCase):
         self.assertIn(
             'python3 -m unittest discover -s tests/onboarding-and-distribution',
             [c['command'] for c in r_playground['commands']],
+        )
+
+        # 8) 修改受控模块设计文档 docs/design/document-expression.md 与配套文档单测 → Radius 1：纳管至 document-expression 而非误拦为越界
+        self.assertIn(
+            'docs/design/document-expression.md',
+            MODULE_OWNERSHIP['document-expression']['owned'],
+        )
+        r_doc = compute_minimal_route(
+            self.manifest,
+            changed_files=[
+                'docs/design/document-expression.md',
+                'tests/document-expression/test_design_document.py',
+            ],
+            added_files=['tests/document-expression/test_design_document.py'],
+        )
+        self.assertEqual('ready', r_doc['status'])
+        self.assertEqual(1, r_doc['radius'])
+        self.assertEqual(['document-expression'], r_doc['touchedModules'])
+        self.assertIn(
+            'python3 -m unittest discover -s tests/document-expression',
+            [c['command'] for c in r_doc['commands']],
         )
 
     def test_simulated_unclaimed_script_or_unregistered_test_dir_blocks_blind_scan(self):

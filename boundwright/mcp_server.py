@@ -39,9 +39,12 @@ from .server import (
 from .workpacks import (
     WorkpackError,
     adapter_status,
+    archive_workpack,
     confirm_gate,
     create_workpack,
+    get_workpack,
     list_workpacks,
+    update_workpack_context,
 )
 from .workspace_status import locate_latest_blueprint
 
@@ -73,7 +76,7 @@ def build_mcp_state_bundle(
         'blueprint': bp_info,
         'gitSync': git_sync,
         'intents': list_intents(ws),
-        'workpacks': list_workpacks(ws),
+        'workpacks': list_workpacks(ws, include_attachment_data=True),
         'workpackAdapter': adapter_status(ws),
         'recentEvents': read_live_events(ws, limit=50),
         'blueprintDiff': None,
@@ -276,6 +279,7 @@ def get_mcp_tools_manifest() -> list[dict]:
                     'workspace': {'type': 'string'},
                     'title': {'type': 'string'},
                     'kind': {'type': 'string', 'enum': ['feature', 'fix', 'harden']},
+                    'fixMode': {'type': 'string', 'enum': ['standard', 'escaped', 'post-hoc']},
                     'name': {'type': 'string'},
                     'origin': {
                         'type': 'object',
@@ -286,6 +290,23 @@ def get_mcp_tools_manifest() -> list[dict]:
                         },
                     },
                     'impactModuleIds': {'type': 'array', 'items': {'type': 'string'}},
+                    'painPoint': {'type': 'string'},
+                    'attachments': {
+                        'type': 'array',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'name': {'type': 'string'},
+                                'mimeType': {'type': 'string'},
+                                'dataBase64': {'type': 'string'},
+                                'dataUrl': {'type': 'string'},
+                                'sourcePath': {'type': 'string'},
+                            },
+                        },
+                    },
+                    'blockedBy': {'type': 'array', 'items': {'type': 'string'}},
+                    'supersedes': {'type': 'array', 'items': {'type': 'string'}},
+                    'archiveSuperseded': {'type': 'boolean'},
                     'adapter': {'type': 'string', 'enum': ['openspec', 'builtin']},
                 },
                 'required': ['title', 'kind'],
@@ -307,6 +328,57 @@ def get_mcp_tools_manifest() -> list[dict]:
                     'by': {'type': 'string'},
                 },
                 'required': ['name', 'gate'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_update_workpack',
+            'title': '补充工作包痛点背景、现场截图或前置依赖关系',
+            'description': '为活跃工作包写入痛点原声、粘贴/上传本地截图附件或更新 blockedBy 前置依赖。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'name': {'type': 'string'},
+                    'painPoint': {'type': 'string'},
+                    'attachments': {
+                        'type': 'array',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'name': {'type': 'string'},
+                                'mimeType': {'type': 'string'},
+                                'dataBase64': {'type': 'string'},
+                                'dataUrl': {'type': 'string'},
+                                'sourcePath': {'type': 'string'},
+                            },
+                        },
+                    },
+                    'blockedBy': {'type': 'array', 'items': {'type': 'string'}},
+                },
+                'required': ['name'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_archive_workpack',
+            'title': '合并并入或直接关闭归档工作包',
+            'description': '将未走完正式验收的工作包按 superseded（并入其他工作包）或 cancelled（直接关闭）归档，并自动终止悬挂施工意图单。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'name': {'type': 'string'},
+                    'resolution': {'type': 'string', 'enum': ['superseded', 'cancelled']},
+                    'supersededBy': {'type': 'string'},
+                    'reason': {'type': 'string'},
+                    'by': {'type': 'string'},
+                },
+                'required': ['name', 'resolution'],
             },
             '_meta': {
                 'ui': {'visibility': ['model', 'app']},
@@ -546,8 +618,19 @@ class BoundwrightMcpDispatcher:
                     origin=args.get('origin') if isinstance(args.get('origin'), dict) else None,
                     impact_module_ids=args.get('impactModuleIds') if isinstance(args.get('impactModuleIds'), list) else None,
                     adapter=args.get('adapter'),
+                    fix_mode=args.get('fixMode'),
+                    pain_point=args.get('painPoint'),
+                    attachments=args.get('attachments') if isinstance(args.get('attachments'), list) else None,
+                    blocked_by=args.get('blockedBy') if isinstance(args.get('blockedBy'), list) else None,
+                    supersedes=args.get('supersedes') if isinstance(args.get('supersedes'), list) else None,
+                    archive_superseded=bool(args.get('archiveSuperseded')),
                 )
-                return _tool_ok({'status': 'created', 'workpack': wp})
+                rich_wp = get_workpack(ws, wp['name'], include_attachment_data=True)
+                return _tool_ok({
+                    'status': 'created',
+                    'workpack': rich_wp,
+                    'workpacks': list_workpacks(ws, include_attachment_data=True),
+                })
             except WorkpackError as exc:
                 return _tool_err(str(exc), exc.details)
 
@@ -559,7 +642,47 @@ class BoundwrightMcpDispatcher:
                     str(args.get('gate') or ''),
                     by=args.get('by'),
                 )
-                return _tool_ok({'status': 'ok', 'workpack': wp})
+                rich_wp = get_workpack(ws, wp['name'], include_attachment_data=True)
+                return _tool_ok({'status': 'ok', 'workpack': rich_wp})
+            except WorkpackError as exc:
+                return _tool_err(str(exc), exc.details)
+
+        if name == 'bw_update_workpack':
+            try:
+                wp = update_workpack_context(
+                    ws,
+                    str(args.get('name') or ''),
+                    pain_point=args.get('painPoint') if 'painPoint' in args else None,
+                    attachments=args.get('attachments') if isinstance(args.get('attachments'), list) else None,
+                    blocked_by=args.get('blockedBy') if isinstance(args.get('blockedBy'), list) else None,
+                )
+                rich_wp = get_workpack(ws, wp['name'], include_attachment_data=True)
+                return _tool_ok({
+                    'status': 'ok',
+                    'workpack': rich_wp,
+                    'workpacks': list_workpacks(ws, include_attachment_data=True),
+                })
+            except WorkpackError as exc:
+                return _tool_err(str(exc), exc.details)
+
+        if name == 'bw_archive_workpack':
+            try:
+                archived = archive_workpack(
+                    ws,
+                    str(args.get('name') or ''),
+                    resolution=str(args.get('resolution') or ''),
+                    superseded_by=args.get('supersededBy'),
+                    reason=args.get('reason'),
+                    by=args.get('by'),
+                )
+                rich_wp = get_workpack(ws, archived['name'], include_attachment_data=True)
+                return _tool_ok({
+                    'status': 'archived',
+                    'workpack': rich_wp,
+                    'workpacks': list_workpacks(ws, include_attachment_data=True),
+                    'terminatedIntent': bool(archived.get('terminatedIntent')),
+                    'hasDirtyWorkspace': bool(archived.get('hasDirtyWorkspace')),
+                })
             except WorkpackError as exc:
                 return _tool_err(str(exc), exc.details)
 

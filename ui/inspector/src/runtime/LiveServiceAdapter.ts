@@ -2,6 +2,8 @@ import type { InspectorPayload, Workpack } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
 import { continueCommand } from '../presentation/workpack';
 import type {
+  ArchiveWorkpackInput,
+  ArchiveWorkpackResult,
   BlueprintRuntime,
   ConfirmWorkpackResult,
   CreateIntentInput,
@@ -12,6 +14,8 @@ import type {
   LaunchWorkpackResult,
   RuntimeStateBundle,
   RuntimeStreamEvent,
+  UpdateWorkpackContextInput,
+  UpdateWorkpackContextResult,
 } from './types';
 
 export interface InjectedLiveBridge {
@@ -128,13 +132,37 @@ export class LiveServiceAdapter implements BlueprintRuntime {
   }
 
   async createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult> {
-    const res = await this.bridge.request<{ status?: string; workpack: Workpack }>('/api/workpacks', {
+    const res = await this.bridge.request<{
+      status?: string;
+      workpack: Workpack;
+      workpacks?: Workpack[];
+    }>('/api/workpacks', {
       method: 'POST',
       body: input,
     });
     return {
       status: res.status || 'created',
       workpack: res.workpack,
+      workpacks: res.workpacks,
+    };
+  }
+
+  async updateWorkpackContext(
+    name: string,
+    input: UpdateWorkpackContextInput,
+  ): Promise<UpdateWorkpackContextResult> {
+    const res = await this.bridge.request<{
+      status?: string;
+      workpack: Workpack;
+      workpacks?: Workpack[];
+    }>(`/api/workpacks/${encodeURIComponent(name)}/context`, {
+      method: 'POST',
+      body: input,
+    });
+    return {
+      status: res.status || 'ok',
+      workpack: res.workpack,
+      workpacks: res.workpacks,
     };
   }
 
@@ -152,7 +180,35 @@ export class LiveServiceAdapter implements BlueprintRuntime {
     };
   }
 
-  async launchWorkpack(name: string): Promise<LaunchWorkpackResult> {
+  async archiveWorkpack(name: string, input: ArchiveWorkpackInput): Promise<ArchiveWorkpackResult> {
+    const res = await this.bridge.request<{
+      status?: string;
+      workpack: Workpack;
+      workpacks?: Workpack[];
+      terminatedIntent?: boolean;
+      hasDirtyWorkspace?: boolean;
+    }>(`/api/workpacks/${encodeURIComponent(name)}/archive`, {
+      method: 'POST',
+      body: input,
+    });
+    return {
+      status: res.status || 'archived',
+      workpack: res.workpack,
+      workpacks: res.workpacks,
+      terminatedIntent: res.terminatedIntent,
+      hasDirtyWorkspace: res.hasDirtyWorkspace,
+    };
+  }
+
+  async launchWorkpack(name: string, customPrompt?: string): Promise<LaunchWorkpackResult> {
+    if (customPrompt?.trim()) {
+      return {
+        launched: false,
+        channel: 'copy-command-fallback',
+        shortCommand: customPrompt.trim(),
+        message: '已复制原地扩权指令，粘贴到当前或新建 Agent 会话即可在当前工作包增补范围：',
+      };
+    }
     const res = await this.bridge.request<{
       launched?: boolean;
       channel?: string;

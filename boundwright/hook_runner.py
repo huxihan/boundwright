@@ -270,6 +270,11 @@ def evaluate_hook_event(
         if not rel_paths or tool_name in READ_ONLY_TOOL_NAMES:
             return {'decision': 'allow'}
 
+        git_state = probe_git_state(ws)
+        running_intent = _find_running_mutation_intent(ws, git_state['branch'])
+        running_intent_id = str(running_intent.get('intentId') or '') or None if running_intent else None
+        running_wp_name = (running_intent.get('payload') or {}).get('workpack') if running_intent else None
+
         # 第一层：显式 L0 黑盒保护禁区无条件事前拦截
         violated: list[str] = []
         violated_mods: set[str] = set()
@@ -281,25 +286,33 @@ def evaluate_hook_event(
         if violated:
             v_list = sorted(set(violated))
             mod_desc = f"（所属模块：{', '.join(sorted(violated_mods))}）" if violated_mods else ''
+            wp_note = (
+                f'（当前工作包：{running_wp_name}，严禁擅自调用 `bw workpack new` 裂变新包）'
+                if isinstance(running_wp_name, str) and running_wp_name
+                else ''
+            )
             reason = (
-                f"Boundwright L0 黑盒保护禁区拦截：禁止写入受保护路径 {', '.join(v_list)}{mod_desc}。"
-                '该范围当前处于 L0 暂缓改造封禁状态，请仅在授权模块白名单内施工，或先由负责人在蓝图中调整治理挡位。'
+                f"Boundwright L0 黑盒保护禁区拦截：禁止写入受保护路径 {', '.join(v_list)}{mod_desc}{wp_note}。"
+                '该范围当前处于 L0 暂缓改造封禁状态，请仅在授权模块白名单内施工，或先由负责人在蓝图中调整治理挡位并在当前工作包增补影响范围。'
             )
             append_live_event(
                 ws,
                 'hook.blocked',
+                intent_id=running_intent_id,
                 module_ids=sorted(violated_mods),
                 paths=v_list,
                 step='pre-tool-blocked',
                 status='blocked',
                 summary=f'拦截越界写入 L0 黑盒路径：{", ".join(v_list)}',
-                extra={'toolName': tool_name, 'layer': 'l0-protected-zone'},
+                extra={
+                    'toolName': tool_name,
+                    'layer': 'l0-protected-zone',
+                    **({'workpack': running_wp_name} if isinstance(running_wp_name, str) and running_wp_name else {}),
+                },
             )
             return {'decision': 'deny', 'reason': reason}
 
         h_manifest = _load_active_hardening_manifest(ws, resolved)
-        git_state = probe_git_state(ws)
-        running_intent = _find_running_mutation_intent(ws, git_state['branch'])
 
         # 第二层：当前分支存在 running 态施工类 ActionIntent 时，严格限制在本次意图单授权模块路径内
         if running_intent is not None:
@@ -358,10 +371,20 @@ def evaluate_hook_event(
             if intent_oot:
                 oot_list = sorted(set(intent_oot))
                 scope_label = ', '.join(target_mods) if target_mods else ', '.join(intent_allowed[:5])
+                oot_mod_hint = f"（涉及模块：{', '.join(sorted(intent_oot_mods))}）" if intent_oot_mods else ''
+                if isinstance(wp_name, str) and wp_name:
+                    tail_guidance = (
+                        f"当前施工绑定于工作包 {wp_name}，严禁擅自调用 `bw workpack new` 裂变创建新工作包！"
+                        f"若本次任务确需一并修改上述范围{oot_mod_hint}，请立即停下向负责人说明，"
+                        f"在当前工作包 {wp_name} 的评估与规格文档中原地增补影响范围并重确认门禁后再继续施工。"
+                    )
+                else:
+                    tail_guidance = (
+                        f"请仅在本次意图单白名单内施工，或先执行 `bw apply {intent_id} --complete` 收尾当前意图单。"
+                    )
                 reason = (
                     f"Boundwright 激活意图单范围门禁拦截：当前分支正在执行意图单 {intent_id}（授权范围：{scope_label}），"
-                    f"禁止跨范围顺手写入 {', '.join(oot_list)}。"
-                    f"请仅在本次意图单白名单内施工，或先执行 `bw apply {intent_id} --complete` 收尾当前意图单。"
+                    f"禁止跨范围顺手写入 {', '.join(oot_list)}。{tail_guidance}"
                 )
                 append_live_event(
                     ws,
@@ -372,7 +395,11 @@ def evaluate_hook_event(
                     step='pre-tool-intent-scope-blocked',
                     status='blocked',
                     summary=f'意图单 {intent_id} 拦截跨模块越界写入：{", ".join(oot_list)}',
-                    extra={'toolName': tool_name, 'layer': 'active-intent-whitelist'},
+                    extra={
+                        'toolName': tool_name,
+                        'layer': 'active-intent-whitelist',
+                        **({'workpack': wp_name, 'outOfScopeModules': sorted(intent_oot_mods)} if isinstance(wp_name, str) and wp_name else {}),
+                    },
                 )
                 return {'decision': 'deny', 'reason': reason}
 

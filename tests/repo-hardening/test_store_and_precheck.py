@@ -20,7 +20,9 @@ from hardening_store import (  # noqa: E402
     build_plan,
     check_non_destructive_writes,
     load_hardening,
+    load_staged_guards,
     save_hardening,
+    save_staged_guards,
     validate_manifest,
 )
 
@@ -210,6 +212,100 @@ class StoreAndPrecheckTests(unittest.TestCase):
             self.assertEqual('adopted-existing', bound['adoptionMode'])
             self.assertEqual('bound', bound['status'])
             self.assertEqual(before_bytes, (ws / handwritten_rel).read_bytes())
+
+    def test_regression_guards_validation_subcase_token_and_staged_absorption(self):
+        manifest = json.loads(MINIMAL_MANIFEST.read_text(encoding='utf-8'))
+        manifest['coverageLedger']['tier1UnitMatrix'][0]['subcaseToken'] = 'submit_case'
+        manifest['coverageLedger']['regressionGuards'] = [
+            dict(
+                guardId='guard-posts-penny-tail',
+                moduleId='posts',
+                status='active',
+                watchedPaths=['server/posts/models.py'],
+                scenario='3 件商品拆单尾差',
+                reason='分摊余数须归入末笔记录',
+                boundTestFile='tests/posts/test_post_kernel.py',
+                boundCaseName='PostKernelTests.test_penny_tail',
+                subcaseToken='penny_tail',
+                command='python3 -m unittest tests/posts/test_post_kernel.py',
+                originWorkpack='wp-20261203-a1b2',
+                createdAt='2026-12-03T08:00:00+00:00',
+                updatedAt='2026-12-03T08:00:00+00:00',
+            )
+        ]
+        self.assertEqual([], validate_manifest(manifest))
+
+        # 空 subcaseToken、越界 watchedPaths 与缺 supersededBy 均被拦截
+        bad_tok = copy.deepcopy(manifest)
+        bad_tok['coverageLedger']['tier1UnitMatrix'][0]['subcaseToken'] = '   '
+        self.assertTrue(any('subcaseToken' in e for e in validate_manifest(bad_tok)))
+
+        bad_watch = copy.deepcopy(manifest)
+        bad_watch['coverageLedger']['regressionGuards'][0]['watchedPaths'] = ['outside/uncontrolled.py']
+        self.assertTrue(any('watchedPaths' in e for e in validate_manifest(bad_watch)))
+
+        bad_sup = copy.deepcopy(manifest)
+        bad_sup['coverageLedger']['regressionGuards'][0]['status'] = 'superseded'
+        self.assertTrue(any('supersededBy' in e for e in validate_manifest(bad_sup)))
+
+        # 验证未硬化暂存防线（guards.json）及旧硬化快照防线在 build_plan 时被无损吸收
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            bundle = make_synthetic_workspace(ws, self.community_model)
+            draft_ir = build_ir(self.community_model, module_ids=['posts', 'im'])
+            decisions = [
+                decision_for(draft_ir, 'posts', 'L2', '负责人', '微创抽核'),
+                decision_for(draft_ir, 'im', 'L1', '负责人', '零重构生芽'),
+                decision_for(draft_ir, 'diet', 'L0', '负责人', '暂缓黑盒隔离'),
+            ]
+            ir = build_ir(self.community_model, module_ids=['posts', 'im'], decisions=decisions)
+
+            (ws / 'tests/posts/test_guard_tail.py').write_text(
+                'import unittest\nclass GuardTests(unittest.TestCase):\n    def test_tail(self): self.assertEqual(1, 1)\n',
+                encoding='utf-8',
+            )
+            save_staged_guards(ws, [
+                dict(
+                    guardId='guard-posts-staged',
+                    moduleId='posts',
+                    status='active',
+                    watchedPaths=['server/posts/models.py'],
+                    scenario='暂存漏测防线',
+                    reason='防止尾差退化',
+                    boundTestFile='tests/posts/test_guard_tail.py',
+                    boundCaseName='GuardTests.test_tail',
+                    command='python3 -m unittest tests/posts/test_guard_tail.py',
+                    originWorkpack='fix-tail',
+                    createdAt='2026-12-03T08:00:00+00:00',
+                    updatedAt='2026-12-03T08:00:00+00:00',
+                ),
+                dict(
+                    guardId='guard-diet-deferred',
+                    moduleId='diet',
+                    status='active',
+                    watchedPaths=['server/diet/adapter.py'],
+                    scenario='暂缓模块防线',
+                    reason='暂缓模块尚未激活硬化，应继续保留在暂存表',
+                    boundTestFile='tests/posts/test_guard_tail.py',
+                    boundCaseName='GuardTests.test_tail',
+                    command='python3 -m unittest tests/posts/test_guard_tail.py',
+                    createdAt='2026-12-03T08:00:00+00:00',
+                    updatedAt='2026-12-03T08:00:00+00:00',
+                ),
+            ])
+
+            files1 = build_plan(ir, bundle, workspace_root=ws)
+            m1 = json.loads(files1['hardening-manifest.json'])
+            self.assertEqual(['guard-posts-staged'], [g['guardId'] for g in m1['coverageLedger']['regressionGuards']])
+            self.assertEqual({'guard-posts-staged': ['server/posts/models.py']}, m1['routingIndex']['guardWatchPaths'])
+            # L0 模块暂存项保留，active-hardening 模块暂存项已清理
+            self.assertEqual(['guard-diet-deferred'], [g['guardId'] for g in load_staged_guards(ws)])
+
+            save_hardening(ws, ws / '.boundwright/hardening', files1, expected_revision=0)
+            # 再次执行 build_plan 时，上一版硬化快照中的生效防线不丢失
+            files2 = build_plan(ir, bundle, workspace_root=ws)
+            m2 = json.loads(files2['hardening-manifest.json'])
+            self.assertEqual(['guard-posts-staged'], [g['guardId'] for g in m2['coverageLedger']['regressionGuards']])
 
 
 if __name__ == '__main__':

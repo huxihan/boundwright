@@ -7,6 +7,8 @@ import type {
   LiveRunEvent,
   Workpack,
   WorkpackAdapterInfo,
+  WorkpackAttachmentInput,
+  WorkpackFixMode,
   WorkpackKind,
   WorkpackOrigin,
 } from '../types';
@@ -74,13 +76,53 @@ export interface CreateIntentResult {
 export interface CreateWorkpackInput {
   title: string;
   kind: WorkpackKind;
+  fixMode?: WorkpackFixMode | null;
   name?: string;
   origin?: WorkpackOrigin;
+  painPoint?: string;
+  attachments?: WorkpackAttachmentInput[];
+  blockedBy?: string[];
+  supersedes?: string[];
+  archiveSuperseded?: boolean;
 }
 
 export interface CreateWorkpackResult {
   status: string;
   workpack?: Workpack;
+  workpacks?: Workpack[];
+  readOnly?: boolean;
+  command?: string;
+  message?: string;
+}
+
+export interface UpdateWorkpackContextInput {
+  painPoint?: string;
+  attachments?: WorkpackAttachmentInput[];
+  blockedBy?: string[];
+}
+
+export interface UpdateWorkpackContextResult {
+  status: string;
+  workpack?: Workpack;
+  workpacks?: Workpack[];
+  readOnly?: boolean;
+  command?: string;
+  message?: string;
+}
+
+export interface ArchiveWorkpackInput {
+  resolution: 'superseded' | 'cancelled';
+  supersededBy?: string;
+  reason?: string;
+  by?: string;
+}
+
+export interface ArchiveWorkpackResult {
+  status: string;
+  workpack?: Workpack;
+  workpacks?: Workpack[];
+  terminatedIntent?: boolean;
+  hasDirtyWorkspace?: boolean;
   readOnly?: boolean;
   command?: string;
   message?: string;
@@ -164,8 +206,13 @@ export interface BlueprintRuntime {
     message?: string;
   }>;
   createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult>;
+  updateWorkpackContext(
+    name: string,
+    input: UpdateWorkpackContextInput,
+  ): Promise<UpdateWorkpackContextResult>;
   confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult>;
-  launchWorkpack(name: string): Promise<LaunchWorkpackResult>;
+  archiveWorkpack(name: string, input: ArchiveWorkpackInput): Promise<ArchiveWorkpackResult>;
+  launchWorkpack(name: string, customPrompt?: string): Promise<LaunchWorkpackResult>;
   launchRationaleAlignment(moduleIds?: string[]): Promise<LaunchRationaleResult>;
   syncBranch(): Promise<RuntimeStateBundle | null>;
   exportOfflineHtml(

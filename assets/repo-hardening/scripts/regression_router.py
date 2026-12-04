@@ -2,7 +2,7 @@
 
 按三级变更半径将 git diff 变更文件集或模块 4 change-control-packet 映射为最小必跑宿主命令：
 - Radius 0 (out-of-scope-blocked)：触碰非受控路径或 L0 黑盒禁区 → 立即阻断，不跑慢测试；
-- Radius 1 (module-internal)：仅触及单模块私有实现/纯核/单测 → 仅跑本模块静态边界检查 + Tier 1 原生单测；
+- Radius 1 (module-internal)：仅触及单模块私有实现/纯核/单测 → 仅跑本模块静态边界检查 + Tier 1 原生单测 + watchedPaths 精确命中的 active 回归防线；
 - Radius 2 (cross-boundary-escalated)：触及模块公开交接入口、跨模块边界、共享对象或跨模块派生模板 → 自动升级加跑关联 Tier 2 契约测试与 Tier 3 定向 E2E 冒烟测试。
 """
 import sys
@@ -12,8 +12,26 @@ from hardening_store import HardeningError
 from hardening_gates import check_diff_scope, collect_git_changes, matches_any_glob
 
 
+def _guard_matches_path(guard: dict, rel_path: str) -> bool:
+    if rel_path == guard.get('boundTestFile'):
+        return True
+    rel_prefix = rel_path.rstrip('/') + '/'
+    for wp in guard.get('watchedPaths', ()):
+        if not wp:
+            continue
+        wp_prefix = wp.rstrip('/') + '/'
+        if rel_path == wp or rel_path.startswith(wp_prefix) or wp.startswith(rel_prefix):
+            return True
+    return False
+
+
+def _guard_matches_changes(guard: dict, changed_list: list[str]) -> bool:
+    return any(_guard_matches_path(guard, rel) for rel in changed_list)
+
+
 def _file_owner_modules(rel_path: str, manifest: dict):
     owners = []
+    mod_by_id = {m['moduleId']: m for m in manifest.get('modules', ())}
     for mod in manifest.get('modules', ()):
         if mod.get('mode') != 'active-hardening':
             continue
@@ -24,6 +42,13 @@ def _file_owner_modules(rel_path: str, manifest: dict):
             or matches_any_glob(rel_path, mod.get('allowedNewFileGlobs', ()))
         ):
             owners.append(mid)
+    for guard in manifest.get('coverageLedger', {}).get('regressionGuards', ()):
+        if guard.get('status') != 'active':
+            continue
+        mid = guard.get('moduleId')
+        if mid in mod_by_id and mod_by_id[mid].get('mode') == 'active-hardening' and _guard_matches_path(guard, rel_path):
+            if mid not in owners:
+                owners.append(mid)
     for gate in manifest.get('freshnessGates', ()):
         watch = list(gate.get('sourcePaths', ())) + [gate.get('targetPath', '')]
         if any(rel_path == wp or rel_path.startswith(wp.rstrip('/') + '/') for wp in watch if wp):
@@ -37,14 +62,26 @@ def _collect_all_active_commands(manifest: dict, module_filter=None):
     selected = set(module_filter) if module_filter else {
         m['moduleId'] for m in manifest['modules'] if m.get('mode') == 'active-hardening'
     }
+    mod_by_id = {m['moduleId']: m for m in manifest['modules']}
     ordered = []
-    seen = set()
+    by_cmd: dict[str, dict] = {}
 
-    def _add(cmd, tier, mids, reason):
-        if not cmd or cmd in seen:
+    def _add(cmd, tier, mids, reason, guard_id=None):
+        if not cmd:
             return
-        seen.add(cmd)
-        ordered.append(dict(command=cmd, tier=tier, moduleIds=sorted(set(mids)), reason=reason))
+        if cmd in by_cmd:
+            existing = by_cmd[cmd]
+            existing['moduleIds'] = sorted(set(existing['moduleIds']) | set(mids))
+            if guard_id:
+                gids = existing.setdefault('guardIds', [])
+                if guard_id not in gids:
+                    gids.append(guard_id)
+            return
+        entry = dict(command=cmd, tier=tier, moduleIds=sorted(set(mids)), reason=reason)
+        if guard_id:
+            entry['guardIds'] = [guard_id]
+        by_cmd[cmd] = entry
+        ordered.append(entry)
 
     for mod in manifest['modules']:
         mid = mod['moduleId']
@@ -58,6 +95,19 @@ def _collect_all_active_commands(manifest: dict, module_filter=None):
             continue
         for ucmd in mod['testSuites'].get('tier1Unit', ()):
             _add(ucmd, 'tier1', [mid], f'模块 {mid} Tier 1 原生单测')
+    for guard in manifest.get('coverageLedger', {}).get('regressionGuards', ()):
+        if guard.get('status') != 'active':
+            continue
+        mid = guard.get('moduleId')
+        if mid not in selected or mod_by_id.get(mid, {}).get('mode') != 'active-hardening':
+            continue
+        _add(
+            guard.get('command'),
+            'guard',
+            [mid],
+            f"模块 {mid} 回归防线 {guard['guardId']}：{guard.get('scenario', '')}",
+            guard_id=guard['guardId'],
+        )
     for mod in manifest['modules']:
         mid = mod['moduleId']
         if mid not in selected or mod.get('mode') != 'active-hardening':
@@ -176,13 +226,24 @@ def compute_minimal_route(manifest: dict, *, change_packet: dict | None = None,
     classification = 'cross-boundary-escalated' if escalated else 'module-internal'
 
     commands = []
-    seen = set()
+    by_cmd: dict[str, dict] = {}
 
-    def _emit(cmd, tier, mids, reason):
-        if not cmd or cmd in seen:
+    def _emit(cmd, tier, mids, reason, guard_id=None):
+        if not cmd:
             return
-        seen.add(cmd)
-        commands.append(dict(command=cmd, tier=tier, moduleIds=sorted(set(mids)), reason=reason))
+        if cmd in by_cmd:
+            existing = by_cmd[cmd]
+            existing['moduleIds'] = sorted(set(existing['moduleIds']) | set(mids))
+            if guard_id:
+                gids = existing.setdefault('guardIds', [])
+                if guard_id not in gids:
+                    gids.append(guard_id)
+            return
+        entry = dict(command=cmd, tier=tier, moduleIds=sorted(set(mids)), reason=reason)
+        if guard_id:
+            entry['guardIds'] = [guard_id]
+        by_cmd[cmd] = entry
+        commands.append(entry)
 
     for mid in active_touched:
         mod = mod_by_id[mid]
@@ -190,6 +251,24 @@ def compute_minimal_route(manifest: dict, *, change_packet: dict | None = None,
             _emit(scmd, 'static', [mid], f'模块 {mid} 原生静态边界检查')
         for ucmd in mod['testSuites'].get('tier1Unit', ()):
             _emit(ucmd, 'tier1', [mid], f'模块 {mid} 模块内 Tier 1 原生单测')
+
+    # 按 watchedPaths（及防线绑定测试文件）精确匹配 active 回归防线命令，跳过无关源文件的防线
+    if changed_list:
+        active_set = set(active_touched)
+        for guard in manifest.get('coverageLedger', {}).get('regressionGuards', ()):
+            if guard.get('status') != 'active':
+                continue
+            gmid = guard.get('moduleId')
+            if gmid not in active_set:
+                continue
+            if _guard_matches_changes(guard, changed_list):
+                _emit(
+                    guard.get('command'),
+                    'guard',
+                    [gmid],
+                    f"受保护路径命中回归防线 {guard['guardId']}：{guard.get('scenario', '')}",
+                    guard_id=guard['guardId'],
+                )
 
     if escalated:
         # 追加关联边界的 Tier 2 契约测试（本模块及对端已获批模块登记的同一边界契约测试）与 Tier 3 定向冒烟测试

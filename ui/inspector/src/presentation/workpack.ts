@@ -2,7 +2,15 @@
  * 工作包表达层：阶段、类型、门禁与证据的人话标签，以及离线 / 续推命令文本。
  * 内部执行边界编号（executionRef）不出现在任何输出中。
  */
-import type { Workpack, WorkpackKind, WorkpackOrigin, WorkpackStage } from '../types';
+import type {
+  Workpack,
+  WorkpackFixMode,
+  WorkpackKind,
+  WorkpackOrigin,
+  WorkpackResolution,
+  WorkpackStage,
+} from '../types';
+import { humanText, stripSelfProof, unwrapBackticksSafe } from './copy';
 
 export const STAGE_ORDER: Array<Exclude<WorkpackStage, 'done'>> = ['assess', 'spec', 'build', 'verify'];
 
@@ -20,16 +28,269 @@ export const KIND_LABEL: Record<WorkpackKind, string> = {
   harden: '模块硬化',
 };
 
+export const FIX_MODE_BADGE_LABEL: Record<Exclude<WorkpackFixMode, 'standard'>, string> = {
+  escaped: '真实场景漏测',
+  'post-hoc': '热修补录',
+};
+
+export const SINGLE_GATE_ACTION_LABEL = '确认复盘并开工';
+export const RED_BEFORE_GREEN_BLOCKER = '缺少先失败后通过的测试实跑证据';
+
+export const ARCHIVE_RESOLUTION_LABEL: Record<WorkpackResolution, string> = {
+  completed: '已完成',
+  superseded: '已并入',
+  cancelled: '已关闭',
+};
+
+export type InspectableStage = Exclude<WorkpackStage, 'done'>;
+
+export interface StructuredDocInline {
+  kind: 'text' | 'code';
+  text: string;
+}
+
+export type StructuredDocBlock =
+  | { kind: 'heading'; level: 1 | 2 | 3; inlines: StructuredDocInline[] }
+  | { kind: 'list'; ordered: boolean; items: StructuredDocInline[][] }
+  | { kind: 'quote'; inlines: StructuredDocInline[] }
+  | { kind: 'paragraph'; inlines: StructuredDocInline[] }
+  | { kind: 'divider' };
+
 export interface WorkpackDraft {
   title: string;
   kind: WorkpackKind;
+  fixMode?: WorkpackFixMode | null;
   origin: WorkpackOrigin;
   /** 按钮文案，如「转为修复工作包」。 */
   actionLabel: string;
 }
 
+export interface HumanTriggeredGuard {
+  key: string;
+  scenario: string;
+  reason: string;
+}
+
+export function isSingleGateWorkpack(wp: Pick<Workpack, 'kind' | 'fixMode'>): boolean {
+  return wp.kind === 'fix' && (wp.fixMode === 'escaped' || wp.fixMode === 'post-hoc');
+}
+
+export function requiresRedBeforeGreen(wp: Pick<Workpack, 'kind' | 'fixMode'>): boolean {
+  return wp.kind === 'feature' || (wp.kind === 'fix' && wp.fixMode !== 'post-hoc');
+}
+
+export function missingRedBeforeGreen(wp: Workpack): boolean {
+  if (!requiresRedBeforeGreen(wp)) return false;
+  const greenCount = (wp.evidence?.green || []).length;
+  if (greenCount === 0) return false;
+  if (wp.evidence?.redBeforeGreen !== undefined) return wp.evidence.redBeforeGreen === false;
+  return (wp.evidence?.red || []).length === 0;
+}
+
+export function triggeredGuardsOf(wp: Workpack): HumanTriggeredGuard[] {
+  const greenIds = new Set((wp.evidence?.green || []).map((g) => g.testId));
+  const failingSet = wp.evidence?.failingTestIds ? new Set(wp.evidence.failingTestIds) : null;
+  const fromRed = (wp.evidence?.red || [])
+    .filter((r) => (failingSet ? failingSet.has(r.testId) : !greenIds.has(r.testId)))
+    .flatMap((r) => r.triggeredGuards || []);
+  const raw = [...(wp.evidence?.triggeredGuards || []), ...fromRed];
+  const seen = new Set<string>();
+  const out: HumanTriggeredGuard[] = [];
+  for (const item of raw) {
+    if (!item) continue;
+    const scenario = humanText(item.scenario, 80);
+    const reason = humanText(item.reason, 100);
+    if (!scenario && !reason) continue;
+    const dedupKey = `${scenario}::${reason}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    out.push({
+      key: dedupKey,
+      scenario: scenario || '历史边界场景',
+      reason,
+    });
+  }
+  return out;
+}
+
 export function isActiveWorkpack(wp: Workpack): boolean {
   return wp.stage !== 'done';
+}
+
+export function effectiveResolution(wp: Pick<Workpack, 'stage' | 'resolution' | 'archived'>): WorkpackResolution | null {
+  if (wp.resolution === 'completed' || wp.resolution === 'superseded' || wp.resolution === 'cancelled') {
+    return wp.resolution;
+  }
+  if (wp.stage === 'done' || wp.archived) {
+    return 'completed';
+  }
+  return null;
+}
+
+export function blockingWorkpacksOf(wp: Workpack, allWorkpacks: Workpack[]): Workpack[] {
+  const blockedIds = wp.relations?.blockedBy || [];
+  if (!isActiveWorkpack(wp) || blockedIds.length === 0) return [];
+  const byName = new Map(allWorkpacks.map((x) => [x.name, x]));
+  return blockedIds
+    .map((id) => byName.get(id))
+    .filter((target): target is Workpack => Boolean(target && isActiveWorkpack(target)));
+}
+
+export function resolvedBlockersOf(wp: Workpack, allWorkpacks: Workpack[]): Workpack[] {
+  const blockedIds = wp.relations?.blockedBy || [];
+  if (blockedIds.length === 0) return [];
+  const byName = new Map(allWorkpacks.map((x) => [x.name, x]));
+  return blockedIds
+    .map((id) => byName.get(id))
+    .filter((target): target is Workpack => Boolean(target && !isActiveWorkpack(target)));
+}
+
+export function isBlockedByActiveWorkpack(wp: Workpack, allWorkpacks: Workpack[]): boolean {
+  return blockingWorkpacksOf(wp, allWorkpacks).length > 0;
+}
+
+export function sortActiveWorkpacks(workpacks: Workpack[]): Workpack[] {
+  const active = workpacks.filter(isActiveWorkpack);
+  return [...active].sort((a, b) => {
+    const aBlocked = isBlockedByActiveWorkpack(a, workpacks) ? 1 : 0;
+    const bBlocked = isBlockedByActiveWorkpack(b, workpacks) ? 1 : 0;
+    return aBlocked - bBlocked;
+  });
+}
+
+/** 演进看板单行摘要与任务文本清洗：脱去反引号符号保留词面，清除半截反引号与内部 ACT 编号。 */
+export function cleanWorkpackSummary(text?: string | null): string {
+  if (!text) return '';
+  const withoutAct = text
+    .replace(/\bACT-\d+\b/g, '')
+    .replace(/[（(][^）)]*内部边界[^）)]*[）)]/g, '')
+    .replace(/[（(][\s，、；：,;:.·-]*[）)]/g, '');
+  const unwrapped = unwrapBackticksSafe(stripSelfProof(withoutAct));
+  return unwrapped
+    .replace(/[ \t\u3000]+/g, ' ')
+    .replace(/\s*([，。；：、！？,;:!?）)」])/g, '$1')
+    .replace(/([（(「])\s+/g, '$1')
+    .replace(/([，、；,;])\s*…/g, '…')
+    .trim();
+}
+
+function parseInlineSpans(line: string): StructuredDocInline[] {
+  const safeLine = line.replace(/\bACT-\d+\b/g, '').trim();
+  if (!safeLine) return [];
+  const out: StructuredDocInline[] = [];
+  const re = /`([^`\n]+)`/g;
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(safeLine)) !== null) {
+    if (m.index > lastIdx) {
+      out.push({ kind: 'text', text: safeLine.slice(lastIdx, m.index).replace(/`/g, '') });
+    }
+    if (m[1].trim()) {
+      out.push({ kind: 'code', text: m[1].trim() });
+    }
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < safeLine.length) {
+    const rest = unwrapBackticksSafe(safeLine.slice(lastIdx));
+    if (rest) out.push({ kind: 'text', text: rest });
+  }
+  return out;
+}
+
+/** 将评估全文或规格全文解析为结构化段落、标题、列表与轻代码胶囊（剥离 HTML 注释与内部 ACT 编号）。 */
+export function parseStructuredDoc(markdown?: string | null): StructuredDocBlock[] {
+  if (!markdown) return [];
+  const cleaned = markdown.replace(/<!--[\s\S]*?-->/g, '').replace(/\r\n/g, '\n');
+  const lines = cleaned.split('\n');
+  const blocks: StructuredDocBlock[] = [];
+  let idx = 0;
+
+  while (idx < lines.length) {
+    const raw = lines[idx];
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      idx += 1;
+      continue;
+    }
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      blocks.push({ kind: 'divider' });
+      idx += 1;
+      continue;
+    }
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = Math.min(3, headingMatch[1].length) as 1 | 2 | 3;
+      const inlines = parseInlineSpans(headingMatch[2]);
+      if (inlines.length > 0) {
+        blocks.push({ kind: 'heading', level, inlines });
+      }
+      idx += 1;
+      continue;
+    }
+    if (trimmed.startsWith('>')) {
+      const quoteLines: string[] = [];
+      while (idx < lines.length && lines[idx].trim().startsWith('>')) {
+        quoteLines.push(lines[idx].trim().replace(/^>\s?/, ''));
+        idx += 1;
+      }
+      const inlines = parseInlineSpans(quoteLines.filter(Boolean).join(' · '));
+      if (inlines.length > 0) {
+        blocks.push({ kind: 'quote', inlines });
+      }
+      continue;
+    }
+    const bulletMatch = trimmed.match(/^[-*+]\s+(?:\[[ xX]\]\s+)?(.+)$/);
+    const orderedMatch = !bulletMatch ? trimmed.match(/^\d+[.)]\s+(.+)$/) : null;
+    if (bulletMatch || orderedMatch) {
+      const ordered = Boolean(orderedMatch);
+      const items: StructuredDocInline[][] = [];
+      while (idx < lines.length) {
+        const cur = lines[idx].trim();
+        const m = ordered
+          ? cur.match(/^\d+[.)]\s+(.+)$/)
+          : cur.match(/^[-*+]\s+(?:\[[ xX]\]\s+)?(.+)$/);
+        if (!m) break;
+        const itemText = m[1].replace(/\*\*(.+?)\*\*/g, '$1');
+        const spans = parseInlineSpans(itemText);
+        if (spans.length > 0) items.push(spans);
+        idx += 1;
+      }
+      if (items.length > 0) {
+        blocks.push({ kind: 'list', ordered, items });
+      }
+      continue;
+    }
+
+    const paraLines: string[] = [];
+    while (idx < lines.length) {
+      const cur = lines[idx].trim();
+      if (
+        !cur ||
+        /^[-*_]{3,}$/.test(cur) ||
+        /^#{1,4}\s+/.test(cur) ||
+        cur.startsWith('>') ||
+        /^[-*+]\s+/.test(cur) ||
+        /^\d+[.)]\s+/.test(cur)
+      ) {
+        break;
+      }
+      paraLines.push(cur.replace(/\*\*(.+?)\*\*/g, '$1'));
+      idx += 1;
+    }
+    const inlines = parseInlineSpans(paraLines.join(' '));
+    if (inlines.length > 0) {
+      blocks.push({ kind: 'paragraph', inlines });
+    }
+  }
+  return blocks;
+}
+
+export function defaultViewingStage(wp: Pick<Workpack, 'stage'>): InspectableStage {
+  return wp.stage === 'done' ? 'verify' : wp.stage;
+}
+
+export function expandScopeCommand(wp: Pick<Workpack, 'name'>): string {
+  return `/bw workpack ${wp.name} 请在当前工作包原地增补影响范围（严禁新建工作包裂变），修订评估与规格文档后停下等待重新确认门禁`;
 }
 
 export function activeWorkpacks(workpacks: Workpack[] | null | undefined): Workpack[] {
@@ -54,6 +315,14 @@ function gateState(wp: Workpack, gate: 'scope' | 'spec'): 'pending' | 'confirmed
 export function stageStatusText(wp: Workpack): string {
   switch (wp.stage) {
     case 'assess':
+      if (wp.fixMode === 'escaped') {
+        if (gateState(wp, 'scope') === 'stale' || gateState(wp, 'spec') === 'stale') {
+          return '漏测复盘已修改，需重新确认';
+        }
+        if (wp.docs && !wp.docs.assess) return '等待撰写漏测复盘';
+        return '漏测复盘待确认';
+      }
+      if (gateState(wp, 'scope') === 'stale') return '影响评估已修改，需重新确认';
       if (wp.docs && !wp.docs.assess) return '等待撰写影响评估';
       return '范围待确认';
     case 'spec':
@@ -63,8 +332,11 @@ export function stageStatusText(wp: Workpack): string {
     case 'build': {
       const { tasksDone, tasksTotal } = wp.progress || { tasksDone: 0, tasksTotal: 0 };
       if (wp.boundary?.baselineChanged) return '基准已变化，施工已暂停';
-      if (tasksTotal > 0 && tasksDone >= tasksTotal && (wp.evidence?.green || []).length === 0) {
-        return '缺少测试实跑证据';
+      if (triggeredGuardsOf(wp).length > 0) return '实跑触发历史回归防线，请先排查';
+      if (tasksTotal > 0 && tasksDone >= tasksTotal) {
+        if ((wp.evidence?.green || []).length === 0) return '缺少测试实跑证据';
+        if ((wp.evidence?.failingTestIds || []).length > 0) return '有测试最近一次实跑未通过';
+        if (missingRedBeforeGreen(wp)) return RED_BEFORE_GREEN_BLOCKER;
       }
       return tasksTotal > 0 ? `任务 ${tasksDone}/${tasksTotal}` : '等待拆解测试与任务';
     }
@@ -80,8 +352,9 @@ export function stageStatusText(wp: Workpack): string {
 
 /** 门禁按钮：只在当前阶段且前置满足时可确认。 */
 export function confirmableGate(wp: Workpack): 'scope' | 'spec' | null {
-  if (wp.stage === 'assess' && (!wp.docs || wp.docs.assess) && gateState(wp, 'scope') !== 'confirmed') {
-    return 'scope';
+  if (wp.stage === 'assess' && (!wp.docs || wp.docs.assess)) {
+    if (gateState(wp, 'scope') !== 'confirmed') return 'scope';
+    if (isSingleGateWorkpack(wp) && gateState(wp, 'spec') !== 'confirmed') return 'scope';
   }
   if (
     wp.stage === 'spec' &&
@@ -99,12 +372,17 @@ export const GATE_ACTION_LABEL: Record<'scope' | 'spec', string> = {
   spec: '确认规格',
 };
 
+export function gateActionLabel(wp: Pick<Workpack, 'kind' | 'fixMode'>, gate: 'scope' | 'spec'): string {
+  if (gate === 'scope' && isSingleGateWorkpack(wp)) return SINGLE_GATE_ACTION_LABEL;
+  return GATE_ACTION_LABEL[gate];
+}
+
 /** 阶段进度条：每段 done / current / todo。 */
 export function stageSteps(wp: Workpack): Array<{ stage: WorkpackStage; label: string; state: 'done' | 'current' | 'todo' }> {
   const idx = wp.stage === 'done' ? STAGE_ORDER.length : STAGE_ORDER.indexOf(wp.stage);
   return STAGE_ORDER.map((stage, i) => ({
     stage,
-    label: STAGE_LABEL[stage],
+    label: stage === 'assess' && wp.fixMode === 'escaped' ? '漏测复盘' : STAGE_LABEL[stage],
     state: i < idx ? 'done' : i === idx ? 'current' : 'todo',
   }));
 }
@@ -125,13 +403,55 @@ function shellQuote(text: string): string {
 }
 
 /** 离线只读快照中提供的可复制创建命令。 */
-export function offlineCreateCommand(draft: Pick<WorkpackDraft, 'title' | 'kind' | 'origin'>): string {
+export function offlineCreateCommand(
+  draft: Pick<WorkpackDraft, 'title' | 'kind' | 'origin'> & {
+    fixMode?: WorkpackFixMode | null;
+    painPoint?: string;
+    blockedBy?: string[];
+    supersedes?: string[];
+    archiveSuperseded?: boolean;
+  },
+): string {
   const parts = ['bw workpack new', `--title ${shellQuote(draft.title)}`, `--kind ${draft.kind}`];
+  if (draft.kind === 'fix' && draft.fixMode === 'escaped') parts.push('--escaped');
+  else if (draft.kind === 'fix' && draft.fixMode === 'post-hoc') parts.push('--post-hoc');
   (draft.origin?.moduleIds || []).forEach((m) => parts.push(`--module ${m}`));
   if (draft.origin?.summary) parts.push(`--summary ${shellQuote(draft.origin.summary)}`);
+  if (draft.painPoint?.trim()) parts.push(`--pain-point ${shellQuote(draft.painPoint.trim())}`);
+  (draft.blockedBy || []).forEach((b) => parts.push(`--blocked-by ${b}`));
+  (draft.supersedes || []).forEach((s) => parts.push(`--supersedes ${s}`));
+  if (draft.archiveSuperseded && (draft.supersedes || []).length > 0) {
+    parts.push('--archive-superseded');
+  }
   return parts.join(' ');
 }
 
 export function offlineConfirmCommand(name: string, gate: 'scope' | 'spec'): string {
   return `bw workpack confirm ${name} --gate ${gate}`;
+}
+
+export function offlineContextCommand(
+  name: string,
+  opts: { painPoint?: string; blockedBy?: string[] },
+): string {
+  const parts = [`bw workpack context ${name}`];
+  if (opts.painPoint?.trim()) parts.push(`--pain-point ${shellQuote(opts.painPoint.trim())}`);
+  (opts.blockedBy || []).forEach((b) => parts.push(`--blocked-by ${b}`));
+  return parts.join(' ');
+}
+
+export function offlineArchiveCommand(
+  name: string,
+  opts: { resolution: 'superseded' | 'cancelled'; supersededBy?: string; reason?: string },
+): string {
+  const parts = [`bw workpack archive ${name}`];
+  if (opts.resolution === 'superseded' && opts.supersededBy) {
+    parts.push(`--into ${opts.supersededBy}`);
+  } else {
+    parts.push('--cancel');
+  }
+  if (opts.reason?.trim()) {
+    parts.push(`--reason ${shellQuote(opts.reason.trim())}`);
+  }
+  return parts.join(' ');
 }

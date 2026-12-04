@@ -9,6 +9,8 @@ import type { InspectorPayload, Workpack } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
 import { continueCommand } from '../presentation/workpack';
 import type {
+  ArchiveWorkpackInput,
+  ArchiveWorkpackResult,
   BlueprintRuntime,
   ConfirmWorkpackResult,
   CreateIntentInput,
@@ -19,6 +21,8 @@ import type {
   LaunchWorkpackResult,
   RuntimeStateBundle,
   RuntimeStreamEvent,
+  UpdateWorkpackContextInput,
+  UpdateWorkpackContextResult,
 } from './types';
 
 const PASSTHROUGH_SCHEMA = {
@@ -87,10 +91,34 @@ function fingerprintWorkpacks(workpacks: Workpack[] | undefined): string {
     workpacks.map((w) => [
       w.name,
       w.stage,
+      w.fixMode,
+      w.resolution,
+      w.archived,
+      w.archiveReason,
       w.updatedAt,
+      w.gateStatus?.scope,
+      w.gateStatus?.spec,
+      w.gates?.scope?.digest,
+      w.gates?.spec?.digest,
+      w.docs?.assess,
+      w.docs?.spec,
+      w.docs?.tasks,
+      (w.assessText || w.assessSummary || '').length,
+      (w.specText || w.specSummary || '').length,
+      w.painPoint || '',
+      (w.attachments || []).length,
+      w.relations?.blockedBy || [],
+      w.relations?.supersedes || [],
+      w.relations?.supersededBy || null,
+      w.boundary?.baselineChanged,
+      w.boundary?.interceptCount,
       w.progress?.tasksDone,
       w.progress?.tasksTotal,
       w.evidence?.regression,
+      w.evidence?.redBeforeGreen,
+      (w.evidence?.red || []).length,
+      (w.evidence?.green || []).length,
+      (w.evidence?.triggeredGuards || []).length,
     ]),
   );
 }
@@ -307,12 +335,30 @@ export class McpAppAdapter implements BlueprintRuntime {
       }
     };
 
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        void runPoll();
+      }
+    };
+    const docTarget =
+      typeof document !== 'undefined' && typeof document.addEventListener === 'function'
+        ? document
+        : null;
+    const winTarget =
+      typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+        ? window
+        : null;
+    docTarget?.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    winTarget?.addEventListener('focus', handleVisibilityOrFocus);
+
     const setTimer = typeof window !== 'undefined' ? window.setInterval : setInterval;
     const clearTimer = typeof window !== 'undefined' ? window.clearInterval : clearInterval;
     const timer = setTimer(runPoll, 2200);
 
     return () => {
       this.listeners.delete(listener);
+      docTarget?.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      winTarget?.removeEventListener('focus', handleVisibilityOrFocus);
       clearTimer(timer);
     };
   }
@@ -413,11 +459,53 @@ export class McpAppAdapter implements BlueprintRuntime {
       name: 'bw_create_workpack',
       arguments: this.withWorkspace(input as unknown as Record<string, unknown>),
     });
-    const parsed = extractToolJson<{ status?: string; workpack?: Workpack; error?: string }>(res);
+    const parsed = extractToolJson<{
+      status?: string;
+      workpack?: Workpack;
+      workpacks?: Workpack[];
+      error?: string;
+    }>(res);
     if (!parsed || !parsed.workpack) {
       throw new Error(parsed?.error || '创建工作包失败');
     }
-    return { status: parsed.status || 'created', workpack: parsed.workpack };
+    if (Array.isArray(parsed.workpacks)) {
+      this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
+    }
+    return {
+      status: parsed.status || 'created',
+      workpack: parsed.workpack,
+      workpacks: parsed.workpacks,
+    };
+  }
+
+  async updateWorkpackContext(
+    name: string,
+    input: UpdateWorkpackContextInput,
+  ): Promise<UpdateWorkpackContextResult> {
+    if (!this.app) {
+      throw new Error('MCP App 尚未连接宿主');
+    }
+    const res = await this.app.callServerTool({
+      name: 'bw_update_workpack',
+      arguments: this.withWorkspace({ name, ...(input as unknown as Record<string, unknown>) }),
+    });
+    const parsed = extractToolJson<{
+      status?: string;
+      workpack?: Workpack;
+      workpacks?: Workpack[];
+      error?: string;
+    }>(res);
+    if (!parsed || !parsed.workpack) {
+      throw new Error(parsed?.error || '更新工作包上下文失败');
+    }
+    if (Array.isArray(parsed.workpacks)) {
+      this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
+    }
+    return {
+      status: parsed.status || 'ok',
+      workpack: parsed.workpack,
+      workpacks: parsed.workpacks,
+    };
   }
 
   async confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult> {
@@ -435,8 +523,39 @@ export class McpAppAdapter implements BlueprintRuntime {
     return { status: parsed.status || 'ok', workpack: parsed.workpack };
   }
 
-  async launchWorkpack(name: string): Promise<LaunchWorkpackResult> {
-    const shortCommand = continueCommand(name);
+  async archiveWorkpack(name: string, input: ArchiveWorkpackInput): Promise<ArchiveWorkpackResult> {
+    if (!this.app) {
+      throw new Error('MCP App 尚未连接宿主');
+    }
+    const res = await this.app.callServerTool({
+      name: 'bw_archive_workpack',
+      arguments: this.withWorkspace({ name, ...(input as unknown as Record<string, unknown>) }),
+    });
+    const parsed = extractToolJson<{
+      status?: string;
+      workpack?: Workpack;
+      workpacks?: Workpack[];
+      terminatedIntent?: boolean;
+      hasDirtyWorkspace?: boolean;
+      error?: string;
+    }>(res);
+    if (!parsed || !parsed.workpack) {
+      throw new Error(parsed?.error || '归档工作包失败');
+    }
+    if (Array.isArray(parsed.workpacks)) {
+      this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
+    }
+    return {
+      status: parsed.status || 'archived',
+      workpack: parsed.workpack,
+      workpacks: parsed.workpacks,
+      terminatedIntent: parsed.terminatedIntent,
+      hasDirtyWorkspace: parsed.hasDirtyWorkspace,
+    };
+  }
+
+  async launchWorkpack(name: string, customPrompt?: string): Promise<LaunchWorkpackResult> {
+    const shortCommand = customPrompt?.trim() || continueCommand(name);
     if (!this.app || !this.canMessageHost) {
       return {
         launched: false,

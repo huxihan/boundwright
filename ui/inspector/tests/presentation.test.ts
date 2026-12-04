@@ -23,7 +23,24 @@ import {
   overallHealth,
   visibleDiagnostics,
 } from '../src/presentation/health';
-import { deriveHardening, HARDENING_LABEL, HARDENING_SCOPE, moduleHardening } from '../src/presentation/hardening';
+import {
+  deriveHardening,
+  HARDENING_LABEL,
+  HARDENING_SCOPE,
+  moduleHardening,
+  SHELL_RISK_SCOPE,
+} from '../src/presentation/hardening';
+import {
+  confirmableGate,
+  gateActionLabel,
+  missingRedBeforeGreen,
+  offlineCreateCommand,
+  RED_BEFORE_GREEN_BLOCKER,
+  SINGLE_GATE_ACTION_LABEL,
+  stageStatusText,
+  stageSteps,
+  triggeredGuardsOf,
+} from '../src/presentation/workpack';
 import { containsMachineText, humanText, oneSentence, stripCodeRefs, stripInternalIds, stripSelfProof } from '../src/presentation/copy';
 import { briefVisibleTexts, buildBrief, NO_ACTIVITY_TEXT } from '../src/presentation/brief';
 import { summarizeBlueprintDiff } from '../src/presentation/diff';
@@ -245,9 +262,185 @@ describe('6.2 presentation/hardening 固化度分级与缺省退化', () => {
     assert.equal(locked.level, 'locked');
     assert.equal(locked.label, '测试已固化');
 
-    for (const txt of [...Object.values(HARDENING_LABEL), ...Object.values(HARDENING_SCOPE)]) {
+    for (const txt of [
+      ...Object.values(HARDENING_LABEL),
+      ...Object.values(HARDENING_SCOPE),
+      ...Object.values(SHELL_RISK_SCOPE),
+    ]) {
       assert.doesNotMatch(txt, /\bL[0-3]\b/);
+      assert.equal(containsMachineText(txt), false, `固化度提示含机器套话: "${txt}"`);
     }
+  });
+
+  it('纯核通过但壳层未实跑/受阻/过期时保持「规则已理清」并在四层简报输出风险提示与防线计数', () => {
+    const govApproved = {
+      decision: { status: 'approved' as const, level: 'L2' as const, owner: 'u', reason: '', approvedDigest: null },
+    };
+
+    // 纯核与壳层均通过，或无需壳层测试 -> 测试已固化
+    assert.equal(
+      deriveHardening(
+        { ready: true },
+        govApproved,
+        { mode: 'active-hardening', lastRunPassed: true, lastRunAt: 't', coreVerified: true, shellStatus: 'verified' },
+      ),
+      'locked',
+    );
+    assert.equal(
+      deriveHardening(
+        { ready: true },
+        govApproved,
+        { mode: 'active-hardening', lastRunPassed: true, lastRunAt: 't', coreVerified: true, shellStatus: 'not-required' },
+      ),
+      'locked',
+    );
+
+    // 纯核通过但壳层未实跑 / 环境受阻 / 过期 -> 保持「规则已理清」
+    for (const shellStatus of ['unverified', 'blocked-by-env', 'stale'] as const) {
+      assert.equal(
+        deriveHardening(
+          { ready: true },
+          govApproved,
+          { mode: 'active-hardening', lastRunPassed: true, lastRunAt: 't', coreVerified: true, shellStatus },
+        ),
+        'clarified',
+      );
+    }
+
+    const brief = buildBrief(
+      {
+        ir: communityIr,
+        workbench: {
+          hardening: {
+            posts: {
+              mode: 'active-hardening',
+              lastRunPassed: false,
+              lastRunAt: '2026-12-03T00:00:00Z',
+              coreVerified: true,
+              shellStatus: 'unverified',
+              activeGuardCount: 3,
+            },
+          },
+        },
+        workpacks: [],
+      },
+      { kind: 'module', moduleId: 'posts' },
+    );
+    assert.ok(brief);
+    assert.equal(brief.hardening.level, 'clarified');
+    assert.equal(brief.hardening.label, '规则已理清');
+    assert.match(brief.hardening.scope, /核心逻辑单测已通过，但跨模块契约或外部环境验证尚未实跑/);
+    assert.equal(brief.hardening.guardNote, '已沉淀 3 条历史回归防线，改动关联文件时自动复查');
+    for (const line of briefVisibleTexts(brief)) {
+      assert.equal(containsMachineText(line), false, `分层简报泄漏机器文本: "${line}"`);
+      assert.doesNotMatch(line, /unverified|blocked-by-env|shellStatus|coreVerified|guard-/);
+    }
+  });
+});
+
+describe('4.1 presentation/workpack 漏测单门禁、先红后绿阻塞与红灯防线清洗', () => {
+  it('覆盖真实漏测单门禁按钮文案、差异化先红后绿阻塞提示、离线命令与历史防线唤醒去噪', () => {
+    const baseEscaped: Workpack = {
+      contractVersion: '1.0',
+      name: 'fix-penny-tail',
+      title: '修复拆单优惠券分摊尾差',
+      kind: 'fix',
+      fixMode: 'escaped',
+      adapter: 'builtin',
+      location: '.boundwright/workpacks/items/fix-penny-tail',
+      origin: { moduleIds: ['posts'], refs: [], summary: '联调暴露尾差 0.01 元' },
+      stage: 'assess',
+      gates: { scope: null, spec: null },
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      docs: { assess: true, spec: false, tasks: false },
+      progress: { tasksDone: 0, tasksTotal: 0 },
+      evidence: { red: [], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      specSummary: '',
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: '2026-12-03T00:00:00Z',
+    };
+
+    const g = confirmableGate(baseEscaped);
+    assert.equal(g, 'scope');
+    assert.equal(gateActionLabel(baseEscaped, g!), SINGLE_GATE_ACTION_LABEL);
+    assert.equal(stageStatusText(baseEscaped), '漏测复盘待确认');
+    assert.equal(stageSteps(baseEscaped)[0].label, '漏测复盘');
+
+    // 进入 build 且仅有绿灯、缺少前置失败复现 -> 提示先失败后通过阻塞
+    const noRedBuild: Workpack = {
+      ...baseEscaped,
+      stage: 'build',
+      progress: { tasksDone: 2, tasksTotal: 2 },
+      evidence: {
+        red: [],
+        green: [{ testId: 'test_penny', at: '2026-12-03T01:00:00Z', exitCode: 0 }],
+        redBeforeGreen: false,
+        regression: 'none',
+        failingTestIds: [],
+      },
+    };
+    assert.equal(missingRedBeforeGreen(noRedBuild), true);
+    assert.equal(stageStatusText(noRedBuild), RED_BEFORE_GREEN_BLOCKER);
+    assert.equal(containsMachineText(RED_BEFORE_GREEN_BLOCKER), false);
+
+    // harden 与 post-hoc 免除前置红灯要求
+    assert.equal(missingRedBeforeGreen({ ...noRedBuild, kind: 'harden', fixMode: null }), false);
+    assert.equal(missingRedBeforeGreen({ ...noRedBuild, kind: 'fix', fixMode: 'post-hoc' }), false);
+
+    // 红灯唤醒防线：剥离内部 guardId 与源码路径，仅输出触发场景与防护原因；转绿后不再提示
+    const redTriggered: Workpack = {
+      ...baseEscaped,
+      stage: 'build',
+      progress: { tasksDone: 1, tasksTotal: 2 },
+      evidence: {
+        red: [
+          {
+            testId: 'pytest tests/test_pricing.py',
+            at: '2026-12-03T01:00:00Z',
+            exitCode: 1,
+            triggeredGuards: [
+              {
+                guardId: 'guard-orders-penny-tail',
+                scenario: '3 件商品用券拆单退款出现尾差（guard-orders-penny-tail，`orders/pricing.py:42`）',
+                reason: '分摊余数须归入末笔子单，防止出现负退款金额',
+                watchedPaths: ['orders/pricing.py'],
+              },
+            ],
+          },
+        ],
+        green: [],
+        failingTestIds: ['pytest tests/test_pricing.py'],
+        regression: 'failed',
+      },
+    };
+    const guards = triggeredGuardsOf(redTriggered);
+    assert.equal(guards.length, 1);
+    assert.match(guards[0].scenario, /3 件商品用券拆单退款出现尾差/);
+    assert.equal(containsMachineText(guards[0].scenario), false);
+    assert.equal(containsMachineText(guards[0].reason), false);
+    assert.equal(stageStatusText(redTriggered), '实跑触发历史回归防线，请先排查');
+
+    const greenFixed: Workpack = {
+      ...redTriggered,
+      evidence: {
+        ...redTriggered.evidence,
+        green: [{ testId: 'pytest tests/test_pricing.py', at: '2026-12-03T02:00:00Z', exitCode: 0 }],
+        failingTestIds: [],
+        triggeredGuards: [],
+      },
+    };
+    assert.equal(triggeredGuardsOf(greenFixed).length, 0);
+
+    // 离线只读命令携带 --escaped / --post-hoc
+    const cmdEscaped = offlineCreateCommand({
+      title: '修复拆单尾差',
+      kind: 'fix',
+      fixMode: 'escaped',
+      origin: { moduleIds: ['posts'], refs: [], summary: '' },
+    });
+    assert.equal(cmdEscaped, 'bw workpack new --title "修复拆单尾差" --kind fix --escaped --module posts');
   });
 });
 
@@ -548,5 +741,105 @@ describe('5.1 presentation/guide 脉络状态映射、旧快照退化与零自�
     assert.equal(modFocus.moduleIds.has('posts'), true);
     assert.equal(modFocus.moduleIds.has('im'), true);
     assert.equal(modFocus.moduleIds.has('diet'), true);
+  });
+});
+
+describe('9.1 wp-20261203-9702 反引号保词清洗、结构化文档解析与关联/归档表达派生', () => {
+  it('stripCodeRefs 保留反引号内的中文业务词面并清除尾部半截反引号，且不破坏零机器代号约束', async () => {
+    const wpMod = (await import('../src/presentation/workpack')) as Record<string, unknown>;
+
+    const rawTruncated =
+      '修订 `README.md` 中已过期的把关台首屏说明：不再描述为默认打开独立的 `项目理解对照页`，而是保留双向锚定、`OR…';
+    const stripped = stripCodeRefs(rawTruncated);
+    assert.match(stripped, /独立的\s*项目理解对照页/);
+    assert.doesNotMatch(stripped, /`/);
+
+    // 工作包单行摘要清洗：脱去反引号但保留 README.md 与中文词面，剔除半截反引号与内部 ACT 编号
+    const cleanWorkpackSummary = wpMod.cleanWorkpackSummary as ((t?: string | null) => string) | undefined;
+    assert.equal(typeof cleanWorkpackSummary, 'function');
+    const summaryText = cleanWorkpackSummary!(
+      '修订 `README.md` 与 `项目理解对照页`（内部边界 ACT-0088），保留 `OR…',
+    );
+    assert.match(summaryText, /修订 README\.md 与 项目理解对照页/);
+    assert.doesNotMatch(summaryText, /ACT-0088|`/);
+
+    // 结构化 Markdown 解析：识别标题、列表与行内代码胶囊，剥离 HTML 注释
+    const parseStructuredDoc = wpMod.parseStructuredDoc as ((md?: string | null) => Array<{ kind: string }>) | undefined;
+    assert.equal(typeof parseStructuredDoc, 'function');
+    const blocks = parseStructuredDoc!(
+      '<!-- 模板注释 -->\n# 影响评估：交互优化\n\n## 要做什么\n\n- 补齐 `assessText` 全文\n- 修复 `stripCodeRefs` 吃词\n',
+    );
+    assert.ok(blocks.some((b) => b.kind === 'heading'));
+    assert.ok(blocks.some((b) => b.kind === 'list'));
+  });
+
+  it('派生前置阻塞状态排序、三态归档标签、原地扩权指令与离线归档命令', async () => {
+    const wpMod = (await import('../src/presentation/workpack')) as Record<string, unknown>;
+    const isBlockedByActiveWorkpack = wpMod.isBlockedByActiveWorkpack as
+      | ((wp: Workpack, all: Workpack[]) => boolean)
+      | undefined;
+    const sortActiveWorkpacks = wpMod.sortActiveWorkpacks as ((all: Workpack[]) => Workpack[]) | undefined;
+    const effectiveResolution = wpMod.effectiveResolution as
+      | ((wp: Workpack) => 'completed' | 'superseded' | 'cancelled' | null)
+      | undefined;
+    const expandScopeCommand = wpMod.expandScopeCommand as ((wp: Workpack) => string) | undefined;
+    const offlineArchiveCommand = wpMod.offlineArchiveCommand as
+      | ((name: string, opts: { resolution: 'superseded' | 'cancelled'; supersededBy?: string; reason?: string }) => string)
+      | undefined;
+
+    assert.equal(typeof isBlockedByActiveWorkpack, 'function');
+    assert.equal(typeof sortActiveWorkpacks, 'function');
+    assert.equal(typeof effectiveResolution, 'function');
+    assert.equal(typeof expandScopeCommand, 'function');
+    assert.equal(typeof offlineArchiveCommand, 'function');
+
+    const blockerWp: Workpack = {
+      contractVersion: '1.0',
+      name: 'wp-blocker',
+      title: '前置基础修复',
+      kind: 'fix',
+      adapter: 'builtin',
+      location: 'x',
+      origin: { moduleIds: ['posts'], refs: [], summary: '' },
+      stage: 'build',
+      gates: { scope: null, spec: null },
+      progress: { tasksDone: 0, tasksTotal: 1 },
+      evidence: { red: [], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      specSummary: '',
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: '2026-12-03T00:00:00Z',
+    };
+    const waitingWp: Workpack = {
+      ...blockerWp,
+      name: 'wp-waiting',
+      title: '依赖前置的功能包',
+      kind: 'feature',
+      relations: { blockedBy: ['wp-blocker'], supersedes: [], supersededBy: null },
+    } as unknown as Workpack;
+
+    assert.equal(isBlockedByActiveWorkpack!(waitingWp, [waitingWp, blockerWp]), true);
+    const ordered = sortActiveWorkpacks!([waitingWp, blockerWp]);
+    assert.equal(ordered[0].name, 'wp-blocker');
+    assert.equal(ordered[1].name, 'wp-waiting');
+
+    // 前置包归档后阻塞解除
+    const doneBlocker: Workpack = { ...blockerWp, stage: 'done' };
+    assert.equal(isBlockedByActiveWorkpack!(waitingWp, [waitingWp, doneBlocker]), false);
+    assert.equal(effectiveResolution!(doneBlocker), 'completed');
+
+    const expandCmd = expandScopeCommand!(blockerWp);
+    assert.match(expandCmd, /wp-blocker/);
+    assert.match(expandCmd, /增补影响范围/);
+
+    assert.equal(
+      offlineArchiveCommand!('wp-dup', { resolution: 'superseded', supersededBy: 'wp-main' }),
+      'bw workpack archive wp-dup --into wp-main',
+    );
+    assert.equal(
+      offlineArchiveCommand!('wp-dup', { resolution: 'cancelled', reason: '方案合并' }),
+      'bw workpack archive wp-dup --cancel --reason "方案合并"',
+    );
   });
 });

@@ -647,7 +647,16 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
             p_cf_spec = _run_bw('workpack', 'confirm', 'fix-cancel', '--gate', 'spec', '--by', 'cli-owner', '--workspace', str(ws), '--json')
             self.assertEqual('build', json.loads(p_cf_spec.stdout)['workpack']['stage'])
 
-            # 4) 实跑绿灯并生成新蓝图快照后 complete 归档为 done
+            # 4) 先实跑记录失败红灯，再修复转绿并生成新蓝图快照后 complete 归档为 done
+            (ws / 'test_demo.py').write_text(
+                'import unittest\nclass DemoTests(unittest.TestCase):\n    def test_ok(self): self.assertEqual(2, 1)\n',
+                encoding='utf-8',
+            )
+            _run_bw('record-run', '--workspace', str(ws), '--workpack', 'fix-cancel', '--command', 'python3 -m unittest test_demo.py', expect_code=1)
+            (ws / 'test_demo.py').write_text(
+                'import unittest\nclass DemoTests(unittest.TestCase):\n    def test_ok(self): self.assertEqual(2, 1 + 1)\n',
+                encoding='utf-8',
+            )
             _run_bw('record-run', '--workspace', str(ws), '--workpack', 'fix-cancel', '--command', 'python3 -m unittest test_demo.py')
             wp_helper._write_minimal_blueprint_snapshot(ws, 2, transition_status='FORBIDDEN')
 
@@ -748,6 +757,69 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
             ord_rat = wp_data['confirmedRationale'][0]
             self.assertEqual('支付回调幂等对账更新订单', ord_rat['solution'])
             self.assertEqual('取消前校验支付状态防止已付订单误取消', ord_rat['design'])
+
+    def test_bw_guard_cli_staged_post_hoc_list_and_mutex_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve()
+            (ws / 'orders').mkdir(parents=True)
+            (ws / 'orders/pricing.py').write_text('def calc_fee(x: int) -> int:\n    return max(0, x - 5)\n', encoding='utf-8')
+            (ws / 'tests').mkdir(parents=True)
+            (ws / 'tests/test_pricing_hotfix.py').write_text(
+                'import unittest\nfrom orders.pricing import calc_fee\n\n'
+                'class HotfixTests(unittest.TestCase):\n'
+                '    def test_non_negative_fee(self):\n'
+                '        self.assertEqual(0, calc_fee(3))\n',
+                encoding='utf-8',
+            )
+
+            # 1) 互斥标志校验：--post-hoc 与 --skip-run 互斥，--status 与 --active-only 互斥
+            p_mutex1 = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'guard', 'add', '--workspace', str(ws),
+                    '--module', 'orders', '--watch', 'orders/pricing.py',
+                    '--test-file', 'tests/test_pricing_hotfix.py', '--case', 'HotfixTests.test_non_negative_fee',
+                    '--scenario', '负金额抵扣', '--reason', '保底为零', '--post-hoc', '--skip-run', '--json',
+                ],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, p_mutex1.returncode)
+
+            p_mutex2 = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'guard', 'list',
+                    '--workspace', str(ws), '--status', 'active', '--active-only', '--json',
+                ],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertNotEqual(0, p_mutex2.returncode)
+
+            # 2) 未硬化工作区热修事后补录与父级/子级 --workspace + --json 查询契约
+            p_add = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'guard', 'add', '--workspace', str(ws),
+                    '--module', 'orders', '--watch', 'orders/pricing.py',
+                    '--test-file', 'tests/test_pricing_hotfix.py', '--case', 'HotfixTests.test_non_negative_fee',
+                    '--scenario', '小额订单满减出现负数', '--reason', '抵扣后实付金额不得低于 0',
+                    '--post-hoc', '--json',
+                ],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_add.returncode, p_add.stderr or p_add.stdout)
+            added = json.loads(p_add.stdout)
+            self.assertEqual('added', added['status'])
+            self.assertEqual('staged', added['storage'])
+            self.assertTrue(added['postHoc'])
+            self.assertEqual(0, added['receipt']['exitCode'])
+
+            p_ls = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'guard', '--workspace', str(ws), 'list', '--json'],
+                cwd=ROOT, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_ls.returncode, p_ls.stderr or p_ls.stdout)
+            ls_data = json.loads(p_ls.stdout)
+            self.assertEqual(1, ls_data['count'])
+            self.assertEqual(['orders/pricing.py'], ls_data['guards'][0]['watchedPaths'])
+            self.assertEqual('小额订单满减出现负数', ls_data['guards'][0]['scenario'])
 
 
 if __name__ == '__main__':

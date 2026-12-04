@@ -2,7 +2,7 @@
 
 收敛分散的子目录脚本为直觉化顶层子命令：
 - 上手与诊断组：doctor、status、open、install、uninstall、quickstart、playground
-- 硬化与演进直达组：plan、route、record-run、verify、tighten、audit-packet、diff
+- 硬化与演进直达组：plan、route、record-run、verify、tighten、audit-packet、guard、diff
 - 脱敏反馈组：feedback（status / terms / grant / revoke / report）
 """
 from __future__ import annotations
@@ -38,16 +38,19 @@ from .server import (
     sync_current_branch_slot,
 )
 from .workpacks import (
+    FIX_MODES,
     WORKPACK_ADAPTERS,
     WORKPACK_GATES,
     WORKPACK_KINDS,
     WorkpackError,
     adapter_status,
+    archive_workpack,
     complete_workpack,
     confirm_gate,
     create_workpack,
     get_workpack,
     list_workpacks,
+    update_workpack_context,
     workpack_status_line,
 )
 from .workspace_status import (
@@ -374,6 +377,19 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
                 print(workpack_status_line(wp))
                 print(f"  位置: {wp['location']} (适配器: {wp['adapter']})")
                 print(f"  影响模块: {', '.join(wp['impactModuleIds']) or '未指定'}")
+                if wp.get('painPoint'):
+                    print(f"  痛点原声: {wp['painPoint']}")
+                if wp.get('attachments'):
+                    print(f"  现场截图: {', '.join(a['path'] for a in wp['attachments'])}")
+                rel = wp.get('relations') or {}
+                if rel.get('blockedBy'):
+                    print(f"  前置阻塞: {', '.join(rel['blockedBy'])}")
+                if rel.get('supersedes'):
+                    print(f"  替代自: {', '.join(rel['supersedes'])}")
+                if rel.get('supersededBy'):
+                    print(f"  已并入: {rel['supersededBy']}")
+                if wp.get('archiveReason'):
+                    print(f"  归档说明: {wp['archiveReason']}")
                 if wp.get('confirmedRationale'):
                     for cr in wp['confirmedRationale']:
                         parts = [f"{k}={cr[k]}" for k in ('solution', 'design') if cr.get(k)]
@@ -390,6 +406,12 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
                 'refs': args.ref or [],
                 'summary': args.summary or '',
             }
+            fix_mode = (
+                'escaped'
+                if getattr(args, 'escaped', False)
+                else ('post-hoc' if getattr(args, 'post_hoc', False) else getattr(args, 'fix_mode', None))
+            )
+            att_inputs = [{'sourcePath': p} for p in (getattr(args, 'attachment', None) or ())]
             wp = create_workpack(
                 ws,
                 title=args.title,
@@ -398,6 +420,12 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
                 origin=origin,
                 impact_module_ids=args.module,
                 adapter=args.adapter,
+                fix_mode=fix_mode,
+                pain_point=getattr(args, 'pain_point', None),
+                attachments=att_inputs or None,
+                blocked_by=getattr(args, 'blocked_by', None),
+                supersedes=getattr(args, 'supersedes', None),
+                archive_superseded=bool(getattr(args, 'archive_superseded', False)),
             )
             if as_json:
                 print(json.dumps({'status': 'created', 'workpack': wp}, ensure_ascii=False, indent=2))
@@ -405,6 +433,40 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
                 print('已立项: ' + workpack_status_line(wp))
                 print(f"  位置: {wp['location']}")
                 print(f"  下一步: {wp['nextStep']}")
+            return 0
+
+        if action == 'context':
+            att_inputs = [{'sourcePath': p} for p in (getattr(args, 'attachment', None) or ())]
+            blocked_arg = [] if getattr(args, 'clear_blocked_by', False) else getattr(args, 'blocked_by', None)
+            wp = update_workpack_context(
+                ws,
+                args.name,
+                pain_point=getattr(args, 'pain_point', None),
+                attachments=att_inputs or None,
+                blocked_by=blocked_arg,
+            )
+            if as_json:
+                print(json.dumps({'status': 'ok', 'workpack': wp}, ensure_ascii=False, indent=2))
+            else:
+                print('已更新工作包上下文: ' + workpack_status_line(wp))
+            return 0
+
+        if action == 'archive':
+            res_mode = 'superseded' if getattr(args, 'into', None) else 'cancelled'
+            wp = archive_workpack(
+                ws,
+                args.name,
+                resolution=res_mode,
+                superseded_by=getattr(args, 'into', None),
+                reason=getattr(args, 'reason', None),
+                by=getattr(args, 'by', None),
+            )
+            if as_json:
+                print(json.dumps({'status': 'archived', 'workpack': wp}, ensure_ascii=False, indent=2))
+            else:
+                print('已归档工作包: ' + workpack_status_line(wp))
+                if wp.get('archiveReason'):
+                    print(f"  说明: {wp['archiveReason']}")
             return 0
 
         if action == 'confirm':
@@ -673,7 +735,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_boot.set_defaults(handler=_cmd_bootstrap)
 
-    p_wp = sub.add_parser('workpack', help='管理 SDD + TDD 四阶段工作包（list / show / new / confirm / complete）')
+    p_wp = sub.add_parser('workpack', help='管理 SDD + TDD 四阶段工作包（list / show / new / context / confirm / complete / archive）')
     p_wp.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
     p_wp.add_argument('--json', action='store_true', help='输出结构化 JSON')
     wp_sub = p_wp.add_subparsers(dest='workpack_action', required=True)
@@ -690,13 +752,31 @@ def build_parser() -> argparse.ArgumentParser:
     wp_new = wp_sub.add_parser('new', help='立项新功能、偏差修复或模块硬化工作包')
     wp_new.add_argument('--title', required=True, help='工作包面向人的标题')
     wp_new.add_argument('--kind', choices=WORKPACK_KINDS, required=True, help='工作包类型：feature / fix / harden')
+    wp_new_mode = wp_new.add_mutually_exclusive_group()
+    wp_new_mode.add_argument('--escaped', action='store_true', help='将 fix 工作包标记为真实场景漏测（启用单次确认快车道与资产入账校验）')
+    wp_new_mode.add_argument('--post-hoc', action='store_true', help='将 fix 工作包标记为热修事后补录（免除前置红灯要求）')
+    wp_new_mode.add_argument('--fix-mode', choices=FIX_MODES, help='显式指定 fix 子模式：standard / escaped / post-hoc')
     wp_new.add_argument('--name', help='显式工作包名称（省略时按标题生成 slug）')
     wp_new.add_argument('--module', action='append', help='关联影响模块 ID（可多次传入）')
     wp_new.add_argument('--ref', action='append', help='可选来源元素引用（可多次传入）')
     wp_new.add_argument('--summary', help='来源背景摘要')
+    wp_new.add_argument('--pain-point', help='立项痛点或需求背景原声描述')
+    wp_new.add_argument('--attachment', action='append', help='附带本地现场截图路径（可多次传入）')
+    wp_new.add_argument('--blocked-by', action='append', help='声明前置阻塞工作包名称（可多次传入）')
+    wp_new.add_argument('--supersedes', action='append', help='声明替代已有工作包名称（可多次传入）')
+    wp_new.add_argument('--archive-superseded', action='store_true', help='立项同时将被替代的原工作包并入归档')
     wp_new.add_argument('--adapter', choices=WORKPACK_ADAPTERS, help='单次覆盖工作包适配器（openspec / builtin）')
     wp_new.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
     wp_new.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_ctx = wp_sub.add_parser('context', help='补充活跃工作包的痛点描述、现场截图或前置依赖关系')
+    wp_ctx.add_argument('name', help='工作包名称')
+    wp_ctx.add_argument('--pain-point', help='更新痛点或需求背景描述')
+    wp_ctx.add_argument('--attachment', action='append', help='追加本地截图文件路径（可多次传入）')
+    wp_ctx.add_argument('--blocked-by', action='append', help='设置前置阻塞工作包名称（可多次传入）')
+    wp_ctx.add_argument('--clear-blocked-by', action='store_true', help='清空前置阻塞关系')
+    wp_ctx.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_ctx.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     wp_cf = wp_sub.add_parser('confirm', help='人工确认影响范围（scope）或规格（spec）门禁')
     wp_cf.add_argument('name', help='工作包名称')
@@ -709,6 +789,16 @@ def build_parser() -> argparse.ArgumentParser:
     wp_done.add_argument('name', help='工作包名称')
     wp_done.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
     wp_done.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_arch = wp_sub.add_parser('archive', help='将未走完正式验收的工作包合并并入已有工作包或填写原因直接关闭归档')
+    wp_arch.add_argument('name', help='待归档工作包名称')
+    wp_arch_mode = wp_arch.add_mutually_exclusive_group(required=True)
+    wp_arch_mode.add_argument('--into', help='并入承接的目标工作包名称（建立双向 supersedes 关系）')
+    wp_arch_mode.add_argument('--cancel', action='store_true', help='直接关闭该工作包（需附带 --reason）')
+    wp_arch.add_argument('--reason', help='并入说明或直接关闭原因')
+    wp_arch.add_argument('--by', help='操作人标识（默认 user）')
+    wp_arch.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_arch.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     p_wp.set_defaults(handler=_cmd_workpack)
 
