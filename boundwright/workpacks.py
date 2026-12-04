@@ -44,13 +44,20 @@ from .paths import ensure_module_scripts_on_path
 from .workspace_status import locate_latest_blueprint
 
 CONTRACT_VERSION = '1.0'
-WORKPACK_KINDS = ('feature', 'fix', 'harden')
+WORKPACK_KINDS = ('feature', 'fix', 'harden', 'tune', 'refactor')
+WORKPACK_TRACKS = ('standard', 'escaped', 'cohesive', 'solidify')
 FIX_MODES = ('standard', 'escaped', 'post-hoc')
 WORKPACK_ADAPTERS = ('openspec', 'builtin')
 WORKPACK_STAGES = ('assess', 'spec', 'build', 'verify', 'done')
 WORKPACK_GATES = ('scope', 'spec')
 WORKPACK_RESOLUTIONS = ('completed', 'superseded', 'cancelled')
 RESOLUTION_LABELS = {'completed': '已完成', 'superseded': '已并入', 'cancelled': '已关闭'}
+TRACK_LABELS = {
+    'standard': '标准契约轨',
+    'escaped': '漏测止血轨',
+    'cohesive': '内聚演进轨',
+    'solidify': '防线固化轨',
+}
 ALLOWED_ATTACHMENT_MIMES = {
     'image/png': '.png',
     'image/jpeg': '.jpg',
@@ -73,8 +80,16 @@ KIND_TO_INTENT = {
     'feature': 'implement-solutions',
     'fix': 'implement-solutions',
     'harden': 'approve-and-harden',
+    'tune': 'implement-solutions',
+    'refactor': 'implement-solutions',
 }
-KIND_LABELS = {'feature': '新功能', 'fix': '偏差修复', 'harden': '模块硬化'}
+KIND_LABELS = {
+    'feature': '新功能',
+    'fix': '偏差修复',
+    'harden': '模块硬化',
+    'tune': '性能调优',
+    'refactor': '内聚重构',
+}
 STAGE_LABELS = {
     'assess': '影响评估',
     'spec': '规格设计',
@@ -84,6 +99,13 @@ STAGE_LABELS = {
 }
 OPENSPEC_INSTALL_HINT = 'npm install -g @fission-ai/openspec，然后在仓库根目录运行 openspec init'
 REGRESSION_RUN_MODES = ('route', 'all-tiers')
+DEFAULT_ROLE_MODELS = {
+    'architect': 'inherit',
+    'executor': 'flash',
+    'auditor': 'inherit',
+}
+OPENSPEC_GUIDANCE_BEGIN = '# >>> boundwright-sdd-guidance >>>'
+OPENSPEC_GUIDANCE_END = '# <<< boundwright-sdd-guidance <<<'
 
 
 class WorkpackError(ValueError):
@@ -121,6 +143,14 @@ def runs_log_path(workspace_root: Path | str) -> Path:
 
 def staged_guards_path(workspace_root: Path | str) -> Path:
     return workpacks_dir(workspace_root) / 'guards.json'
+
+
+def audits_dir(workspace_root: Path | str) -> Path:
+    return workpacks_dir(workspace_root) / 'audits'
+
+
+def audit_receipt_path(workspace_root: Path | str, name: str) -> Path:
+    return audits_dir(workspace_root) / f'{name}.json'
 
 
 def config_path(workspace_root: Path | str) -> Path:
@@ -232,8 +262,11 @@ def save_workpack_config(
     adapter: str | None = None,
     root: str | None = None,
     source: str | None = None,
+    auto_sync_openspec: bool | None = None,
+    openspec_guidance_synced: bool | None = None,
+    role_models: dict[str, str] | None = None,
 ) -> dict:
-    """合并写入工作区工作包配置（适配器与内置根目录），保留配置文件中的其他字段。"""
+    """合并写入工作区工作包配置（适配器、内置根目录、OpenSpec 同步开关与子代理角色模型），保留配置文件中的其他字段。"""
     ws = Path(workspace_root).resolve()
     if adapter is not None and adapter not in WORKPACK_ADAPTERS:
         raise WorkpackError(f'不支持的工作包适配器：{adapter}（可选 openspec / builtin）')
@@ -246,10 +279,50 @@ def save_workpack_config(
         wp['root'] = root
     if source is not None:
         wp['selectedBy'] = source
+    if auto_sync_openspec is not None:
+        wp['autoSyncOpenspec'] = bool(auto_sync_openspec)
+    if openspec_guidance_synced is not None:
+        wp['openspecGuidanceSynced'] = bool(openspec_guidance_synced)
+    if isinstance(role_models, dict):
+        cur_roles = dict(DEFAULT_ROLE_MODELS)
+        if isinstance(wp.get('roleModels'), dict):
+            for rk in DEFAULT_ROLE_MODELS:
+                rv = wp['roleModels'].get(rk)
+                if isinstance(rv, str) and rv.strip():
+                    cur_roles[rk] = rv.strip()
+        for rk in DEFAULT_ROLE_MODELS:
+            rv = role_models.get(rk)
+            if isinstance(rv, str) and rv.strip():
+                cur_roles[rk] = rv.strip()
+        wp['roleModels'] = cur_roles
     wp['updatedAt'] = _utc_now()
     cfg['workpack'] = wp
     _atomic_write_json(config_path(ws), cfg)
     return wp
+
+
+def openspec_config_path(workspace_root: Path | str) -> Path:
+    ws = Path(workspace_root).resolve()
+    yml = ws / 'openspec/config.yml'
+    if yml.is_file():
+        return yml
+    return ws / 'openspec/config.yaml'
+
+
+def has_openspec_config_guidance(workspace_root: Path | str) -> bool:
+    txt = _read_text(openspec_config_path(workspace_root))
+    return bool(txt and OPENSPEC_GUIDANCE_BEGIN in txt and OPENSPEC_GUIDANCE_END in txt)
+
+
+def _effective_role_models(cfg: dict) -> dict[str, str]:
+    roles = dict(DEFAULT_ROLE_MODELS)
+    raw = cfg.get('roleModels')
+    if isinstance(raw, dict):
+        for rk in DEFAULT_ROLE_MODELS:
+            rv = raw.get(rk)
+            if isinstance(rv, str) and rv.strip():
+                roles[rk] = rv.strip()
+    return roles
 
 
 def _validate_relative_root(raw: str) -> Path:
@@ -294,6 +367,8 @@ def adapter_status(workspace_root: Path | str) -> dict:
         root_rel = builtin_root(ws).relative_to(ws).as_posix()
     except ValueError:
         root_rel = DEFAULT_BUILTIN_ROOT
+    auto_sync = bool(cfg.get('autoSyncOpenspec', True))
+    guidance_synced = has_openspec_config_guidance(ws)
     return {
         'selected': selected,
         'configured': configured,
@@ -301,6 +376,191 @@ def adapter_status(workspace_root: Path | str) -> dict:
         'openspecRoot': root,
         'source': source,
         'builtinRoot': root_rel,
+        'autoSyncOpenspec': auto_sync,
+        'openspecGuidanceSynced': guidance_synced,
+        'roleModels': _effective_role_models(cfg),
+    }
+
+
+def sdd_config(workspace_root: Path | str) -> dict:
+    """返回统一 SDD 框架配置状态视图（供 CLI / HTTP / MCP / 演进看板顶栏读取）。"""
+    ws = Path(workspace_root).resolve()
+    st = adapter_status(ws)
+    os_cfg = openspec_config_path(ws)
+    try:
+        os_cfg_rel = os_cfg.relative_to(ws).as_posix()
+    except ValueError:
+        os_cfg_rel = 'openspec/config.yaml'
+    return {
+        'contractVersion': CONTRACT_VERSION,
+        'adapter': st['selected'],
+        'configured': st['configured'],
+        'source': st['source'],
+        'builtinRoot': st['builtinRoot'],
+        'autoSyncOpenspec': st['autoSyncOpenspec'],
+        'openspecAvailable': st['openspecAvailable'],
+        'openspecRoot': st['openspecRoot'],
+        'openspecConfigPath': os_cfg_rel if (st['openspecRoot'] or os_cfg.is_file()) else None,
+        'openspecGuidanceSynced': st['openspecGuidanceSynced'],
+        'roleModels': st['roleModels'],
+        'recommendation': openspec_recommendation(st),
+    }
+
+
+_MANAGED_GUIDANCE_RE = re.compile(
+    r'^[ \t]*# >>> boundwright-sdd-guidance >>>\n.*?^[ \t]*# <<< boundwright-sdd-guidance <<<[ \t]*\n?',
+    re.M | re.S,
+)
+
+
+def _build_top_level_openspec_guidance_block() -> str:
+    return (
+        f'{OPENSPEC_GUIDANCE_BEGIN}\n'
+        'rules:\n'
+        '  proposal:\n'
+        '    - "对照 `bw workpack show <name> --workspace . --json` 返回的 `confirmedRationale` 核验模块设计脉络一致性；冲突时先执行 `/bw clarify`"\n'
+        '  tasks:\n'
+        '    - "修改受控业务源码前须确认工作包门禁（`bw workpack confirm`），测试与最小回归通过 `bw record-run --workspace . --workpack <name>` 留存红绿回执"\n'
+        'operations:\n'
+        '  apply:\n'
+        '    guidance:\n'
+        '      - "实施业务源码改动前确保工作包已进入 `build` 阶段（门禁已确认），遵循先红后绿运行 `bw record-run --workspace . --workpack <name>`，收尾执行减法去噪（Unslop）自检"\n'
+        '  archive:\n'
+        '    guidance:\n'
+        '      - "归档前运行 `bw route --workspace .`、`bw record-run --workspace . --workpack <name>` 与 `bw workpack complete <name> --workspace .` 完成筑界固化验收"\n'
+        f'{OPENSPEC_GUIDANCE_END}\n'
+    )
+
+
+def _build_context_indented_guidance_block(indent: str = '  ') -> str:
+    lines = (
+        OPENSPEC_GUIDANCE_BEGIN,
+        '[Boundwright SDD 协作指引]',
+        '- 提案阶段对照 `bw workpack show <name> --workspace . --json` 的 `confirmedRationale` 核验模块设计脉络一致性（冲突先走 `/bw clarify`）。',
+        '- 修改业务源码前须在看板或通过 `bw workpack confirm` 确认工作包门禁，避免被 PreToolUse 防绕过守卫拦截。',
+        '- 测试与最小回归统一运行 `bw record-run --workspace . --workpack <name>` 记录实跑回执，归档前执行 `bw workpack complete <name> --workspace .`。',
+        OPENSPEC_GUIDANCE_END,
+    )
+    return ''.join(f'{indent}{ln}\n' for ln in lines)
+
+
+def _unquote_yaml_scalar(raw_val: str) -> str:
+    val = raw_val.strip()
+    if not val:
+        return ''
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        inner = val[1:-1]
+        if val[0] == '"':
+            inner = inner.replace('\\"', '"').replace('\\n', '\n').replace('\\\\', '\\')
+        else:
+            inner = inner.replace("''", "'")
+        return inner.strip()
+    val = re.sub(r'[ \t]+#.*$', '', val).strip()
+    return val
+
+
+def sync_openspec_config_guidance(workspace_root: Path | str) -> dict:
+    """向工作区 `openspec/config.yaml` 非破坏性、幂等注入筑界托管协作指引段落。"""
+    ws = Path(workspace_root).resolve()
+    os_root = ws / 'openspec'
+    if not os_root.is_dir():
+        raise WorkpackError('当前工作区尚未初始化 openspec/ 目录，请先运行 `openspec init`', code='precondition')
+    cfg_file = openspec_config_path(ws)
+    original = _read_text(cfg_file)
+    base = (original if original is not None else 'schema: spec-driven\n').replace('\r\n', '\n').replace('\r', '\n')
+    stripped = _MANAGED_GUIDANCE_RE.sub('', base)
+
+    has_custom_top_keys = bool(re.search(r'^(?:rules|operations)\s*:', stripped, re.M))
+    if not has_custom_top_keys:
+        prefix = stripped.rstrip('\n')
+        sep = '\n\n' if prefix else ''
+        rendered = f'{prefix}{sep}{_build_top_level_openspec_guidance_block()}'
+        mode = 'top-level-rules-operations'
+    else:
+        ctx_block_match = re.search(r'^context\s*:\s*[|>][-+]?[ \t]*(?:#[^\n]*)?\n', stripped, re.M)
+        ctx_scalar_match = None if ctx_block_match else re.search(r'^context\s*:[ \t]*(.*)$', stripped, re.M)
+        if ctx_block_match:
+            after_pos = ctx_block_match.end()
+            tail_lines = stripped[after_pos:].splitlines(keepends=True)
+            block_end = after_pos
+            indent = '  '
+            found_indent = False
+            for ln in tail_lines:
+                if ln.strip() == '':
+                    block_end += len(ln)
+                    continue
+                lead = len(ln) - len(ln.lstrip(' '))
+                if lead > 0:
+                    if not found_indent:
+                        indent = ' ' * lead
+                        found_indent = True
+                    block_end += len(ln)
+                else:
+                    break
+            head_part = stripped[:block_end].rstrip('\n') + '\n'
+            rest_part = stripped[block_end:].lstrip('\n')
+            injected = _build_context_indented_guidance_block(indent)
+            rendered = head_part + injected + ('\n' + rest_part if rest_part else '')
+            mode = 'context-append'
+        elif ctx_scalar_match:
+            scalar_raw = ctx_scalar_match.group(1)
+            line_end = stripped.find('\n', ctx_scalar_match.start())
+            after_pos = len(stripped) if line_end < 0 else line_end + 1
+            tail_lines = stripped[after_pos:].splitlines(keepends=True)
+            block_end = after_pos
+            cont_lines: list[str] = []
+            for ln in tail_lines:
+                if ln.strip() == '':
+                    if cont_lines:
+                        cont_lines.append('')
+                    block_end += len(ln)
+                    continue
+                lead = len(ln) - len(ln.lstrip(' '))
+                if lead > 0:
+                    cont_lines.append(ln.strip())
+                    block_end += len(ln)
+                else:
+                    break
+            while cont_lines and cont_lines[-1] == '':
+                cont_lines.pop()
+            existing_text = _unquote_yaml_scalar(scalar_raw)
+            merged_user_lines: list[str] = []
+            if existing_text and existing_text not in ('null', '~'):
+                merged_user_lines.extend(existing_text.splitlines())
+            merged_user_lines.extend(cont_lines)
+            user_indented = ''.join(f'  {ul}\n' for ul in merged_user_lines)
+            injected = _build_context_indented_guidance_block('  ')
+            before_ctx = stripped[:ctx_scalar_match.start()]
+            rest_part = stripped[block_end:].lstrip('\n')
+            rendered = before_ctx + 'context: |\n' + user_indented + injected + ('\n' + rest_part if rest_part else '')
+            mode = 'context-scalar-upgraded'
+        else:
+            prefix = stripped.rstrip('\n')
+            sep = '\n\n' if prefix else ''
+            ctx_block = (
+                f'{OPENSPEC_GUIDANCE_BEGIN}\n'
+                'context: |\n'
+                f'{_build_context_indented_guidance_block("  ").splitlines(keepends=True)[1]}'
+                f'{_build_context_indented_guidance_block("  ").splitlines(keepends=True)[2]}'
+                f'{_build_context_indented_guidance_block("  ").splitlines(keepends=True)[3]}'
+                f'{_build_context_indented_guidance_block("  ").splitlines(keepends=True)[4]}'
+                f'{OPENSPEC_GUIDANCE_END}\n'
+            )
+            rendered = f'{prefix}{sep}{ctx_block}'
+            mode = 'top-level-context'
+
+    changed = original != rendered
+    if changed:
+        tmp = cfg_file.parent / f'.tmp-{cfg_file.name}-{uuid.uuid4().hex[:8]}'
+        tmp.write_text(rendered, encoding='utf-8')
+        os.replace(tmp, cfg_file)
+    if (ws / '.boundwright').is_dir():
+        save_workpack_config(ws, openspec_guidance_synced=True)
+    return {
+        'status': 'synced',
+        'configPath': cfg_file.relative_to(ws).as_posix(),
+        'changed': changed,
+        'injectionMode': mode,
     }
 
 
@@ -547,6 +807,28 @@ class BuiltinAdapter:
                     f'<!-- 热修事后补录免除前置红灯要求：补充强断言原生回归测试并运行 `bw guard add --post-hoc --workpack {name}` 入账。 -->\n'
                 ),
             }
+        elif kind in ('tune', 'refactor'):
+            mod_text = '、'.join(f'`{m}`' for m in modules) or '单模块内部'
+            action_hint = (
+                f'记录基线与调优后指标（`bw record-run --workpack {name} --metric <指标>=<数值>`）并保持最小回归绿灯'
+                if kind == 'tune'
+                else f'完成私有实现收敛瘦身并通过 `bw record-run --workpack {name}` 验证最小回归绿灯'
+            )
+            files = {
+                'brief.md': (
+                    f'# 内聚演进：{title}\n\n'
+                    f'> 类型：{KIND_LABELS[kind]}（内聚演进零前置审批轨）\n{origin_line}{module_lines}\n'
+                    f'在模块 {mod_text} 私有实现边界内开展契约不变演进，不修改公开交接入口（`publicEntryPaths`）与跨模块状态契约。\n'
+                ),
+                'spec.md': (
+                    f'# 规格：{title}\n\n'
+                    '<!-- 内聚演进轨默认免前置规格确认；若施工触碰公开交接入口触发自动升挡，请在此补充接口变更规格并请负责人确认。 -->\n'
+                ),
+                'tasks.md': (
+                    f'# 任务：{title}\n\n'
+                    f'- [ ] 1.1 在单模块私有实现白名单内完成{KIND_LABELS[kind]}，{action_hint}\n'
+                ),
+            }
         else:
             files = {
                 'brief.md': (
@@ -640,11 +922,26 @@ class OpenSpecAdapter:
                 f'OpenSpec 创建工作包失败：{tail[0][:200]}。可运行 `bw install --workpack-adapter builtin` 改用内置模式。',
                 code='adapter',
             )
-        if kind == 'fix' and fix_mode in ('escaped', 'post-hoc'):
+        if (kind == 'fix' and fix_mode in ('escaped', 'post-hoc')) or kind in ('tune', 'refactor'):
             os_cfg = target / '.openspec.yaml'
             existing_yaml = _read_text(os_cfg) or 'schema: spec-driven\n'
             if 'skip_specs:' not in existing_yaml:
                 os_cfg.write_text(existing_yaml.rstrip('\n') + '\nskip_specs: true\n', encoding='utf-8')
+        if kind in ('tune', 'refactor'):
+            modules = origin.get('moduleIds') or []
+            mod_text = '、'.join(f'`{m}`' for m in modules) or '单模块内部'
+            prop_path = target / 'proposal.md'
+            if not has_content(_read_text(prop_path)):
+                prop_path.write_text(
+                    f'# 内聚演进：{title}\n\n在模块 {mod_text} 私有实现边界内开展契约不变演进。\n',
+                    encoding='utf-8',
+                )
+            tasks_path = target / 'tasks.md'
+            if not parse_tasks(_read_text(tasks_path)):
+                tasks_path.write_text(
+                    f'# Tasks\n\n- [ ] 1.1 在单模块私有实现白名单内完成{KIND_LABELS[kind]}并跑通最小回归\n',
+                    encoding='utf-8',
+                )
         return _rel(ws, target)
 
     def resolve_dir(self, ws: Path, location: str) -> Path:
@@ -653,7 +950,11 @@ class OpenSpecAdapter:
             return d
         archive = ws / 'openspec/changes/archive'
         if archive.is_dir():
-            hits = sorted(p for p in archive.glob(f'*-{Path(location).name}') if p.is_dir())
+            slug = Path(location).name
+            direct = archive / slug
+            if direct.is_dir():
+                return direct
+            hits = sorted(p for p in archive.glob(f'*-{slug}') if p.is_dir())
             if hits:
                 return hits[-1]
         return d
@@ -1008,6 +1309,62 @@ def _item_triggered_guards(r: dict) -> list[dict]:
     return out
 
 
+_HIGHER_IS_BETTER_WORDS = frozenset({'qps', 'tps', 'rps', 'throughput', 'fps', 'score', 'ops', 'iops', 'bandwidth'})
+_LOWER_IS_BETTER_WORDS = frozenset({
+    'latency', 'duration', 'elapsed', 'delay', 'time', 'timeout',
+    'drops', 'drop', 'errors', 'error', 'loss', 'miss', 'misses',
+    'hops', 'memory', 'mem', 'rss', 'bytes', 'alloc', 'size',
+})
+
+
+def _is_higher_better_metric(metric_name: str, unit: str) -> bool:
+    probe_lbl = f'{metric_name} {unit}'.lower()
+    if 'hit_rate' in probe_lbl or 'hitrate' in probe_lbl:
+        return True
+    words = set(re.findall(r'[a-z0-9]+', probe_lbl))
+    if words & _LOWER_IS_BETTER_WORDS:
+        return False
+    return bool(words & _HIGHER_IS_BETTER_WORDS)
+
+
+def _aggregate_benchmark(records: list[dict]) -> dict | None:
+    metrics = [
+        r
+        for r in records
+        if r.get('type') == 'metric' and isinstance(r.get('metricName'), str) and isinstance(r.get('value'), (int, float))
+    ]
+    if not metrics:
+        return None
+    primary_name = str(metrics[-1]['metricName'])
+    series = [m for m in metrics if str(m['metricName']) == primary_name]
+    vals = [float(m['value']) for m in series]
+    unit = str(series[-1].get('unit') or series[0].get('unit') or '')
+    higher_is_better = _is_higher_better_metric(primary_name, unit)
+    baseline_val = vals[0]
+    latest_val = vals[-1]
+    best_val = max(vals) if higher_is_better else min(vals)
+    delta_pct = round(((latest_val - baseline_val) / abs(baseline_val)) * 100.0, 2) if baseline_val != 0 else 0.0
+    rollbacks = 0
+    for idx in range(1, len(series)):
+        prev_v = vals[idx - 1]
+        cur_v = vals[idx]
+        reg_ok = series[idx].get('regressionPassed', True)
+        regressed = (cur_v < prev_v) if higher_is_better else (cur_v > prev_v)
+        if regressed or reg_ok is False:
+            rollbacks += 1
+    return {
+        'metricName': primary_name,
+        'unit': unit,
+        'direction': 'higher' if higher_is_better else 'lower',
+        'baselineValue': baseline_val,
+        'bestValue': best_val,
+        'latestValue': latest_val,
+        'deltaPct': delta_pct,
+        'rounds': len(series),
+        'rollbacks': rollbacks,
+    }
+
+
 def compute_evidence(records: list[dict], *, hardened: bool) -> dict:
     """由工作包运行记录推导红绿证据、先红后绿时序与最小回归结果。
 
@@ -1075,7 +1432,8 @@ def compute_evidence(records: list[dict], *, hardened: bool) -> dict:
     else:
         regression = 'passed' if reg_batches[-1].get('passed') else 'failed'
     order = lambda x: (str(x.get('at') or ''), x['testId'])  # noqa: E731
-    return {
+    benchmark = _aggregate_benchmark(records)
+    result = {
         'red': sorted(red, key=order),
         'green': sorted(green, key=order),
         'redBeforeGreen': red_before_green,
@@ -1083,6 +1441,9 @@ def compute_evidence(records: list[dict], *, hardened: bool) -> dict:
         'failingTestIds': sorted(failing),
         'triggeredGuards': triggered_guards,
     }
+    if benchmark is not None:
+        result['benchmark'] = benchmark
+    return result
 
 
 _DIFF_CACHE: dict[tuple, dict | None] = {}
@@ -1134,6 +1495,11 @@ class _Context:
         self._events: list[dict] | None = None
         self._runs: dict[str, list[dict]] | None = None
         self._hardened: bool | None = None
+        self._manifest = self._MISSING
+        self._changed_files: list[str] | None = None
+        self._hygiene = self._MISSING
+        self._public_entries: set[str] | None = None
+        self._l3_modules: set[str] | None = None
 
     @property
     def bp_info(self) -> dict | None:
@@ -1190,6 +1556,69 @@ class _Context:
             self._hardened = (hdir / 'CURRENT.json').is_file() or (self.ws / '.boundwright/hardening/CURRENT.json').is_file()
         return self._hardened
 
+    @property
+    def hardening_manifest(self) -> dict | None:
+        if self._manifest is self._MISSING:
+            self._manifest = _load_active_hardening_manifest_for_workpack(self.ws)
+        return self._manifest  # type: ignore[return-value]
+
+    @property
+    def public_entry_paths(self) -> set[str]:
+        if self._public_entries is None:
+            pub: set[str] = set()
+            man = self.hardening_manifest
+            if isinstance(man, dict):
+                for m in man.get('modules') or ():
+                    if isinstance(m, dict):
+                        pub.update(str(p) for p in (m.get('publicEntryPaths') or ()) if p)
+            self._public_entries = pub
+        return self._public_entries
+
+    @property
+    def l3_module_ids(self) -> set[str]:
+        if self._l3_modules is None:
+            l3: set[str] = set()
+            ir = self.latest_ir
+            if isinstance(ir, dict):
+                for g in (ir.get('governance') or {}).get('modules', ()):
+                    if isinstance(g, dict) and ((g.get('decision') or {}).get('level') == 'L3'):
+                        if g.get('moduleId'):
+                            l3.add(str(g['moduleId']))
+            man = self.hardening_manifest
+            if isinstance(man, dict):
+                for m in man.get('modules') or ():
+                    if isinstance(m, dict) and m.get('governanceLevel') == 'L3' and m.get('moduleId'):
+                        l3.add(str(m['moduleId']))
+            self._l3_modules = l3
+        return self._l3_modules
+
+    @property
+    def changed_files(self) -> list[str]:
+        if self._changed_files is None:
+            try:
+                ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
+                import hardening_cli  # noqa: WPS433
+
+                ch, _ = hardening_cli.check_diff_scope.__globals__['collect_git_changes'](self.ws)
+                self._changed_files = [
+                    p for p in ch if not p.startswith('.boundwright/') and not p.startswith('openspec/')
+                ]
+            except Exception:
+                self._changed_files = []
+        return self._changed_files
+
+    @property
+    def workspace_hygiene(self) -> dict | None:
+        if self._hygiene is self._MISSING:
+            try:
+                ensure_module_scripts_on_path('understanding-model', 'document-expression', 'repo-hardening')
+                import hardening_cli  # noqa: WPS433
+
+                self._hygiene = hardening_cli.inspect_code_hygiene(self.ws)
+            except Exception:
+                self._hygiene = None
+        return self._hygiene  # type: ignore[return-value]
+
 
 def _confirmed_rationale_for(impact_module_ids: list[str], ctx: _Context) -> list[dict]:
     """提取工作包影响模块的已确认设计脉络摘要，供评估阶段对照是否违背现行方案与设计。"""
@@ -1219,13 +1648,21 @@ def _confirmed_rationale_for(impact_module_ids: list[str], ctx: _Context) -> lis
     return result
 
 
-def _impact_modules(entry: dict, assess_text: str | None, ctx: _Context) -> list[str]:
+def _impact_modules(
+    entry: dict,
+    assess_text: str | None,
+    ctx: _Context,
+    spec_texts: list[str] | None = None,
+) -> list[str]:
     ids = set(entry.get('origin', {}).get('moduleIds') or ()) | set(entry.get('impactModuleIds') or ())
     known = ctx.module_ids
-    if assess_text and known:
-        for tok in _BACKTICK_RE.findall(_COMMENT_RE.sub('', assess_text)):
-            if tok.strip() in known:
-                ids.add(tok.strip())
+    if known:
+        for raw_doc in (assess_text, *(spec_texts or ())):
+            if not raw_doc:
+                continue
+            for tok in _BACKTICK_RE.findall(_COMMENT_RE.sub('', raw_doc)):
+                if tok.strip() in known:
+                    ids.add(tok.strip())
     return sorted(ids)
 
 
@@ -1398,6 +1835,27 @@ def _effective_fix_mode(kind: str, fix_mode: str | None) -> str | None:
     return fix_mode if fix_mode in FIX_MODES else 'standard'
 
 
+def derive_workpack_track(
+    kind: str,
+    fix_mode: str | None = None,
+    *,
+    escalated_to_spec: bool = False,
+) -> str:
+    """确定性推导工作包四轨道：`standard` / `escaped` / `cohesive` / `solidify`。"""
+    if kind in ('tune', 'refactor'):
+        return 'standard' if escalated_to_spec else 'cohesive'
+    if kind == 'fix':
+        eff = _effective_fix_mode(kind, fix_mode)
+        if eff == 'escaped':
+            return 'escaped'
+        if eff == 'post-hoc':
+            return 'solidify'
+        return 'standard'
+    if kind == 'harden':
+        return 'solidify'
+    return 'standard'
+
+
 def is_single_gate_workpack(kind: str, fix_mode: str | None) -> bool:
     return kind == 'fix' and _effective_fix_mode(kind, fix_mode) in ('escaped', 'post-hoc')
 
@@ -1408,6 +1866,80 @@ def requires_red_before_green(kind: str, fix_mode: str | None) -> bool:
     if kind == 'fix':
         return _effective_fix_mode(kind, fix_mode) in ('standard', 'escaped')
     return False
+
+
+def _compute_workpack_source_digest(ws: Path, changed_files: list[str], fallback_digest: str | None) -> str:
+    h = hashlib.sha256()
+    code_files = sorted(
+        p for p in set(changed_files) if p and not p.startswith('.boundwright/') and not p.startswith('openspec/')
+    )
+    for rel in code_files:
+        fpath = ws / rel
+        h.update(rel.encode('utf-8') + b'\0')
+        if fpath.is_file() and not fpath.is_symlink():
+            try:
+                h.update(hashlib.sha256(fpath.read_bytes()).digest())
+            except OSError:
+                h.update(b'unreadable')
+        else:
+            h.update(b'deleted')
+        h.update(b'\0')
+    if not code_files and fallback_digest:
+        h.update(fallback_digest.encode('utf-8'))
+    return h.hexdigest()
+
+
+def _blind_audit_for(
+    ws: Path,
+    entry: dict,
+    *,
+    required: bool,
+    source_digest: str,
+) -> dict | None:
+    saved_final = entry.get('lastBlindAudit')
+    if _is_entry_done(entry) and isinstance(saved_final, dict):
+        return saved_final
+    rpath = audit_receipt_path(ws, entry['name'])
+    raw = _read_json_dict(rpath)
+    if raw is None and not required:
+        return None
+    if raw is None:
+        return {
+            'required': True,
+            'status': 'pending',
+            'verdict': None,
+            'digestCurrent': False,
+            'sourceDigest': source_digest,
+            'scenarios': [],
+            'blockingFindings': [],
+            'summary': None,
+            'auditor': None,
+            'auditedAt': None,
+        }
+    verdict = str(raw.get('verdict') or '').strip().lower()
+    findings = [str(f).strip() for f in (raw.get('blockingFindings') or ()) if str(f).strip()]
+    scenarios = [str(s).strip() for s in (raw.get('scenarios') or ()) if str(s).strip()]
+    digest_current = bool(raw.get('sourceDigest') == source_digest)
+    if verdict == 'blocked' or findings:
+        status = 'blocked'
+    elif verdict == 'passed' and digest_current:
+        status = 'passed'
+    elif verdict == 'passed' and not digest_current:
+        status = 'stale'
+    else:
+        status = 'pending'
+    return {
+        'required': bool(required or raw is not None),
+        'status': status,
+        'verdict': verdict or None,
+        'digestCurrent': digest_current,
+        'sourceDigest': raw.get('sourceDigest'),
+        'scenarios': scenarios,
+        'blockingFindings': findings,
+        'summary': str(raw.get('summary') or '').strip() or None,
+        'auditor': str(raw.get('auditor') or '').strip() or None,
+        'auditedAt': raw.get('auditedAt'),
+    }
 
 
 def infer_stage(
@@ -1424,31 +1956,44 @@ def infer_stage(
     baseline_changed: bool = False,
     kind: str = 'feature',
     fix_mode: str | None = None,
+    escalated_to_spec: bool = False,
+    blind_audit: dict | None = None,
 ) -> tuple[str, dict, list[str]]:
     """确定性阶段推断，返回 `(stage, gateStatus, blockers)`；`verification` 可为字典或惰性可调用对象。"""
     eff_fix = _effective_fix_mode(kind, fix_mode)
+    track = derive_workpack_track(kind, eff_fix, escalated_to_spec=escalated_to_spec)
     single_gate = is_single_gate_workpack(kind, eff_fix)
     gate_status = {g: _gate_status((gates or {}).get(g), (digests or {}).get(g)) for g in WORKPACK_GATES}
     if completed:
         return 'done', gate_status, []
     blockers: list[str] = []
 
-    if not has_assess:
-        return 'assess', gate_status, ['还没有写漏测复盘说明' if eff_fix == 'escaped' else '还没有写影响评估']
-    if gate_status['scope'] == 'pending':
-        return 'assess', gate_status, ['漏测复盘待确认' if eff_fix == 'escaped' else '影响范围待确认']
-    if gate_status['scope'] == 'stale':
-        return 'assess', gate_status, ['漏测复盘已修改，需重新确认' if eff_fix == 'escaped' else '影响评估已修改，需重新确认范围']
-
-    if not single_gate:
+    if track == 'cohesive':
+        pass
+    elif kind in ('tune', 'refactor') and escalated_to_spec:
         if not has_spec:
-            return 'spec', gate_status, ['还没有写规格']
+            return 'spec', gate_status, ['内聚演进触碰公开入口或跨模块边界，请先补写接口变更规格']
         if gate_status['spec'] == 'pending':
-            return 'spec', gate_status, ['规格待确认']
+            return 'spec', gate_status, ['内聚演进已升挡，规格待确认']
         if gate_status['spec'] == 'stale':
-            return 'spec', gate_status, ['规格已修改，需重新确认']
-    elif gate_status['spec'] == 'stale':
-        return 'assess', gate_status, ['漏测复盘已修改，需重新确认' if eff_fix == 'escaped' else '影响评估已修改，需重新确认范围']
+            return 'spec', gate_status, ['升挡规格已修改，需重新确认']
+    else:
+        if not has_assess:
+            return 'assess', gate_status, ['还没有写漏测复盘说明' if eff_fix == 'escaped' else '还没有写影响评估']
+        if gate_status['scope'] == 'pending':
+            return 'assess', gate_status, ['漏测复盘待确认' if eff_fix == 'escaped' else '影响范围待确认']
+        if gate_status['scope'] == 'stale':
+            return 'assess', gate_status, ['漏测复盘已修改，需重新确认' if eff_fix == 'escaped' else '影响评估已修改，需重新确认范围']
+
+        if not single_gate:
+            if not has_spec:
+                return 'spec', gate_status, ['还没有写规格']
+            if gate_status['spec'] == 'pending':
+                return 'spec', gate_status, ['规格待确认']
+            if gate_status['spec'] == 'stale':
+                return 'spec', gate_status, ['规格已修改，需重新确认']
+        elif gate_status['spec'] == 'stale':
+            return 'assess', gate_status, ['漏测复盘已修改，需重新确认' if eff_fix == 'escaped' else '影响评估已修改，需重新确认范围']
 
     build_blockers: list[str] = []
     if baseline_changed:
@@ -1492,12 +2037,23 @@ def infer_stage(
     elif eff_fix == 'post-hoc':
         if not ver.get('snapshotChanged') and not has_guard_recorded:
             blockers.append('尚未登记回归防线或刷新蓝图快照')
+    elif track == 'cohesive':
+        pass
     else:
         if not ver.get('snapshotChanged'):
             blockers.append('还没有生成新的蓝图快照')
 
     if isinstance(diff, dict) and diff.get('hasRegression'):
         blockers.append(f"蓝图出现 {len(diff.get('regressions') or ())} 处回退")
+    if isinstance(blind_audit, dict) and blind_audit.get('required'):
+        ba_status = blind_audit.get('status')
+        if ba_status == 'blocked':
+            detail = '；'.join(blind_audit.get('blockingFindings') or ()) or blind_audit.get('summary') or '存在未覆盖边界风险'
+            blockers.append(f'独立盲审阻断：{detail}')
+        elif ba_status == 'stale':
+            blockers.append('独立盲审回执对应的源码已变动，需重新核验登记（bw workpack audit）')
+        elif ba_status != 'passed':
+            blockers.append('高风险跨模块变更尚未登记独立盲审通过回执（bw workpack audit）')
     return 'verify', gate_status, blockers
 
 
@@ -1533,6 +2089,8 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
         docs = {'assessDoc': None, 'specDocs': [], 'tasksDoc': None, 'archived': False, 'exists': False}
     wp_kind = entry.get('kind') or 'feature'
     eff_fix = _effective_fix_mode(wp_kind, entry.get('fixMode'))
+    escalated_to_spec = bool(entry.get('escalatedToSpec'))
+    track = derive_workpack_track(wp_kind, eff_fix, escalated_to_spec=escalated_to_spec)
     single_gate = is_single_gate_workpack(wp_kind, eff_fix)
 
     assess_text = docs['assessDoc']
@@ -1564,9 +2122,22 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
 
     tasks_done = sum(1 for t in tasks if t['done'])
     docs_archived = bool(docs.get('archived'))
-    is_done = bool(entry.get('completedAt') or entry.get('archivedAt') or entry.get('resolution') in WORKPACK_RESOLUTIONS)
+    is_done = _is_entry_done(entry, docs_archived)
     resolution = _effective_resolution(entry, docs_archived)
     relations = _normalize_relations(entry.get('relations'))
+    impact_mids = _impact_modules(entry, assess_text, ctx, [t for _, t in spec_docs if t])
+    changed_now = [] if is_done else ctx.changed_files
+    requires_blind_audit = bool(
+        track == 'standard'
+        and (
+            len(impact_mids) > 1
+            or bool(set(impact_mids) & ctx.l3_module_ids)
+            or bool(set(changed_now) & ctx.public_entry_paths)
+            or audit_receipt_path(ws, entry['name']).is_file()
+        )
+    )
+    src_digest = _compute_workpack_source_digest(ws, changed_now, spec_digest or scope_digest)
+    blind_audit = _blind_audit_for(ws, entry, required=requires_blind_audit, source_digest=src_digest)
     stage, gate_status, blockers = infer_stage(
         has_assess=has_assess,
         has_spec=has_spec,
@@ -1580,6 +2151,8 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
         baseline_changed=boundary['baselineChanged'],
         kind=wp_kind,
         fix_mode=eff_fix,
+        escalated_to_spec=escalated_to_spec,
+        blind_audit=blind_audit,
     )
     if stage != 'done' and relations['blockedBy'] and ctx.reg_workpacks:
         upstream_blockers: list[str] = []
@@ -1600,14 +2173,24 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
             next_step = '已归档'
     elif stage == 'verify' and not blockers:
         next_step = f"可以完成验收：bw workpack complete {entry['name']}"
+    elif stage == 'spec' and escalated_to_spec:
+        next_step = '升挡确认规格' if has_spec else '补写接口变更规格后请负责人升挡确认'
     elif stage == 'assess' and has_assess:
         next_step = '确认复盘并开工' if single_gate else '确认影响范围'
     elif stage == 'assess' and eff_fix == 'escaped':
         next_step = '补全漏测复盘卡（复现现象、分流归类、防线要点），确认一次即可开工'
     elif stage == 'spec' and has_spec:
         next_step = '确认规格'
+    elif stage == 'build' and track == 'cohesive':
+        next_step = (
+            '在单模块私有边界内演进，记录基准指标并跑通最小回归'
+            if wp_kind == 'tune'
+            else '在单模块私有边界内重构瘦身并跑通最小回归'
+        )
     elif stage == 'build' and eff_fix == 'post-hoc':
         next_step = '补充强断言回归测试并通过 bw guard add --post-hoc 入账'
+    elif stage == 'build' and wp_kind == 'harden':
+        next_step = '绑定强断言原生测试并记录绿灯回执'
 
     spec_texts = [t for _, t in spec_docs if has_content(t)]
     if single_gate and not spec_texts and has_assess and assess_text:
@@ -1633,12 +2216,19 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
     }
     if evidence.get('triggeredGuards'):
         ev_out['triggeredGuards'] = evidence['triggeredGuards']
+    if evidence.get('benchmark'):
+        ev_out['benchmark'] = evidence['benchmark']
+    hygiene_view = entry.get('lastHygiene') if is_done else (ctx.workspace_hygiene if stage in ('build', 'verify') else None)
     view = {
         'contractVersion': CONTRACT_VERSION,
         'name': entry['name'],
         'title': entry.get('title') or entry['name'],
         'kind': wp_kind,
         'fixMode': eff_fix,
+        'track': track,
+        'escalatedToSpec': escalated_to_spec,
+        'escalationReason': entry.get('escalationReason'),
+        'forbidPublicEntries': list(entry.get('forbidPublicEntries') or ()),
         'adapter': adapter.name,
         'location': entry['location'],
         'origin': origin,
@@ -1654,7 +2244,11 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
         'progress': {'tasksDone': tasks_done, 'tasksTotal': len(tasks)},
         'tasks': tasks,
         'evidence': ev_out,
-        'impactModuleIds': (impact_mids := _impact_modules(entry, assess_text, ctx)),
+        'benchmark': evidence.get('benchmark'),
+        'hygiene': hygiene_view,
+        'requiresBlindAudit': bool(requires_blind_audit or (blind_audit and blind_audit.get('required'))),
+        'blindAudit': blind_audit,
+        'impactModuleIds': impact_mids,
         'confirmedRationale': _confirmed_rationale_for(impact_mids, ctx),
         'assessSummary': summarize(assess_text, max_lines=4, max_chars=240),
         'assessText': normalize_doc(assess_text) if (has_assess and assess_text) else '',
@@ -1680,6 +2274,266 @@ def _build_view(ws: Path, entry: dict, ctx: _Context) -> tuple[dict, dict]:
 # ---------------------------------------------------------------------------
 
 
+_OPENSPEC_SYNC_CACHE: dict[str, tuple] = {}
+_GENERIC_PROPOSAL_HEADINGS = frozenset({
+    'proposal',
+    'why',
+    'what changes',
+    'capabilities',
+    'new capabilities',
+    'modified capabilities',
+    'impact',
+    '提案',
+    '动机',
+    '变更内容',
+    '影响范围',
+})
+_ARCHIVE_DATE_PREFIX_RE = re.compile(r'^\d{4}-\d{2}-\d{2}-(.+)$')
+
+
+def _extract_openspec_proposal_title(proposal_text: str | None, slug: str) -> str:
+    if proposal_text:
+        cleaned = _COMMENT_RE.sub('', proposal_text).replace('\r\n', '\n')
+        for raw_ln in cleaned.split('\n'):
+            ln = raw_ln.strip()
+            if not ln.startswith('#'):
+                continue
+            heading = ln.lstrip('#').strip()
+            if not heading:
+                continue
+            pref_match = re.match(r'^(?:proposal|提案)\s*[:：\-—]\s*(.+)$', heading, re.I)
+            if pref_match and pref_match.group(1).strip():
+                return pref_match.group(1).strip()[:120]
+            if heading.lower() not in _GENERIC_PROPOSAL_HEADINGS:
+                return heading[:120]
+    return slug.replace('-', ' ').strip() or slug
+
+
+def _safe_mtime_ns(path: Path) -> int | None:
+    try:
+        return path.stat().st_mtime_ns if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _openspec_sync_fingerprint(ws: Path) -> tuple | None:
+    changes_dir = ws / 'openspec/changes'
+    if not changes_dir.is_dir():
+        return None
+    try:
+        ch_mtime = changes_dir.stat().st_mtime_ns
+        active_items = tuple(
+            (
+                p.name,
+                _safe_mtime_ns(p / 'proposal.md'),
+                _safe_mtime_ns(p / '.openspec.yaml'),
+            )
+            for p in sorted(changes_dir.iterdir(), key=lambda x: x.name)
+            if p.is_dir() and p.name != 'archive' and not p.name.startswith('.')
+        )
+    except OSError:
+        return None
+    arch_dir = changes_dir / 'archive'
+    arch_mtime = None
+    arch_names: tuple[str, ...] = ()
+    if arch_dir.is_dir():
+        try:
+            arch_mtime = arch_dir.stat().st_mtime_ns
+            arch_names = tuple(sorted(p.name for p in arch_dir.iterdir() if p.is_dir() and not p.name.startswith('.')))
+        except OSError:
+            arch_mtime = None
+            arch_names = ()
+    rpath = registry_path(ws)
+    reg_mtime = _safe_mtime_ns(rpath)
+    return (ch_mtime, active_items, arch_mtime, arch_names, reg_mtime)
+
+
+def sync_openspec_changes(workspace_root: Path | str, *, force: bool = False) -> dict:
+    """幂等扫描 `openspec/changes/*`（含 `archive/`）并登记入工作包注册表，保留已纳管条目的全部门禁与证据。"""
+    ws = Path(workspace_root).resolve()
+    cfg = workpack_config(ws)
+    if not force and not bool(cfg.get('autoSyncOpenspec', True)):
+        return {'synced': False, 'added': [], 'workpacks': []}
+    changes_dir = ws / 'openspec/changes'
+    if not changes_dir.is_dir():
+        return {'synced': False, 'added': [], 'workpacks': []}
+
+    ws_key = str(ws)
+    fp = _openspec_sync_fingerprint(ws)
+    if not force and fp is not None and _OPENSPEC_SYNC_CACHE.get(ws_key) == fp:
+        return {'synced': True, 'cached': True, 'added': [], 'workpacks': []}
+
+    discovered: dict[str, tuple[Path, bool]] = {}
+    arch_dir = changes_dir / 'archive'
+    if arch_dir.is_dir():
+        try:
+            arch_dirs = sorted(p for p in arch_dir.iterdir() if p.is_dir() and not p.name.startswith('.'))
+        except OSError:
+            arch_dirs = []
+        for adir in arch_dirs:
+            m = _ARCHIVE_DATE_PREFIX_RE.match(adir.name)
+            slug = m.group(1) if m else adir.name
+            if NAME_PATTERN.fullmatch(slug):
+                discovered[slug] = (adir, True)
+
+    try:
+        active_dirs = sorted(
+            p for p in changes_dir.iterdir() if p.is_dir() and p.name != 'archive' and not p.name.startswith('.')
+        )
+    except OSError:
+        active_dirs = []
+    for cdir in active_dirs:
+        if NAME_PATTERN.fullmatch(cdir.name):
+            discovered[cdir.name] = (cdir, False)
+
+    if not discovered:
+        if fp is not None:
+            _OPENSPEC_SYNC_CACHE[ws_key] = fp
+        return {'synced': True, 'added': [], 'workpacks': []}
+
+    added: list[str] = []
+    mutated = False
+    with _registry_lock(ws):
+        reg = load_registry(ws)
+        ctx = _Context(ws, reg_workpacks=reg['workpacks'])
+        known_mods = ctx.module_ids
+        now_ts = _utc_now()
+        for slug in sorted(discovered):
+            cdir, is_arch = discovered[slug]
+            proposal_txt = _read_text(cdir / 'proposal.md')
+            os_yaml = _read_text(cdir / '.openspec.yaml') or ''
+            skip_specs = bool(re.search(r'^\s*skip_specs\s*:\s*true\b', os_yaml, re.M | re.I))
+            wp_kind = 'fix' if skip_specs else 'feature'
+            wp_fix_mode = 'escaped' if skip_specs else None
+            inferred_mods: set[str] = set()
+            if proposal_txt and known_mods:
+                for tok in _BACKTICK_RE.findall(_COMMENT_RE.sub('', proposal_txt)):
+                    if tok.strip() in known_mods:
+                        inferred_mods.add(tok.strip())
+            mod_list = sorted(inferred_mods)
+            extracted_title = _extract_openspec_proposal_title(proposal_txt, slug)
+            created_ts = _iso_mtime([cdir]) or now_ts
+
+            if slug in reg['workpacks']:
+                existing = reg['workpacks'][slug]
+                if not isinstance(existing, dict):
+                    continue
+                if is_arch and not _is_entry_done(existing):
+                    existing['resolution'] = existing.get('resolution') or 'completed'
+                    existing['archivedAt'] = existing.get('archivedAt') or created_ts
+                    existing['completedAt'] = existing.get('completedAt') or created_ts
+                    existing['updatedAt'] = now_ts
+                    mutated = True
+                    continue
+                ex_gates = existing.get('gates') or {}
+                unconfirmed_auto = (
+                    bool(existing.get('autoSynced'))
+                    and not _is_entry_done(existing)
+                    and not ex_gates.get('scope')
+                    and not ex_gates.get('spec')
+                )
+                if unconfirmed_auto:
+                    degraded_titles = {slug, slug.replace('-', ' ').strip()}
+                    if existing.get('title') in degraded_titles and extracted_title not in degraded_titles:
+                        existing['title'] = extracted_title
+                        mutated = True
+                    if skip_specs and existing.get('kind') == 'feature' and not existing.get('fixMode'):
+                        existing['kind'] = 'fix'
+                        existing['fixMode'] = 'escaped'
+                        mutated = True
+                    if inferred_mods:
+                        cur_mods = list(existing.get('impactModuleIds') or ())
+                        merged = sorted(set(cur_mods) | inferred_mods)
+                        if merged != cur_mods:
+                            existing['impactModuleIds'] = merged
+                            orig = dict(existing.get('origin') or {'moduleIds': [], 'refs': [], 'summary': ''})
+                            orig['moduleIds'] = sorted(set(orig.get('moduleIds') or ()) | inferred_mods)
+                            existing['origin'] = orig
+                            mutated = True
+                continue
+
+            reg['workpacks'][slug] = {
+                'name': slug,
+                'title': extracted_title,
+                'kind': wp_kind,
+                'fixMode': wp_fix_mode,
+                'adapter': 'openspec',
+                'location': f'openspec/changes/{slug}',
+                'origin': {'moduleIds': mod_list, 'refs': [], 'summary': ''},
+                'painPoint': '',
+                'attachments': [],
+                'relations': {'blockedBy': [], 'supersedes': [], 'supersededBy': None},
+                'resolution': 'completed' if is_arch else None,
+                'archiveReason': None,
+                'archivedAt': created_ts if is_arch else None,
+                'impactModuleIds': mod_list,
+                'gates': {'scope': None, 'spec': None},
+                'executionRef': None,
+                'baseline': None,
+                'resultDiff': None,
+                'lastVerification': None,
+                'completedAt': created_ts if is_arch else None,
+                'autoSynced': True,
+                'createdAt': created_ts,
+                'updatedAt': created_ts,
+            }
+            added.append(slug)
+            mutated = True
+        if mutated:
+            _save_registry(ws, reg)
+
+    new_fp = _openspec_sync_fingerprint(ws)
+    if new_fp is not None:
+        _OPENSPEC_SYNC_CACHE[ws_key] = new_fp
+    return {'synced': True, 'added': added, 'workpacks': []}
+
+
+def update_sdd_config(
+    workspace_root: Path | str,
+    *,
+    adapter: str | None = None,
+    root: str | None = None,
+    auto_sync_openspec: bool | None = None,
+    sync_openspec: bool = False,
+    sync_guidance: bool = False,
+    role_models: dict[str, str] | None = None,
+    source: str | None = 'config',
+) -> dict:
+    """更新工作区 SDD 配置并按需执行 OpenSpec 存量纳管与 `openspec/config.yaml` 托管指引同步。"""
+    ws = Path(workspace_root).resolve()
+    if any(x is not None for x in (adapter, root, auto_sync_openspec, role_models)):
+        save_workpack_config(
+            ws,
+            adapter=adapter,
+            root=root,
+            source=source if adapter is not None else None,
+            auto_sync_openspec=auto_sync_openspec,
+            role_models=role_models,
+        )
+    guidance_res = sync_openspec_config_guidance(ws) if sync_guidance else None
+    cfg_after = sdd_config(ws)
+    should_sync_os = bool(
+        sync_openspec
+        or (
+            (ws / 'openspec/changes').is_dir()
+            and cfg_after['autoSyncOpenspec']
+            and (adapter == 'openspec' or auto_sync_openspec is True)
+        )
+    )
+    sync_res = sync_openspec_changes(ws, force=True) if should_sync_os else {'synced': False, 'added': []}
+    all_wps = list_workpacks(ws) if should_sync_os else []
+    os_wps = [w for w in all_wps if w.get('adapter') == 'openspec']
+    return {
+        'status': 'ok',
+        'workspace': str(ws),
+        'sddConfig': sdd_config(ws),
+        'workpackAdapter': adapter_status(ws),
+        'syncedChanges': sync_res.get('added') or [],
+        'syncedWorkpacks': os_wps,
+        'guidance': guidance_res,
+    }
+
+
 def list_workpacks(
     workspace_root: Path | str,
     *,
@@ -1688,6 +2542,7 @@ def list_workpacks(
 ) -> list[dict]:
     """列出全部工作包的统一契约视图（按创建时间倒序）。"""
     ws = Path(workspace_root).resolve()
+    sync_openspec_changes(ws)
     reg = load_registry(ws)
     ctx = _Context(
         ws,
@@ -1720,6 +2575,10 @@ def get_workpack(
     validate_name(name)
     reg = load_registry(ws)
     entry = reg['workpacks'].get(name)
+    if not isinstance(entry, dict) and (ws / 'openspec/changes').is_dir():
+        sync_openspec_changes(ws)
+        reg = load_registry(ws)
+        entry = reg['workpacks'].get(name)
     if not isinstance(entry, dict):
         raise WorkpackError(f'找不到工作包：{name}', code='not-found')
     entry.setdefault('name', name)
@@ -1730,6 +2589,118 @@ def get_workpack(
         max_inline_bytes=max_inline_bytes,
     )
     return _build_view(ws, entry, ctx)[0]
+
+
+def _load_active_hardening_manifest_for_workpack(ws: Path) -> dict | None:
+    try:
+        hdir = resolve_workspace_paths(ws)['hardeningDir']
+    except Exception:
+        hdir = ws / '.boundwright/hardening'
+    for cand_hdir in (hdir, ws / '.boundwright/hardening'):
+        ptr = _read_json_dict(cand_hdir / 'CURRENT.json')
+        rel_dir = ptr.get('directory') if isinstance(ptr, dict) else None
+        if isinstance(rel_dir, str) and rel_dir and '..' not in Path(rel_dir).parts:
+            man = _read_json_dict(cand_hdir / rel_dir / 'hardening-manifest.json')
+            if isinstance(man, dict):
+                return man
+    return None
+
+
+def _validate_and_extract_cohesive_bounds(ws: Path, target_mods: list[str]) -> tuple[list[str], list[str]]:
+    """立项 `tune` / `refactor` 时的确定性静态准入核验（脚本裁决，模型仅提名）。"""
+    if not target_mods:
+        raise WorkpackError(
+            '内聚演进轨（tune / refactor）必须关联 1 个已纳管受控模块（请传入 --module <id>）',
+            code='precondition',
+        )
+    if len(target_mods) > 1:
+        raise WorkpackError(
+            '内聚演进轨（tune / refactor）仅支持单模块私有实现演进；跨模块改动请改走 feature / fix 标准审批轨',
+            code='precondition',
+        )
+    mid = target_mods[0]
+    bp = locate_latest_blueprint(ws)
+    latest_ir = _read_json_dict(Path(bp['statechartIr'])) if bp and bp.get('statechartIr') else None
+    manifest = _load_active_hardening_manifest_for_workpack(ws)
+    if not isinstance(manifest, dict):
+        raise WorkpackError(
+            f'当前工作区尚未建立激活的仓库硬化清单，模块 {mid} 不能进入零前置审批内聚演进轨；请先完成模块拍板硬化或改走标准审批流程',
+            code='precondition',
+        )
+
+    all_owned: set[str] = set()
+    forbid_public: set[str] = set()
+
+    if isinstance(latest_ir, dict):
+        ir_mods = {str(m.get('id')): m for m in latest_ir.get('modules', ()) if isinstance(m, dict) and m.get('id')}
+        if mid not in ir_mods:
+            raise WorkpackError(f'模块 {mid} 不在当前蓝图受控模块列表中，禁止进入内聚演进轨', code='precondition')
+        if ir_mods[mid].get('ready') is False:
+            raise WorkpackError(
+                f'模块 {mid} 尚未完成理解定标就绪，禁止进入零前置审批内聚演进轨',
+                code='precondition',
+            )
+        for g in (latest_ir.get('governance') or {}).get('modules', ()):
+            if isinstance(g, dict) and g.get('moduleId') == mid:
+                dec = g.get('decision') or {}
+                if dec.get('level') == 'L0' or dec.get('status') == 'deferred':
+                    raise WorkpackError(
+                        f'模块 {mid} 处于 L0 黑盒保护状态，禁止进入零前置审批内聚演进轨；请先完成破冰定标或改走标准审批流程',
+                        code='precondition',
+                    )
+                if dec.get('status') != 'approved' or dec.get('level') not in ('L1', 'L2', 'L3'):
+                    raise WorkpackError(
+                        f'模块 {mid} 治理决策尚未确认批准（当前状态：{dec.get("status") or "draft"}），禁止进入零前置审批内聚演进轨',
+                        code='precondition',
+                    )
+        rat = ((latest_ir.get('understanding') or {}).get('rationale')) or {}
+        for rmod in rat.get('modules') or ():
+            if isinstance(rmod, dict) and rmod.get('moduleId') == mid:
+                for layer_key in ('requirement', 'solution', 'design'):
+                    layer_obj = rmod.get(layer_key)
+                    if isinstance(layer_obj, dict) and layer_obj.get('status') in ('inferred', 'pending', 'conflict'):
+                        raise WorkpackError(
+                            f'模块 {mid} 仍存在未决设计脉络（{layer_key}: {layer_obj.get("status")}），请先执行 `/bw clarify {mid}` 对齐后再启动内聚演进',
+                            code='precondition',
+                        )
+        own = ir_mods[mid].get('ownership') or {}
+        for bucket in ('owned', 'entangledDrift'):
+            for unit in own.get(bucket) or ():
+                if isinstance(unit, dict):
+                    all_owned.update(str(p) for p in (unit.get('paths') or ()) if p)
+
+    for z in manifest.get('protectedZones') or ():
+        if isinstance(z, dict) and z.get('moduleId') == mid:
+            raise WorkpackError(
+                f'模块 {mid} 处于 L0 黑盒保护状态，禁止进入零前置审批内聚演进轨；请先完成破冰定标或改走标准审批流程',
+                code='precondition',
+            )
+    matched_hardened_mod = False
+    for m in manifest.get('modules') or ():
+        if isinstance(m, dict) and m.get('moduleId') == mid:
+            if m.get('mode') == 'black-box-protected-zone' or m.get('governanceLevel') == 'L0':
+                raise WorkpackError(
+                    f'模块 {mid} 处于 L0 黑盒保护状态，禁止进入零前置审批内聚演进轨；请先完成破冰定标或改走标准审批流程',
+                    code='precondition',
+                )
+            if m.get('mode') != 'active-hardening':
+                raise WorkpackError(
+                    f'模块 {mid} 尚未处于 active-hardening 激活硬化状态，禁止进入零前置审批内聚演进轨',
+                    code='precondition',
+                )
+            matched_hardened_mod = True
+            all_owned.update(str(p) for p in (m.get('ownedPaths') or ()) if p)
+            all_owned.update(str(p) for p in (m.get('pureKernelPaths') or ()) if p)
+            all_owned.update(str(p) for p in (m.get('entangledPaths') or ()) if p)
+            forbid_public.update(str(p) for p in (m.get('publicEntryPaths') or ()) if p)
+    if not matched_hardened_mod:
+        raise WorkpackError(
+            f'模块 {mid} 未登记在当前激活的仓库硬化清单中，禁止进入零前置审批内聚演进轨',
+            code='precondition',
+        )
+
+    private_allowed = sorted(p for p in all_owned if p not in forbid_public)
+    return private_allowed, sorted(forbid_public)
 
 
 def create_workpack(
@@ -1756,7 +2727,9 @@ def create_workpack(
     if not clean_title:
         raise WorkpackError('请填写工作包标题')
     if kind not in WORKPACK_KINDS:
-        raise WorkpackError('工作包类型只能是 feature（新功能）、fix（偏差修复）或 harden（模块硬化）')
+        raise WorkpackError(
+            '工作包类型只能是 feature（新功能）、fix（偏差修复）、harden（模块硬化）、tune（性能调优）或 refactor（内聚重构）'
+        )
     if fix_mode is not None:
         raw_fm = str(fix_mode).strip().lower() or 'standard'
         if raw_fm not in FIX_MODES:
@@ -1768,6 +2741,21 @@ def create_workpack(
         eff_fix = 'standard' if kind == 'fix' else None
     clean_name = validate_name(str(name).strip()) if name and str(name).strip() else slugify_title(clean_title)
     norm_origin = _normalize_origin(origin)
+    merged_impact = sorted(set(norm_origin['moduleIds']) | set(_str_list(impact_module_ids)))
+    if kind in ('tune', 'refactor'):
+        norm_origin['moduleIds'] = merged_impact
+        cohesive_private_allowed, cohesive_forbid_public = _validate_and_extract_cohesive_bounds(ws, merged_impact)
+        try:
+            git_sync = evaluate_git_and_workspace_sync(ws)
+        except Exception:  # pragma: no cover
+            git_sync = {'freezeActions': False}
+        if git_sync.get('freezeActions'):
+            raise WorkpackError(
+                f"当前分支处于保护冻结状态，暂不能启动内聚演进：{git_sync.get('message') or git_sync.get('mode')}",
+                code='precondition',
+            )
+    else:
+        cohesive_private_allowed, cohesive_forbid_public = [], []
     clean_pain = str(pain_point or '').strip()
     clean_blocked_by = _str_list(blocked_by)
     clean_supersedes = _str_list(supersedes)
@@ -1776,8 +2764,18 @@ def create_workpack(
     archived_targets: list[str] = []
     with _registry_lock(ws):
         reg = load_registry(ws, strict=True)
-        if clean_name in reg['workpacks']:
-            raise WorkpackError(f'已存在同名工作包：{clean_name}', code='conflict')
+        existing_entry = reg['workpacks'].get(clean_name)
+        if isinstance(existing_entry, dict):
+            existing_gates = existing_entry.get('gates') or {}
+            is_untouched_autosync = (
+                bool(existing_entry.get('autoSynced'))
+                and not existing_entry.get('executionRef')
+                and not existing_gates.get('scope')
+                and not existing_gates.get('spec')
+                and not _is_entry_done(existing_entry)
+            )
+            if not is_untouched_autosync:
+                raise WorkpackError(f'已存在同名工作包：{clean_name}', code='conflict')
         if clean_blocked_by:
             _validate_no_blocked_by_cycle(reg['workpacks'], clean_name, clean_blocked_by)
         for sup_name in clean_supersedes:
@@ -1793,11 +2791,16 @@ def create_workpack(
         wp_dir = adp.resolve_dir(ws, location)
         saved_attachments = _persist_attachments(ws, wp_dir, attachments)
         now_ts = _utc_now()
-        reg['workpacks'][clean_name] = {
+        init_track = derive_workpack_track(kind, eff_fix, escalated_to_spec=False)
+        entry_doc = {
             'name': clean_name,
             'title': clean_title,
             'kind': kind,
             'fixMode': eff_fix,
+            'track': init_track,
+            'escalatedToSpec': False,
+            'escalationReason': None,
+            'forbidPublicEntries': cohesive_forbid_public,
             'adapter': adp.name,
             'location': location,
             'origin': norm_origin,
@@ -1811,7 +2814,7 @@ def create_workpack(
             'resolution': None,
             'archiveReason': None,
             'archivedAt': None,
-            'impactModuleIds': _str_list(impact_module_ids),
+            'impactModuleIds': merged_impact if kind in ('tune', 'refactor') else _str_list(impact_module_ids),
             'gates': {'scope': None, 'spec': None},
             'executionRef': None,
             'baseline': None,
@@ -1821,6 +2824,32 @@ def create_workpack(
             'createdAt': now_ts,
             'updatedAt': now_ts,
         }
+        if init_track == 'cohesive':
+            try:
+                intent = create_intent(
+                    ws,
+                    kind=KIND_TO_INTENT[kind],
+                    title=f'内聚演进：{clean_title}',
+                    target_modules=merged_impact,
+                    allowed_paths=cohesive_private_allowed,
+                    payload={
+                        'workpack': clean_name,
+                        'workpackKind': kind,
+                        'track': 'cohesive',
+                        'forbidPublicEntries': cohesive_forbid_public,
+                    },
+                )
+                intent = apply_intent(ws, intent['intentId'])['intent']
+                entry_doc['executionRef'] = intent['intentId']
+            except IntentError as exc:
+                raise WorkpackError(f'无法绑定内聚演进边界：{exc}', code='precondition') from exc
+            bp = locate_latest_blueprint(ws)
+            entry_doc['baseline'] = (
+                {'snapshotDir': bp.get('snapshotDir'), 'statechartIr': bp.get('statechartIr'), 'revision': bp.get('revision')}
+                if bp
+                else None
+            )
+        reg['workpacks'][clean_name] = entry_doc
         for sup_name in clean_supersedes:
             sup_entry = reg['workpacks'][sup_name]
             sup_rel = _normalize_relations(sup_entry.get('relations'))
@@ -2060,6 +3089,50 @@ def _bind_execution_boundary(ws: Path, entry: dict, view: dict) -> None:
         _intent_atomic_write(intents_dir(ws) / f"{intent['intentId']}.json", intent)
 
 
+def escalate_workpack_to_spec(
+    workspace_root: Path | str,
+    name: str,
+    *,
+    triggered_paths: list[str] | None = None,
+    reason: str | None = None,
+) -> dict:
+    """将施工中触碰公开入口或跨模块边界的内聚演进轨工作包原子升挡挂起至 `spec` 待确认阶段。"""
+    ws = Path(workspace_root).resolve()
+    validate_name(name)
+    paths_clean = sorted({str(p).strip() for p in (triggered_paths or ()) if str(p).strip()})
+    eff_reason = (
+        str(reason).strip()
+        if reason and str(reason).strip()
+        else f"施工触碰公开交接入口或跨模块路径：{', '.join(paths_clean) or '未知路径'}"
+    )
+    with _registry_lock(ws):
+        reg = load_registry(ws, strict=True)
+        entry = reg['workpacks'].get(name)
+        if not isinstance(entry, dict):
+            raise WorkpackError(f'找不到工作包：{name}', code='not-found')
+        entry.setdefault('name', name)
+        now_ts = _utc_now()
+        entry['escalatedToSpec'] = True
+        entry['track'] = 'standard'
+        entry['escalatedAt'] = now_ts
+        entry['escalationReason'] = eff_reason
+        entry['triggeredEscalationPaths'] = paths_clean
+        entry['updatedAt'] = now_ts
+        _terminate_workpack_intent(ws, entry, eff_reason)
+        _save_registry(ws, reg)
+    append_live_event(
+        ws,
+        'workpack.escalated',
+        module_ids=(entry.get('origin') or {}).get('moduleIds') or [],
+        paths=paths_clean,
+        step='cohesive-escalated-to-spec',
+        status='blocked',
+        summary=f"工作包「{entry.get('title') or name}」触碰公开入口自动升挡至规格待确认",
+        extra={'workpack': name, 'reason': eff_reason, 'triggeredPaths': paths_clean},
+    )
+    return get_workpack(ws, name)
+
+
 def confirm_gate(workspace_root: Path | str, name: str, gate: str, *, by: str | None = None) -> dict:
     """人工确认 `scope` / `spec` 门禁，记录确认人、时间与文档摘要；规格确认或单门禁漏测复盘确认时绑定施工执行边界。"""
     ws = Path(workspace_root).resolve()
@@ -2078,6 +3151,9 @@ def confirm_gate(workspace_root: Path | str, name: str, gate: str, *, by: str | 
             raise WorkpackError('工作包已归档，无需再确认', code='precondition')
         view, internals = _build_view(ws, entry, _Context(ws, reg_workpacks=reg['workpacks']))
         single_gate = is_single_gate_workpack(view['kind'], view.get('fixMode'))
+        is_escalated_cohesive = view['kind'] in ('tune', 'refactor') and bool(entry.get('escalatedToSpec'))
+        if view.get('track') == 'cohesive' and not is_escalated_cohesive:
+            raise WorkpackError('内聚演进轨工作包免前置人工审批，可直接开展施工与回归', code='precondition')
         gates = dict(entry.get('gates') or {})
         stamp = _utc_now()
         if single_gate:
@@ -2102,7 +3178,7 @@ def confirm_gate(workspace_root: Path | str, name: str, gate: str, *, by: str | 
                 raise WorkpackError('还没有写影响评估，暂时不能确认范围', code='precondition')
             gates['scope'] = {'confirmedAt': stamp, 'by': who, 'digest': internals['digests']['scope']}
         else:
-            if view['gateStatus']['scope'] != 'confirmed':
+            if not is_escalated_cohesive and view['gateStatus']['scope'] != 'confirmed':
                 raise WorkpackError('请先确认影响范围，再确认规格', code='precondition')
             if not view['docs']['spec']:
                 raise WorkpackError('还没有写规格，暂时不能确认', code='precondition')
@@ -2115,6 +3191,8 @@ def confirm_gate(workspace_root: Path | str, name: str, gate: str, *, by: str | 
                     f"当前分支处于保护冻结状态，暂不能开工：{git_sync.get('message') or git_sync.get('mode')}",
                     code='precondition',
                 )
+            if is_escalated_cohesive and internals['digests'].get('scope'):
+                gates['scope'] = {'confirmedAt': stamp, 'by': who, 'digest': internals['digests']['scope']}
             gates['spec'] = {'confirmedAt': stamp, 'by': who, 'digest': internals['digests']['spec']}
             entry['gates'] = gates
             _bind_execution_boundary(ws, entry, view)
@@ -2131,6 +3209,147 @@ def confirm_gate(workspace_root: Path | str, name: str, gate: str, *, by: str | 
         status='completed',
         summary=f"已确认「{entry['title']}」的{'复盘并进入施工' if single_gate else ('影响范围' if gate == 'scope' else '规格')}",
         extra={'workpack': name, 'gate': gate},
+    )
+    return get_workpack(ws, name)
+
+
+def export_workpack_audit_packet(
+    workspace_root: Path | str,
+    name: str,
+    *,
+    output_path: Path | str | None = None,
+) -> dict:
+    """导出剥离主对话上下文的高危工作包增量独立盲审包，供只读审阅子代理挑刺核验。"""
+    ws = Path(workspace_root).resolve()
+    validate_name(name)
+    reg = load_registry(ws)
+    entry = reg['workpacks'].get(name)
+    if not isinstance(entry, dict):
+        raise WorkpackError(f'找不到工作包：{name}', code='not-found')
+    entry.setdefault('name', name)
+    ctx = _Context(ws, reg_workpacks=reg['workpacks'])
+    view, internals = _build_view(ws, entry, ctx)
+    changed = ctx.changed_files
+    src_digest = _compute_workpack_source_digest(
+        ws,
+        changed,
+        internals['digests'].get('spec') or internals['digests'].get('scope'),
+    )
+    hygiene = ctx.workspace_hygiene
+    packet = {
+        'contractVersion': CONTRACT_VERSION,
+        'kind': 'workpack-blind-audit-packet',
+        'generatedAt': _utc_now(),
+        'workpack': {
+            'name': view['name'],
+            'title': view['title'],
+            'kind': view['kind'],
+            'track': view['track'],
+            'impactModuleIds': view['impactModuleIds'],
+            'specSummary': view['specSummary'],
+            'specText': view['specText'],
+            'tasks': view['tasks'],
+        },
+        'changedFiles': changed,
+        'sourceDigest': src_digest,
+        'evidence': view['evidence'],
+        'hygiene': hygiene,
+        'auditChecklist': [
+            '仅依据规格条款、变更源码文件与测试断言核验，不采信口头完成声明',
+            '重点挑刺跨模块空输入/异常传播、并发或重复调用幂等性、以及未覆盖边界分支',
+            '核验新增/修改单测是否具备真实业务断言而非形式化弱断言',
+        ],
+    }
+    if output_path is not None:
+        cand = Path(output_path).expanduser()
+        dest = cand.resolve() if cand.is_absolute() else (ws / cand).resolve()
+        if dest.is_dir() or (not dest.suffix and not dest.exists()):
+            dest.mkdir(parents=True, exist_ok=True)
+            dest = dest / f'{name}-blind-audit-packet.json'
+    else:
+        dest = audits_dir(ws) / f'{name}-blind-audit-packet.json'
+    _atomic_write_json(dest, packet)
+    return {
+        'status': 'exported',
+        'workpack': name,
+        'packetPath': str(dest),
+        'sourceDigest': src_digest,
+        'changedFileCount': len(changed),
+        'packet': packet,
+    }
+
+
+def record_workpack_audit(
+    workspace_root: Path | str,
+    name: str,
+    *,
+    verdict: str,
+    scenarios: list[str] | None = None,
+    blocking_findings: list[str] | None = None,
+    summary: str | None = None,
+    auditor: str | None = None,
+) -> dict:
+    """登记无上下文独立盲审子代理对工作包的挑刺核验回执（绑定当前变更源码摘要）。"""
+    ws = Path(workspace_root).resolve()
+    validate_name(name)
+    clean_verdict = str(verdict or '').strip().lower()
+    if clean_verdict not in ('passed', 'blocked'):
+        raise WorkpackError('盲审结论（verdict）只能是 passed 或 blocked')
+    clean_scenarios = [str(s).strip() for s in (scenarios or ()) if str(s).strip()]
+    clean_findings = [str(f).strip() for f in (blocking_findings or ()) if str(f).strip()]
+    clean_summary = str(summary or '').strip()
+    clean_auditor = str(auditor or '').strip() or 'independent-auditor'
+
+    if clean_verdict == 'passed':
+        if clean_findings:
+            raise WorkpackError('存在未解决的阻塞发现项时，盲审结论不能标记为 passed')
+        if not clean_scenarios:
+            raise WorkpackError('登记 passed 盲审回执时必须至少记录 1 条已核验的挑刺边界场景（--scenario）')
+    elif not clean_findings and not clean_summary:
+        raise WorkpackError('登记 blocked 盲审回执时必须提供至少 1 条阻塞发现项（--finding）或原因摘要（--summary）')
+
+    with _registry_lock(ws):
+        reg = load_registry(ws, strict=True)
+        entry = reg['workpacks'].get(name)
+        if not isinstance(entry, dict):
+            raise WorkpackError(f'找不到工作包：{name}', code='not-found')
+        entry.setdefault('name', name)
+        ctx = _Context(ws, reg_workpacks=reg['workpacks'])
+        view, internals = _build_view(ws, entry, ctx)
+        src_digest = _compute_workpack_source_digest(
+            ws,
+            ctx.changed_files,
+            internals['digests'].get('spec') or internals['digests'].get('scope'),
+        )
+        stamp = _utc_now()
+        receipt = {
+            'contractVersion': CONTRACT_VERSION,
+            'workpack': name,
+            'verdict': clean_verdict,
+            'sourceDigest': src_digest,
+            'scenarios': clean_scenarios,
+            'blockingFindings': clean_findings,
+            'summary': clean_summary or (
+                f'已独立核验 {len(clean_scenarios)} 项边界场景并通过'
+                if clean_verdict == 'passed'
+                else '；'.join(clean_findings)
+            ),
+            'auditor': clean_auditor,
+            'auditedAt': stamp,
+        }
+        _atomic_write_json(audit_receipt_path(ws, name), receipt)
+        entry['updatedAt'] = stamp
+        _save_registry(ws, reg)
+
+    append_live_event(
+        ws,
+        'workpack.audited',
+        intent_id=entry.get('executionRef'),
+        module_ids=view['impactModuleIds'],
+        step=f'blind-audit-{clean_verdict}',
+        status='completed' if clean_verdict == 'passed' else 'blocked',
+        summary=f"工作包「{entry.get('title') or name}」独立盲审结论：{clean_verdict}",
+        extra={'workpack': name, 'verdict': clean_verdict, 'scenarioCount': len(clean_scenarios)},
     )
     return get_workpack(ws, name)
 
@@ -2202,6 +3421,8 @@ def complete_workpack(workspace_root: Path | str, name: str) -> dict:
                 pass
         now_ts = _utc_now()
         entry['resultDiff'] = diff
+        entry['lastHygiene'] = view.get('hygiene')
+        entry['lastBlindAudit'] = view.get('blindAudit')
         entry['resolution'] = 'completed'
         entry['completedAt'] = now_ts
         entry['lastVerification'] = {'at': now_ts, 'passed': True, 'reasons': [], 'blueprintDiff': diff}
@@ -2233,6 +3454,11 @@ def workpack_watch_signature(workspace_root: Path | str) -> tuple:
         except OSError:
             sig.append((str(p), None, None))
 
+    _stat(config_path(ws))
+    _stat(openspec_config_path(ws))
+    _stat(ws / 'openspec/changes')
+    _stat(ws / 'openspec/changes/archive')
+    sync_openspec_changes(ws)
     _stat(registry_path(ws))
     _stat(runs_log_path(ws))
     _stat(staged_guards_path(ws))
@@ -2256,6 +3482,7 @@ def workpack_watch_signature(workspace_root: Path | str) -> tuple:
         ref = entry.get('executionRef')
         if isinstance(ref, str) and re.fullmatch(r'ACT-\d{4,}', ref):
             _stat(intents_dir(ws) / f'{ref}.json')
+        _stat(audit_receipt_path(ws, name))
     if reg['workpacks']:
         _stat(live_events_path(ws))
         bp = locate_latest_blueprint(ws)
@@ -2290,23 +3517,30 @@ __all__ = [
     'KIND_LABELS',
     'RESOLUTION_LABELS',
     'STAGE_LABELS',
+    'TRACK_LABELS',
     'WORKPACK_ADAPTERS',
     'WORKPACK_GATES',
     'WORKPACK_KINDS',
     'WORKPACK_RESOLUTIONS',
     'WORKPACK_STAGES',
+    'WORKPACK_TRACKS',
     'BuiltinAdapter',
     'OpenSpecAdapter',
     'WorkpackError',
     'adapter_status',
     'archive_workpack',
+    'audit_receipt_path',
+    'audits_dir',
     'builtin_root',
     'choose_workpack_adapter',
     'complete_workpack',
     'compute_evidence',
     'confirm_gate',
     'create_workpack',
+    'derive_workpack_track',
     'doc_digest',
+    'escalate_workpack_to_spec',
+    'export_workpack_audit_packet',
     'get_adapter',
     'get_workpack',
     'infer_stage',
@@ -2317,13 +3551,18 @@ __all__ = [
     'openspec_recommendation',
     'parse_tasks',
     'read_workpack_runs',
+    'record_workpack_audit',
     'requires_red_before_green',
     'save_workpack_config',
+    'sdd_config',
     'select_adapter',
     'slugify_title',
     'staged_guards_for_modules',
     'staged_guards_path',
     'summarize',
+    'sync_openspec_changes',
+    'sync_openspec_config_guidance',
+    'update_sdd_config',
     'update_workpack_context',
     'validate_name',
     'workpack_status_line',

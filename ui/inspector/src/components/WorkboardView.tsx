@@ -3,16 +3,20 @@ import type {
   BlueprintDiff,
   GitSyncState,
   LiveRunEvent,
+  SddConfig,
   StatechartIR,
   Workpack,
   WorkpackAdapterInfo,
   WorkpackAttachment,
   WorkpackAttachmentInput,
+  WorkpackBenchmark,
+  WorkpackBlindAudit,
   WorkpackFixMode,
+  WorkpackHygiene,
   WorkpackKind,
   WorkpackOrigin,
 } from '../types';
-import type { RuntimeCapabilities } from '../runtime/types';
+import type { ConfigureSddInput, RuntimeCapabilities } from '../runtime/types';
 import { cleanModuleName } from '../i18n/humanize';
 import { humanText, stripCodeRefs, stripInternalIds, stripSelfProof } from '../presentation/copy';
 import { summarizeBlueprintDiff, type DiffSummary } from '../presentation/diff';
@@ -23,6 +27,7 @@ import {
   confirmableGate,
   continueCommand,
   defaultViewingStage,
+  deriveWorkpackTrack,
   effectiveResolution,
   evidenceText,
   expandScopeCommand,
@@ -38,6 +43,7 @@ import {
   offlineConfirmCommand,
   offlineContextCommand,
   offlineCreateCommand,
+  offlineSddConfigCommand,
   parseStructuredDoc,
   RED_BEFORE_GREEN_BLOCKER,
   resolvedBlockersOf,
@@ -46,6 +52,7 @@ import {
   stageStatusText,
   stageSteps,
   type StructuredDocInline,
+  TRACK_LABEL,
   triggeredGuardsOf,
   workpackModuleIds,
 } from '../presentation/workpack';
@@ -263,6 +270,7 @@ export interface WorkboardViewProps {
   ir: StatechartIR;
   workpacks: Workpack[];
   workpackAdapter?: WorkpackAdapterInfo | null;
+  sddConfig?: SddConfig | null;
   selectedWorkpackName: string | null;
   gitSync: GitSyncState | null;
   recentEvents: LiveRunEvent[];
@@ -309,6 +317,17 @@ export interface WorkboardViewProps {
     message?: string;
     error?: string;
   }>;
+  onConfigureSdd?: (
+    input: ConfigureSddInput,
+  ) => Promise<{
+    sddConfig?: SddConfig | null;
+    workpackAdapter?: WorkpackAdapterInfo | null;
+    syncedChanges?: string[];
+    readOnly?: boolean;
+    command?: string;
+    message?: string;
+    error?: string;
+  }>;
   onLaunchWorkpack: (
     name: string,
     customPrompt?: string,
@@ -327,12 +346,14 @@ export interface WorkboardViewProps {
   initialNewTitle?: string;
   initialViewingStage?: InspectableStage;
   initialArchiveOpen?: boolean;
+  initialSddConfigOpen?: boolean;
 }
 
 export function WorkboardView({
   ir,
   workpacks,
   workpackAdapter,
+  sddConfig,
   selectedWorkpackName,
   gitSync,
   recentEvents,
@@ -344,6 +365,7 @@ export function WorkboardView({
   onUpdateWorkpackContext,
   onConfirmGate,
   onArchiveWorkpack,
+  onConfigureSdd,
   onLaunchWorkpack,
   onSyncBranch,
   onExportOfflineHtml,
@@ -354,7 +376,18 @@ export function WorkboardView({
   initialNewTitle = '',
   initialViewingStage,
   initialArchiveOpen = false,
+  initialSddConfigOpen = false,
 }: WorkboardViewProps) {
+  const effectiveAdapter: 'openspec' | 'builtin' =
+    sddConfig?.adapter || workpackAdapter?.selected || 'builtin';
+  const [sddConfigOpen, setSddConfigOpen] = useState(initialSddConfigOpen);
+  const [sddAdapterDraft, setSddAdapterDraft] = useState<'openspec' | 'builtin'>(effectiveAdapter);
+  const [sddBuiltinRoot, setSddBuiltinRoot] = useState(
+    sddConfig?.builtinRoot || workpackAdapter?.builtinRoot || '.boundwright/workpacks/items',
+  );
+  const [sddAutoSync, setSddAutoSync] = useState<boolean>(
+    sddConfig?.autoSyncOpenspec ?? workpackAdapter?.autoSyncOpenspec ?? true,
+  );
   const [creatingOpen, setCreatingOpen] = useState(initialCreatingOpen);
   const [newTitle, setNewTitle] = useState(initialNewTitle);
   const [newKind, setNewKind] = useState<WorkpackKind>(initialNewKind);
@@ -596,6 +629,67 @@ export function WorkboardView({
     }
   };
 
+  useEffect(() => {
+    setSddAdapterDraft(sddConfig?.adapter || workpackAdapter?.selected || 'builtin');
+    if (sddConfig?.builtinRoot || workpackAdapter?.builtinRoot) {
+      setSddBuiltinRoot(sddConfig?.builtinRoot || workpackAdapter?.builtinRoot || '.boundwright/workpacks/items');
+    }
+    if (typeof (sddConfig?.autoSyncOpenspec ?? workpackAdapter?.autoSyncOpenspec) === 'boolean') {
+      setSddAutoSync(Boolean(sddConfig?.autoSyncOpenspec ?? workpackAdapter?.autoSyncOpenspec));
+    }
+  }, [
+    sddConfig?.adapter,
+    sddConfig?.builtinRoot,
+    sddConfig?.autoSyncOpenspec,
+    workpackAdapter?.selected,
+    workpackAdapter?.builtinRoot,
+    workpackAdapter?.autoSyncOpenspec,
+  ]);
+
+  const handleApplySddConfig = async (extra?: { syncOpenspec?: boolean; syncGuidance?: boolean }) => {
+    const input: ConfigureSddInput = {
+      adapter: sddAdapterDraft,
+      ...(sddAdapterDraft === 'builtin' && sddBuiltinRoot.trim() ? { root: sddBuiltinRoot.trim() } : {}),
+      autoSyncOpenspec: sddAutoSync,
+      ...(extra?.syncOpenspec ? { syncOpenspec: true } : {}),
+      ...(extra?.syncGuidance ? { syncGuidance: true } : {}),
+    };
+    if (isReadOnly || !onConfigureSdd) {
+      const cmd = offlineSddConfigCommand(input);
+      copyTextSafe(cmd);
+      setNotice({
+        text: '当前为只读离线快照，请复制以下命令在工作区更新 SDD 配置：',
+        command: cmd,
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await onConfigureSdd(input);
+      if (res.error) {
+        setNotice({ text: res.error });
+      } else if (res.readOnly && res.command) {
+        setNotice({ text: res.message || '当前为只读离线快照：', command: res.command });
+      } else if (extra?.syncGuidance) {
+        setNotice({ text: '✓ 已向工作区 OpenSpec 配置非破坏性注入筑界托管协作指引。' });
+      } else if (extra?.syncOpenspec) {
+        const count = res.syncedChanges?.length || 0;
+        setNotice({
+          text:
+            count > 0
+              ? `✓ 已幂等扫描并纳管 ${count} 个存量 OpenSpec 变更。`
+              : '✓ 已完成 OpenSpec 变更扫描，所有目录均在看板纳管中。',
+        });
+      } else {
+        setNotice({
+          text: `✓ 已更新工作区 SDD 承载模式为「${sddAdapterDraft === 'openspec' ? 'OpenSpec' : '内置模式'}」。`,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleConfirm = async (wp: Workpack, gate: 'scope' | 'spec') => {
     if (isReadOnly) {
       const cmd = offlineConfirmCommand(wp.name, gate);
@@ -617,9 +711,11 @@ export function WorkboardView({
         setNotice({
           text: isSingleGateWorkpack(wp)
             ? '✓ 已确认漏测复盘，进入测试与施工阶段。'
-            : gate === 'scope'
-              ? '✓ 已确认影响范围，进入规格设计阶段。'
-              : '✓ 已确认规格，进入测试与施工阶段。',
+            : wp.escalatedToSpec && gate === 'spec'
+              ? '✓ 已完成升挡规格确认，放宽边界恢复施工。'
+              : gate === 'scope'
+                ? '✓ 已确认影响范围，进入规格设计阶段。'
+                : '✓ 已确认规格，进入测试与施工阶段。',
         });
       }
     } finally {
@@ -907,6 +1003,132 @@ export function WorkboardView({
     </section>
   );
 
+  const renderBenchmarkCard = (wp: Workpack) => {
+    const bm: WorkpackBenchmark | null | undefined = wp.benchmark || wp.evidence?.benchmark;
+    if (!bm && wp.kind !== 'tune') return null;
+    const unit = bm?.unit ? ` ${bm.unit}` : '';
+    const improved = bm
+      ? bm.direction === 'higher'
+        ? bm.deltaPct > 0
+        : bm.deltaPct < 0
+      : false;
+    return (
+      <section className="bw-wp-card" data-section="benchmark" data-benchmark-card>
+        <div className="bw-wp-card-head">
+          <h4>基准指标演进</h4>
+          {bm && (
+            <span className={`bw-align-badge ${improved ? 'tone-aligned' : 'tone-orphan'}`}>
+              {bm.deltaPct > 0 ? `+${bm.deltaPct}%` : `${bm.deltaPct}%`} · 共 {bm.rounds} 轮
+              {bm.rollbacks > 0 ? `（回滚 ${bm.rollbacks} 次）` : ''}
+            </span>
+          )}
+        </div>
+        {bm ? (
+          <div className="bw-metric-grid">
+            <div className="bw-metric-cell">
+              <span>度量指标</span>
+              <strong>{bm.metricName}</strong>
+            </div>
+            <div className="bw-metric-cell">
+              <span>首轮基线</span>
+              <strong>{`${bm.baselineValue}${unit}`}</strong>
+            </div>
+            <div className="bw-metric-cell">
+              <span>当前最优</span>
+              <strong className={improved ? 'tone-aligned' : ''}>{`${bm.bestValue}${unit}`}</strong>
+            </div>
+            <div className="bw-metric-cell">
+              <span>最新实测</span>
+              <strong>{`${bm.latestValue}${unit}`}</strong>
+            </div>
+          </div>
+        ) : (
+          <p className="bw-muted-note">
+            尚未记录调优基准，实跑时附加度量参数即可对比首轮基线与最新实测变化。
+          </p>
+        )}
+      </section>
+    );
+  };
+
+  const renderHygieneCard = (wp: Workpack) => {
+    const hyg: WorkpackHygiene | null | undefined = wp.hygiene;
+    if (!hyg) return null;
+    const slimmed = hyg.netLines < 0;
+    const netText = slimmed
+      ? `净瘦身 ${Math.abs(hyg.netLines)} 行`
+      : hyg.netLines === 0
+        ? '净行数为 0'
+        : `净增 +${hyg.netLines} 行`;
+    return (
+      <section className="bw-wp-card" data-section="hygiene" data-hygiene-card>
+        <div className="bw-wp-card-head">
+          <h4>代码净度摘要（Unslop）</h4>
+          <span className={`bw-align-badge ${hyg.clean ? 'tone-aligned' : 'tone-orphan'}`}>
+            {hyg.clean ? '✓ 零冗余异味' : '待收尾减法去噪'}
+          </span>
+        </div>
+        <div className="bw-evidence-row">
+          <span className="bw-evidence-pill">{`+${hyg.addedLines} / -${hyg.deletedLines}`}</span>
+          <span className={`bw-evidence-pill ${slimmed ? 'reg-passed' : ''}`}>{netText}</span>
+          <span className="bw-evidence-pill">
+            {`裸吞异常 ${hyg.bareExceptCount} · 透传包装 ${hyg.trivialWrapperCount}`}
+          </span>
+        </div>
+        {hyg.warnings && hyg.warnings.length > 0 && (
+          <ul className="bw-compact-list">
+            {hyg.warnings.map((w, idx) => (
+              <li key={idx}>{cleanWorkpackSummary(w) || w}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  };
+
+  const renderBlindAuditCard = (wp: Workpack) => {
+    const ba: WorkpackBlindAudit | null | undefined = wp.blindAudit;
+    if (!wp.requiresBlindAudit && !ba) return null;
+    const status = ba?.status || 'pending';
+    const badgeLabel =
+      status === 'passed'
+        ? '✓ 独立盲审通过'
+        : status === 'blocked'
+          ? '✕ 独立盲审阻断'
+          : status === 'stale'
+            ? '↻ 源码变动待重审'
+            : '待独立盲审';
+    const badgeTone =
+      status === 'passed' ? 'tone-aligned' : status === 'blocked' ? 'tone-drift' : 'tone-orphan';
+    return (
+      <section className="bw-wp-card" data-section="blind-audit" data-blind-audit-card>
+        <div className="bw-wp-card-head">
+          <h4>无上下文独立盲审</h4>
+          <span className={`bw-align-badge ${badgeTone}`}>{badgeLabel}</span>
+        </div>
+        {ba?.summary && <p className="bw-body-text">{cleanWorkpackSummary(ba.summary)}</p>}
+        {ba && ba.blockingFindings.length > 0 && (
+          <ul className="bw-compact-list bw-audit-blocking-list">
+            {ba.blockingFindings.map((f, idx) => (
+              <li key={`bf-${idx}`}>阻断问题：{cleanWorkpackSummary(f) || f}</li>
+            ))}
+          </ul>
+        )}
+        {ba && ba.scenarios.length > 0 ? (
+          <ul className="bw-compact-list">
+            {ba.scenarios.map((s, idx) => (
+              <li key={`sc-${idx}`}>挑刺场景：{cleanWorkpackSummary(s) || s}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="bw-muted-note">
+            跨模块高风险变更需由独立只读盲审子代理核验异常与幂等边界后登记回执。
+          </p>
+        )}
+      </section>
+    );
+  };
+
   return (
     <div className="bw-view-stack" id="workboard-view">
       {latestDiffSummary && (
@@ -921,11 +1143,23 @@ export function WorkboardView({
         <div>
           <h2>演进看板</h2>
           <p className="bw-muted-note">
-            按「影响评估 → 规格设计 → 测试与施工 → 固化验收」推进真实立项的工作包
-            {workpackAdapter ? ` · 当前承载：${workpackAdapter.selected === 'openspec' ? 'OpenSpec' : '内置模式'}` : ''}
+            按工作包风险轨道动态推进评估、规格、施工与验收闭环
+            {` · 当前承载：${effectiveAdapter === 'openspec' ? 'OpenSpec' : '内置模式'}`}
           </p>
         </div>
         <div className="bw-workboard-toolbar-actions">
+          <button
+            type="button"
+            className={`bw-btn bw-sdd-pill-btn ${sddConfigOpen ? 'is-open' : ''}`}
+            data-sdd-config-toggle
+            data-sdd-badge={effectiveAdapter}
+            onClick={() => setSddConfigOpen((v) => !v)}
+          >
+            <span>{`SDD：${effectiveAdapter === 'openspec' ? 'OpenSpec' : '内置模式'}`}</span>
+            {effectiveAdapter === 'openspec' && (sddConfig?.openspecGuidanceSynced ?? workpackAdapter?.openspecGuidanceSynced) && (
+              <span className="bw-sdd-synced-dot" title="协作指引已注入">✓</span>
+            )}
+          </button>
           {!isReadOnly && onExportOfflineHtml && (
             <button
               type="button"
@@ -948,6 +1182,113 @@ export function WorkboardView({
           </button>
         </div>
       </div>
+
+      {sddConfigOpen && (
+        <section className="bw-sdd-config-card" data-sdd-configurator>
+          <div className="bw-wp-card-head">
+            <div>
+              <strong>SDD 框架与 OpenSpec 双向桥接配置</strong>
+              <p className="bw-muted-note">
+                切换新工作包默认承载适配器，已登记的存量工作包继续按各自原目录无损读取。
+              </p>
+            </div>
+            <button type="button" className="bw-mini-btn" onClick={() => setSddConfigOpen(false)}>
+              收起配置
+            </button>
+          </div>
+
+          <div className="bw-archive-mode-tabs">
+            <label className="bw-radio-pill">
+              <input
+                type="radio"
+                name="bw-sdd-adapter"
+                checked={sddAdapterDraft === 'openspec'}
+                onChange={() => setSddAdapterDraft('openspec')}
+              />
+              <span>OpenSpec 模式</span>
+            </label>
+            <label className="bw-radio-pill">
+              <input
+                type="radio"
+                name="bw-sdd-adapter"
+                checked={sddAdapterDraft === 'builtin'}
+                onChange={() => setSddAdapterDraft('builtin')}
+              />
+              <span>零依赖内置模式</span>
+            </label>
+          </div>
+
+          {sddAdapterDraft === 'builtin' && (
+            <label className="bw-field-label">
+              内置工作包承载相对目录
+              <input
+                type="text"
+                className="bw-input"
+                value={sddBuiltinRoot}
+                onChange={(e) => setSddBuiltinRoot(e.target.value)}
+                placeholder=".boundwright/workpacks/items"
+              />
+            </label>
+          )}
+
+          <label className="bw-escaped-check-row">
+            <input
+              type="checkbox"
+              checked={sddAutoSync}
+              onChange={(e) => setSddAutoSync(e.target.checked)}
+            />
+            <span>自动扫描并幂等纳管工作区 OpenSpec 活跃与归档变更</span>
+          </label>
+
+          {isReadOnly && (
+            <div className="bw-readonly-box" data-sdd-readonly-command>
+              <p className="bw-muted-note">当前为只读离线快照，可在工作区执行以下命令更新配置：</p>
+              <code className="bw-cmd-code" data-offline-command>
+                {offlineSddConfigCommand({
+                  adapter: sddAdapterDraft,
+                  ...(sddAdapterDraft === 'builtin' && sddBuiltinRoot.trim()
+                    ? { root: sddBuiltinRoot.trim() }
+                    : {}),
+                  autoSyncOpenspec: sddAutoSync,
+                  ...(sddAdapterDraft === 'openspec' ? { syncOpenspec: true, syncGuidance: true } : {}),
+                })}
+              </code>
+            </div>
+          )}
+
+          <div className="bw-draft-form-actions">
+            <button
+              type="button"
+              className="bw-btn is-primary"
+              data-action="save-sdd-config"
+              disabled={busy}
+              onClick={() => handleApplySddConfig()}
+            >
+              {isReadOnly ? '复制配置命令' : '保存承载配置'}
+            </button>
+            <button
+              type="button"
+              className="bw-btn"
+              data-action="sync-openspec-changes"
+              disabled={busy}
+              onClick={() => handleApplySddConfig({ syncOpenspec: true })}
+            >
+              同步存量 OpenSpec 变更
+            </button>
+            <button
+              type="button"
+              className="bw-btn"
+              data-action="sync-openspec-guidance"
+              disabled={busy}
+              onClick={() => handleApplySddConfig({ syncGuidance: true })}
+            >
+              {(sddConfig?.openspecGuidanceSynced ?? workpackAdapter?.openspecGuidanceSynced)
+                ? '重新同步筑界协作指引（已注入）'
+                : '注入筑界协作指引'}
+            </button>
+          </div>
+        </section>
+      )}
 
       {creatingOpen && (
         <form className="bw-create-workpack-card" onSubmit={handleSubmitNew} data-new-workpack-form>
@@ -977,9 +1318,17 @@ export function WorkboardView({
                 <option value="feature">新功能</option>
                 <option value="fix">偏差修复</option>
                 <option value="harden">模块硬化</option>
+                <option value="tune">性能调优</option>
+                <option value="refactor">内聚重构</option>
               </select>
             </label>
           </div>
+
+          {(newKind === 'tune' || newKind === 'refactor') && (
+            <p className="bw-muted-note bw-cohesive-hint" data-cohesive-hint>
+              单模块已硬化且无脉络冲突时自动进入内聚快车道（免前置审批直达施工，触碰公开交接入口时自动升挡保护）。
+            </p>
+          )}
 
           {newKind === 'fix' && (
             <label className="bw-escaped-check-row" data-escaped-option>
@@ -1153,7 +1502,12 @@ export function WorkboardView({
                 <ul className="bw-wp-items">
                   {activeList.map((wp) => {
                     const isBlocked = isBlockedByActiveWorkpack(wp, workpacks);
-                    const originSub = cleanWorkpackSummary(wp.origin?.summary);
+                    const wpTrack = deriveWorkpackTrack(wp);
+                    const modHint =
+                      wp.impactModuleIds?.length > 0
+                        ? wp.impactModuleIds.map(moduleNameOf).join('、')
+                        : '';
+                    const originSub = cleanWorkpackSummary(wp.origin?.summary) || modHint;
                     const statusSub = isBlocked ? '等待前置修复' : stageStatusText(wp);
                     const subText = originSub ? `${originSub} · ${statusSub}` : statusSub;
                     return (
@@ -1165,9 +1519,14 @@ export function WorkboardView({
                           onClick={() => onSelectWorkpack(wp.name)}
                         >
                           <div className="bw-wp-item-top">
-                            <span className={`bw-kind-badge kind-${wp.kind}`}>
-                              {KIND_LABEL[wp.kind]}
-                            </span>
+                            <div className="bw-wp-item-tags">
+                              <span className={`bw-kind-badge kind-${wp.kind}`}>
+                                {KIND_LABEL[wp.kind]}
+                              </span>
+                              <span className={`bw-track-pill track-${wpTrack}`} data-track-badge={wpTrack}>
+                                {TRACK_LABEL[wpTrack]}
+                              </span>
+                            </div>
                             <div className="bw-wp-item-tags">
                               {isBlocked && (
                                 <span className="bw-blocked-pill" data-blocked-badge>
@@ -1246,6 +1605,12 @@ export function WorkboardView({
                   <div className="bw-wp-detail-badges">
                     <span className={`bw-kind-badge kind-${selected.kind}`}>
                       {KIND_LABEL[selected.kind]}
+                    </span>
+                    <span
+                      className={`bw-track-pill track-${deriveWorkpackTrack(selected)}`}
+                      data-detail-track={deriveWorkpackTrack(selected)}
+                    >
+                      {TRACK_LABEL[deriveWorkpackTrack(selected)]}
                     </span>
                     {selected.kind === 'fix' &&
                       selected.fixMode &&
@@ -1460,8 +1825,44 @@ export function WorkboardView({
                 </div>
               )}
 
-              {/* 四阶段可点击回溯进度条 */}
-              <div className="bw-stage-stepper" id="workpack-stages" aria-label="四阶段进度">
+              {/* 内聚演进轨触碰公开入口或跨界自动升挡置顶横幅 */}
+              {(selected.escalatedToSpec ||
+                ((selected.kind === 'tune' || selected.kind === 'refactor') &&
+                  (selected.boundary?.interceptCount || 0) > 0)) && (
+                <div className="bw-callout-box is-drift bw-escalation-banner" data-escalation-banner>
+                  <div>
+                    <strong>内聚快车道已触发边界保护升挡：</strong>
+                    <span>
+                      {cleanWorkpackSummary(selected.escalationReason) ||
+                        '施工触碰模块公开交接入口或跨模块契约，已自动挂起等待确认接口规格。'}
+                    </span>
+                  </div>
+                  {selected.stage !== 'done' &&
+                    (rawGate === 'spec' ? (
+                      <button
+                        type="button"
+                        className="bw-btn is-primary"
+                        data-action="confirm-escalation-spec"
+                        disabled={busy || Boolean(!isReadOnly && gitSync?.freezeActions)}
+                        onClick={() => handleConfirm(selected, 'spec')}
+                      >
+                        升挡确认规格
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="bw-mini-btn is-recommend"
+                        data-action="draft-escalation-spec"
+                        onClick={() => handleLaunch(selected)}
+                      >
+                        让 Agent 补写接口规格
+                      </button>
+                    ))}
+                </div>
+              )}
+
+              {/* 按演进轨道动态生成的真实步骤进度条（2–4 步，无跳过空壳步） */}
+              <div className="bw-stage-stepper" id="workpack-stages" aria-label="演进阶段进度">
                 {stageSteps(selected).map((step, idx) => (
                   <button
                     key={step.stage}
@@ -1721,8 +2122,11 @@ export function WorkboardView({
                     />
                   )}
 
-                  {/* 测试与施工主焦点：任务清单与先红后绿证据 */}
+                  {/* 测试与施工主焦点：任务清单、基准趋势与代码净度证据 */}
+                  {renderBenchmarkCard(selected)}
                   {renderTasksEvidenceCard(selected)}
+                  {renderHygieneCard(selected)}
+                  {selected.blindAudit && renderBlindAuditCard(selected)}
 
                   <div className="bw-wp-sections-grid">
                     {renderImpactAndRationaleCard(selected, false)}
@@ -1771,6 +2175,14 @@ export function WorkboardView({
                       }
                       summary={selectedResultSummary}
                     />
+                  )}
+
+                  {renderBenchmarkCard(selected)}
+                  {(selected.hygiene || selected.requiresBlindAudit || selected.blindAudit) && (
+                    <div className="bw-wp-sections-grid">
+                      {renderHygieneCard(selected)}
+                      {renderBlindAuditCard(selected)}
+                    </div>
                   )}
 
                   <div className="bw-wp-sections-grid">

@@ -62,7 +62,7 @@ python3 assets/repo-hardening/scripts/hardening_cli.py plan \
 # 预览当前变更集对应的最小回归命令（Radius 0 越界拦截 / Radius 1 模块内仅跑 Tier 1 与命中 watchedPaths 的防线 / Radius 2 跨界自动升级）
 python3 assets/repo-hardening/scripts/hardening_cli.py route --workspace <target-repo-root>
 
-# 实跑路由出的宿主原生命令并将退出码与源码树摘要封存入 run-receipts.json（首次全量对账可加 --all-tiers）
+# 实跑路由出的宿主原生命令并将退出码与源码树摘要封存入 run-receipts.json（首次全量对账可加 --all-tiers；性能调优工作包可附加 --workpack <name> --metric <指标>=<值>）
 python3 assets/repo-hardening/scripts/hardening_cli.py record-run --workspace <target-repo-root>
 ```
 
@@ -75,9 +75,9 @@ python3 assets/repo-hardening/scripts/hardening_cli.py verify --workspace <targe
 python3 assets/repo-hardening/scripts/hardening_cli.py tighten --workspace <target-repo-root>
 ```
 
-当修复历史 `DRIFT` 或消除存量违规特征使计数低于基线时，运行 `tighten` 将基线单向收紧，防止债务回潮。
+当修复历史 `DRIFT` 或消除存量违规特征使计数低于基线时，运行 `tighten` 将基线单向收紧，防止债务回潮。同时在工作包收尾阶段通过纯标准库代码净度体检（`inspect_code_hygiene`）核查本次变更的净增删行数比、裸吞异常分支（`bareExceptCount == 0`）、单次原样透传冗余包装函数与控制流嵌套激增，执行减法去噪（Unslop）。
 
-### 6. 导出验真证据包并移交无上下文独立 AI 盲审（`audit-packet`）
+### 6. 导出验真证据包并移交无上下文独立 AI 盲审（`audit-packet` 与 `bw workpack audit`）
 
 ```sh
 python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet \
@@ -87,4 +87,4 @@ python3 assets/repo-hardening/scripts/hardening_cli.py audit-packet \
   --output <audit-packet-dir>
 ```
 
-仅当 `audit-packet` 返回 `status="ready-for-blind-audit"` 后，启动**无主会话聊天历史的独立只读审阅子代理（`research`）**直接审阅 `audit-packet.json` 及新增原生测试与纯核源码，核查是否存在永真空断言、假跳过或契约退步，通过后方可结项。
+仅当全仓硬化 `audit-packet` 返回 `status="ready-for-blind-audit"`（或日常跨模块/`L3` 高危工作包通过 `bw workpack audit <name> --export --workspace .` 导出增量盲审包）后，启动**无主会话聊天历史的独立只读审阅子代理（`research`）**直接审阅盲审证据包及新增原生测试与纯核源码，挑刺空输入、并发重入、永真空断言或契约退步，并通过 `bw workpack audit <name> --verdict passed|blocked --scenario "..."` 登记回执后方可结项。

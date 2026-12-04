@@ -3,12 +3,14 @@
  * 内部执行边界编号（executionRef）不出现在任何输出中。
  */
 import type {
+  SddRoleModels,
   Workpack,
   WorkpackFixMode,
   WorkpackKind,
   WorkpackOrigin,
   WorkpackResolution,
   WorkpackStage,
+  WorkpackTrack,
 } from '../types';
 import { humanText, stripSelfProof, unwrapBackticksSafe } from './copy';
 
@@ -26,6 +28,15 @@ export const KIND_LABEL: Record<WorkpackKind, string> = {
   feature: '新功能',
   fix: '偏差修复',
   harden: '模块硬化',
+  tune: '性能调优',
+  refactor: '内聚重构',
+};
+
+export const TRACK_LABEL: Record<WorkpackTrack, string> = {
+  standard: '标准双门禁',
+  escaped: '漏测单门禁',
+  cohesive: '内聚快车道',
+  solidify: '防线追认',
 };
 
 export const FIX_MODE_BADGE_LABEL: Record<Exclude<WorkpackFixMode, 'standard'>, string> = {
@@ -34,6 +45,7 @@ export const FIX_MODE_BADGE_LABEL: Record<Exclude<WorkpackFixMode, 'standard'>, 
 };
 
 export const SINGLE_GATE_ACTION_LABEL = '确认复盘并开工';
+export const ESCALATED_SPEC_ACTION_LABEL = '升挡确认规格';
 export const RED_BEFORE_GREEN_BLOCKER = '缺少先失败后通过的测试实跑证据';
 
 export const ARCHIVE_RESOLUTION_LABEL: Record<WorkpackResolution, string> = {
@@ -69,6 +81,24 @@ export interface HumanTriggeredGuard {
   key: string;
   scenario: string;
   reason: string;
+}
+
+export function deriveWorkpackTrack(
+  wp: Pick<Workpack, 'kind' | 'fixMode' | 'track' | 'escalatedToSpec'>,
+): WorkpackTrack {
+  if (wp.escalatedToSpec) return 'standard';
+  if (
+    wp.track === 'standard' ||
+    wp.track === 'escaped' ||
+    wp.track === 'cohesive' ||
+    wp.track === 'solidify'
+  ) {
+    return wp.track;
+  }
+  if (wp.kind === 'tune' || wp.kind === 'refactor') return 'cohesive';
+  if (wp.kind === 'fix' && wp.fixMode === 'escaped') return 'escaped';
+  if (wp.kind === 'harden' || (wp.kind === 'fix' && wp.fixMode === 'post-hoc')) return 'solidify';
+  return 'standard';
 }
 
 export function isSingleGateWorkpack(wp: Pick<Workpack, 'kind' | 'fixMode'>): boolean {
@@ -285,8 +315,13 @@ export function parseStructuredDoc(markdown?: string | null): StructuredDocBlock
   return blocks;
 }
 
-export function defaultViewingStage(wp: Pick<Workpack, 'stage'>): InspectableStage {
-  return wp.stage === 'done' ? 'verify' : wp.stage;
+export function defaultViewingStage(wp: Workpack): InspectableStage {
+  const steps = stageSteps(wp);
+  if (wp.stage === 'done') {
+    return (steps[steps.length - 1]?.stage as InspectableStage) || 'verify';
+  }
+  const hit = steps.find((s) => s.stage === wp.stage);
+  return (hit?.stage as InspectableStage) || (steps[0]?.stage as InspectableStage) || wp.stage;
 }
 
 export function expandScopeCommand(wp: Pick<Workpack, 'name'>): string {
@@ -326,6 +361,11 @@ export function stageStatusText(wp: Workpack): string {
       if (wp.docs && !wp.docs.assess) return '等待撰写影响评估';
       return '范围待确认';
     case 'spec':
+      if (wp.escalatedToSpec) {
+        if (gateState(wp, 'spec') === 'stale') return '升挡规格已修改，需重新确认';
+        if (wp.docs && !wp.docs.spec) return '已升挡挂起，等待补写接口规格';
+        return '已升挡，规格待确认';
+      }
       if (gateState(wp, 'spec') === 'stale') return '规格已修改，需重新确认';
       if (wp.docs && !wp.docs.spec) return '等待撰写规格';
       return '规格待确认';
@@ -343,6 +383,8 @@ export function stageStatusText(wp: Workpack): string {
     case 'verify':
       if (wp.resultDiff?.hasRegression) return '快照出现回退，暂不归档';
       if (wp.evidence?.regression === 'failed') return '最小回归未通过';
+      if (wp.blindAudit?.required && wp.blindAudit.status === 'blocked') return '独立盲审阻断，待补测修复';
+      if (wp.blindAudit?.required && wp.blindAudit.status !== 'passed') return '等待独立盲审核验';
       return '等待固化验收';
     case 'done':
     default:
@@ -358,7 +400,7 @@ export function confirmableGate(wp: Workpack): 'scope' | 'spec' | null {
   }
   if (
     wp.stage === 'spec' &&
-    gateState(wp, 'scope') === 'confirmed' &&
+    (gateState(wp, 'scope') === 'confirmed' || Boolean(wp.escalatedToSpec)) &&
     (!wp.docs || wp.docs.spec) &&
     gateState(wp, 'spec') !== 'confirmed'
   ) {
@@ -372,17 +414,72 @@ export const GATE_ACTION_LABEL: Record<'scope' | 'spec', string> = {
   spec: '确认规格',
 };
 
-export function gateActionLabel(wp: Pick<Workpack, 'kind' | 'fixMode'>, gate: 'scope' | 'spec'): string {
+export function gateActionLabel(
+  wp: Pick<Workpack, 'kind' | 'fixMode' | 'escalatedToSpec'>,
+  gate: 'scope' | 'spec',
+): string {
   if (gate === 'scope' && isSingleGateWorkpack(wp)) return SINGLE_GATE_ACTION_LABEL;
+  if (gate === 'spec' && wp.escalatedToSpec) return ESCALATED_SPEC_ACTION_LABEL;
   return GATE_ACTION_LABEL[gate];
 }
 
-/** 阶段进度条：每段 done / current / todo。 */
-export function stageSteps(wp: Workpack): Array<{ stage: WorkpackStage; label: string; state: 'done' | 'current' | 'todo' }> {
-  const idx = wp.stage === 'done' ? STAGE_ORDER.length : STAGE_ORDER.indexOf(wp.stage);
-  return STAGE_ORDER.map((stage, i) => ({
-    stage,
-    label: stage === 'assess' && wp.fixMode === 'escaped' ? '漏测复盘' : STAGE_LABEL[stage],
+function trackStepDefs(wp: Workpack): Array<{ stage: Exclude<WorkpackStage, 'done'>; label: string }> {
+  const track = deriveWorkpackTrack(wp);
+  if (track === 'escaped') {
+    return [
+      { stage: 'assess', label: '漏测复盘' },
+      { stage: 'build', label: '复现与修复' },
+      { stage: 'verify', label: '防线入账' },
+    ];
+  }
+  if (track === 'cohesive') {
+    return [
+      { stage: 'build', label: '受控自动演进' },
+      { stage: 'verify', label: '净度与回归核验' },
+    ];
+  }
+  if ((wp.kind === 'tune' || wp.kind === 'refactor') && wp.escalatedToSpec) {
+    return [
+      { stage: 'spec', label: '升挡规格确认' },
+      { stage: 'build', label: '受控自动演进' },
+      { stage: 'verify', label: '净度与回归核验' },
+    ];
+  }
+  if (track === 'solidify') {
+    if (wp.kind === 'fix' && wp.fixMode === 'post-hoc') {
+      return [
+        { stage: 'assess', label: '热修说明' },
+        { stage: 'build', label: '补测与入账' },
+        { stage: 'verify', label: '防线入账' },
+      ];
+    }
+    if (wp.stage === 'spec' || wp.docs?.spec || wp.gates?.spec) {
+      return [
+        { stage: 'assess', label: '硬化评估' },
+        { stage: 'spec', label: '防线规格' },
+        { stage: 'build', label: '强断言补测' },
+        { stage: 'verify', label: '防线固化' },
+      ];
+    }
+    return [
+      { stage: 'assess', label: '硬化评估' },
+      { stage: 'build', label: '强断言补测' },
+      { stage: 'verify', label: '防线固化' },
+    ];
+  }
+  return STAGE_ORDER.map((stage) => ({ stage, label: STAGE_LABEL[stage] }));
+}
+
+/** 阶段进度条：按工作包所属演进轨道生成真实 2–4 步，不渲染跳过的空壳阶段。 */
+export function stageSteps(
+  wp: Workpack,
+): Array<{ stage: WorkpackStage; label: string; state: 'done' | 'current' | 'todo' }> {
+  const defs = trackStepDefs(wp);
+  const rawIdx = wp.stage === 'done' ? defs.length : defs.findIndex((d) => d.stage === wp.stage);
+  const idx = rawIdx >= 0 ? rawIdx : 0;
+  return defs.map((def, i) => ({
+    stage: def.stage,
+    label: def.label,
     state: i < idx ? 'done' : i === idx ? 'current' : 'todo',
   }));
 }
@@ -391,6 +488,9 @@ export function evidenceText(wp: Workpack): string {
   const red = (wp.evidence?.red || []).length;
   const green = (wp.evidence?.green || []).length;
   if (red === 0 && green === 0) return '尚无测试实跑记录';
+  if (!requiresRedBeforeGreen(wp) && red === 0) {
+    return `通过 ${green} 次实跑测试`;
+  }
   return `先失败 ${red} 次 · 后通过 ${green} 次`;
 }
 
@@ -453,5 +553,27 @@ export function offlineArchiveCommand(
   if (opts.reason?.trim()) {
     parts.push(`--reason ${shellQuote(opts.reason.trim())}`);
   }
+  return parts.join(' ');
+}
+
+export function offlineSddConfigCommand(opts: {
+  adapter?: 'openspec' | 'builtin';
+  root?: string;
+  autoSyncOpenspec?: boolean;
+  syncOpenspec?: boolean;
+  syncGuidance?: boolean;
+  roleModels?: SddRoleModels;
+}): string {
+  const parts = ['bw workpack config'];
+  if (opts.adapter) parts.push(`--adapter ${opts.adapter}`);
+  if (opts.root?.trim()) parts.push(`--root ${shellQuote(opts.root.trim())}`);
+  if (typeof opts.autoSyncOpenspec === 'boolean') {
+    parts.push(opts.autoSyncOpenspec ? '--auto-sync-openspec' : '--no-auto-sync-openspec');
+  }
+  if (opts.syncOpenspec) parts.push('--sync-openspec');
+  if (opts.syncGuidance) parts.push('--sync-guidance');
+  if (opts.roleModels?.architect) parts.push(`--architect-model ${opts.roleModels.architect}`);
+  if (opts.roleModels?.executor) parts.push(`--executor-model ${opts.roleModels.executor}`);
+  if (opts.roleModels?.auditor) parts.push(`--auditor-model ${opts.roleModels.auditor}`);
   return parts.join(' ');
 }

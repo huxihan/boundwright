@@ -843,3 +843,106 @@ describe('9.1 wp-20261203-9702 反引号保词清洗、结构化文档解析与�
     );
   });
 });
+
+describe('10.1 四轨道动态步骤派生、免前置红灯证据文案、升挡确认与离线 SDD 配置命令', () => {
+  it('按 standard / escaped / cohesive / solidify 四轨生成真实进度步骤（消除空壳规格步与免红灯误导文案）', async () => {
+    const wpMod = (await import('../src/presentation/workpack')) as Record<string, unknown>;
+    const deriveWorkpackTrack = wpMod.deriveWorkpackTrack as ((wp: Workpack) => string) | undefined;
+    const evidenceText = wpMod.evidenceText as ((wp: Workpack) => string) | undefined;
+    const offlineSddConfigCommand = wpMod.offlineSddConfigCommand as
+      | ((opts: Record<string, unknown>) => string)
+      | undefined;
+
+    assert.equal(typeof deriveWorkpackTrack, 'function');
+    assert.equal(typeof evidenceText, 'function');
+    assert.equal(typeof offlineSddConfigCommand, 'function');
+
+    const baseWp: Workpack = {
+      contractVersion: '1.0',
+      name: 'wp-base',
+      title: '基准工作包',
+      kind: 'feature',
+      adapter: 'openspec',
+      location: 'openspec/changes/wp-base',
+      origin: { moduleIds: ['posts'], refs: [], summary: '' },
+      stage: 'build',
+      gates: { scope: null, spec: null },
+      progress: { tasksDone: 1, tasksTotal: 1 },
+      evidence: {
+        red: [],
+        green: [{ testId: 't1', at: '2026-12-04T00:00:00Z', exitCode: 0 }],
+        redBeforeGreen: false,
+        regression: 'passed',
+      },
+      impactModuleIds: ['posts'],
+      specSummary: '',
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: '2026-12-04T00:00:00Z',
+    };
+
+    // 1) standard：4 步完整门禁
+    assert.equal(deriveWorkpackTrack!(baseWp), 'standard');
+    assert.deepEqual(
+      stageSteps(baseWp).map((s) => s.stage),
+      ['assess', 'spec', 'build', 'verify'],
+    );
+
+    // 2) escaped：3 步「漏测复盘 → 复现与修复 → 防线入账」，不渲染空壳 spec 步骤
+    const escapedWp = { ...baseWp, kind: 'fix', fixMode: 'escaped', stage: 'assess' } as unknown as Workpack;
+    assert.equal(deriveWorkpackTrack!(escapedWp), 'escaped');
+    const escapedSteps = stageSteps(escapedWp);
+    assert.deepEqual(
+      escapedSteps.map((s) => `${s.stage}:${s.label}`),
+      ['assess:漏测复盘', 'build:复现与修复', 'verify:防线入账'],
+    );
+    assert.equal(escapedSteps.some((s) => s.stage === 'spec'), false);
+
+    // 3) cohesive（tune / refactor）：2 步「受控自动演进 → 净度与回归核验」，免前置红灯且无「先失败 0 次」误导文案
+    const tuneWp = { ...baseWp, kind: 'tune', stage: 'build' } as unknown as Workpack;
+    assert.equal(deriveWorkpackTrack!(tuneWp), 'cohesive');
+    assert.deepEqual(
+      stageSteps(tuneWp).map((s) => `${s.stage}:${s.label}`),
+      ['build:受控自动演进', 'verify:净度与回归核验'],
+    );
+    assert.equal(missingRedBeforeGreen(tuneWp), false);
+    const tuneEv = evidenceText!(tuneWp);
+    assert.doesNotMatch(tuneEv, /先失败\s*0\s*次/);
+    assert.match(tuneEv, /通过\s*1\s*次/);
+    assert.equal(containsMachineText(tuneEv), false);
+
+    // 4) 内聚轨中途触碰公开入口升挡至 spec：无需前置 scope 确认即可一键「升挡确认规格」
+    const escalatedRefactor = {
+      ...baseWp,
+      kind: 'refactor',
+      escalatedToSpec: true,
+      escalationReason: '触碰公开入口 posts_api.py',
+      stage: 'spec',
+      gates: { scope: null, spec: null },
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      docs: { assess: false, spec: true, tasks: true },
+    } as unknown as Workpack;
+    assert.equal(deriveWorkpackTrack!(escalatedRefactor), 'standard');
+    assert.equal(confirmableGate(escalatedRefactor), 'spec');
+    assert.equal(gateActionLabel(escalatedRefactor, 'spec'), '升挡确认规格');
+    const escSteps = stageSteps(escalatedRefactor);
+    assert.equal(escSteps[0].stage, 'spec');
+    assert.equal(escSteps[0].state, 'current');
+
+    // 5) solidify（post-hoc / harden）：无空壳步且免红灯无误导文案
+    const postHocWp = { ...baseWp, kind: 'fix', fixMode: 'post-hoc', stage: 'build' } as unknown as Workpack;
+    assert.equal(deriveWorkpackTrack!(postHocWp), 'solidify');
+    assert.equal(stageSteps(postHocWp).some((s) => s.stage === 'spec'), false);
+    assert.doesNotMatch(evidenceText!(postHocWp), /先失败\s*0\s*次/);
+
+    // 6) 离线静态快照可复制 SDD 配置命令
+    assert.equal(
+      offlineSddConfigCommand!({ adapter: 'openspec', syncOpenspec: true, syncGuidance: true }),
+      'bw workpack config --adapter openspec --sync-openspec --sync-guidance',
+    );
+    assert.equal(
+      offlineSddConfigCommand!({ adapter: 'builtin', root: '.boundwright/workpacks/items', autoSyncOpenspec: false }),
+      'bw workpack config --adapter builtin --root ".boundwright/workpacks/items" --no-auto-sync-openspec',
+    );
+  });
+});

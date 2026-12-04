@@ -6,11 +6,14 @@ import {
   offlineConfirmCommand,
   offlineContextCommand,
   offlineCreateCommand,
+  offlineSddConfigCommand,
 } from '../presentation/workpack';
 import type {
   ArchiveWorkpackInput,
   ArchiveWorkpackResult,
   BlueprintRuntime,
+  ConfigureSddInput,
+  ConfigureSddResult,
   ConfirmWorkpackResult,
   CreateIntentInput,
   CreateIntentResult,
@@ -70,6 +73,7 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       intents: [...this.intents],
       workpacks: this.snapshotWorkpacks(),
       workpackAdapter: null,
+      sddConfig: this.initialPayload.workbench?.sddConfig || null,
       recentEvents: [],
       blueprintDiff: null,
       capabilities: {
@@ -207,6 +211,16 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       readOnly: true,
       command,
       message: '当前为只读离线快照，请复制以下命令在工作区归档该工作包：',
+    };
+  }
+
+  async configureSdd(input: ConfigureSddInput): Promise<ConfigureSddResult> {
+    const command = offlineSddConfigCommand(input);
+    return {
+      status: 'readonly',
+      readOnly: true,
+      command,
+      message: '当前为只读离线快照，请复制以下命令在工作区更新 SDD 配置：',
     };
   }
 

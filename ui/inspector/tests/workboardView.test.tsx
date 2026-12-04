@@ -621,4 +621,252 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
     assert.match(htmlRelations, /直接关闭/);
     assert.doesNotMatch(htmlRelations, /ACT-0101/);
   });
+
+  it('10.2 支持顶栏 SDD 配置器、escaped 三步无空壳进度条、内聚轨两步流与升挡横幅、基准趋势卡及净度/盲审验收摘要', () => {
+    // 1) 真实漏测工作包：三步「漏测复盘 → 复现与修复 → 防线入账」，绝不渲染 data-stage="spec" 空壳步骤
+    const escapedWp = {
+      contractVersion: '1.0',
+      name: 'fix-escaped-3step',
+      title: '修复优惠券并发超扣漏测',
+      kind: 'fix',
+      fixMode: 'escaped',
+      track: 'escaped',
+      adapter: 'openspec',
+      location: 'openspec/changes/fix-escaped-3step',
+      origin: { moduleIds: ['posts'], refs: [], summary: '线上并发复现' },
+      stage: 'assess',
+      gates: { scope: null, spec: null },
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      docs: { assess: true, spec: false, tasks: false },
+      progress: { tasksDone: 0, tasksTotal: 0 },
+      evidence: { red: [], green: [], regression: 'none' },
+      impactModuleIds: ['posts'],
+      assessSummary: '补充并发锁断言与防线。',
+      specSummary: '',
+      executionRef: null,
+      resultDiff: null,
+      updatedAt: '2026-12-04T02:00:00Z',
+    } as unknown as Workpack;
+
+    const sddExtraProps: Record<string, unknown> = {
+      sddConfig: {
+        contractVersion: '1.0',
+        adapter: 'openspec',
+        configured: true,
+        source: 'config',
+        builtinRoot: '.boundwright/workpacks/items',
+        autoSyncOpenspec: true,
+        openspecAvailable: true,
+        openspecRoot: true,
+        openspecConfigPath: 'openspec/config.yaml',
+        openspecGuidanceSynced: true,
+      },
+      initialSddConfigOpen: true,
+      initialCreatingOpen: true,
+    };
+
+    const htmlEscapedAndSdd = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[escapedWp]}
+        workpackAdapter={{ selected: 'openspec', configured: true, openspecAvailable: true }}
+        selectedWorkpackName="fix-escaped-3step"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{ mode: 'static', canLaunchConversation: false, canOpenWorkspaceFile: false, hostKind: 'offline' }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: false, shortCommand: '/bw workpack fix-escaped-3step' })}
+        onSyncBranch={async () => {}}
+        {...sddExtraProps}
+      />,
+    );
+
+    assert.match(htmlEscapedAndSdd, /data-sdd-config-toggle/);
+    assert.match(htmlEscapedAndSdd, /SDD：OpenSpec/);
+    assert.match(htmlEscapedAndSdd, /data-sdd-configurator/);
+    assert.match(htmlEscapedAndSdd, /bw workpack config/);
+    // 新建表单类型下拉包含性能调优与内聚重构
+    assert.match(htmlEscapedAndSdd, /value="tune"[^>]*>性能调优</);
+    assert.match(htmlEscapedAndSdd, /value="refactor"[^>]*>内聚重构</);
+    // 三步进度条无 spec 空壳步
+    assert.match(htmlEscapedAndSdd, /漏测复盘/);
+    assert.match(htmlEscapedAndSdd, /复现与修复/);
+    assert.match(htmlEscapedAndSdd, /防线入账/);
+    assert.doesNotMatch(htmlEscapedAndSdd, /data-stage="spec"/);
+
+    // 2) 性能调优内聚快车道工作包：两步进度条 + 基准指标演进卡 + 无「先失败 0 次」误导告警
+    const tuneWp = {
+      contractVersion: '1.0',
+      name: 'tune-feed-query',
+      title: '优化推荐流查询延迟',
+      kind: 'tune',
+      track: 'cohesive',
+      adapter: 'builtin',
+      location: '.boundwright/workpacks/items/tune-feed-query',
+      origin: { moduleIds: ['posts'], refs: [], summary: '单模块私有查询缓存优化' },
+      stage: 'build',
+      gates: { scope: null, spec: null },
+      progress: { tasksDone: 2, tasksTotal: 2 },
+      tasks: [{ text: '采集基线延迟', done: true }, { text: '引入批处理预取', done: true }],
+      evidence: {
+        red: [],
+        green: [{ testId: 'pytest tests/test_feed_perf.py', at: '2026-12-04T03:00:00Z', exitCode: 0 }],
+        redBeforeGreen: false,
+        regression: 'passed',
+      },
+      benchmark: {
+        metricName: 'p95_latency',
+        unit: 'ms',
+        direction: 'lower',
+        baselineValue: 180,
+        bestValue: 64,
+        latestValue: 68,
+        deltaPct: -62.22,
+        rounds: 3,
+        rollbacks: 1,
+      },
+      impactModuleIds: ['posts'],
+      specSummary: '',
+      executionRef: 'ACT-0201',
+      resultDiff: null,
+      updatedAt: '2026-12-04T03:10:00Z',
+    } as unknown as Workpack;
+
+    const htmlTune = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[tuneWp]}
+        selectedWorkpackName="tune-feed-query"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack tune-feed-query' })}
+        onSyncBranch={async () => {}}
+      />,
+    );
+
+    assert.match(htmlTune, /受控自动演进/);
+    assert.match(htmlTune, /净度与回归核验/);
+    assert.doesNotMatch(htmlTune, /data-stage="assess"|data-stage="spec"/);
+    assert.doesNotMatch(htmlTune, /先失败\s*0\s*次|缺少先失败后通过/);
+    assert.match(htmlTune, /data-benchmark-card/);
+    assert.match(htmlTune, /p95_latency/);
+    assert.match(htmlTune, /180\s*ms/);
+    assert.match(htmlTune, /64\s*ms/);
+    assert.match(htmlTune, /-62\.22%/);
+    assert.doesNotMatch(htmlTune, /ACT-0201/);
+
+    // 3) 内聚重构触碰公开入口自动升挡 + 跨模块高危验收展示 Unslop 代码净度与独立盲审回执
+    const escalatedWp = {
+      ...tuneWp,
+      name: 'refactor-post-entry',
+      title: '收敛帖子私有装配层',
+      kind: 'refactor',
+      track: 'standard',
+      escalatedToSpec: true,
+      escalationReason: '施工触碰公开交接入口，已自动升挡挂起',
+      stage: 'spec',
+      docs: { assess: false, spec: true, tasks: true },
+      gateStatus: { scope: 'pending', spec: 'pending' },
+      specText: '## 接口变更说明\n补充导出门面兼容参数。',
+      executionRef: null,
+    } as unknown as Workpack;
+
+    const verifyHighRiskWp = {
+      ...tuneWp,
+      name: 'feat-cross-mod-sync',
+      title: '跨模块饮食与帖子联动归档',
+      kind: 'feature',
+      track: 'standard',
+      stage: 'verify',
+      gates: {
+        scope: { confirmedAt: 't', by: 'Owner', digest: 'd1' },
+        spec: { confirmedAt: 't', by: 'Owner', digest: 'd2' },
+      },
+      gateStatus: { scope: 'confirmed', spec: 'confirmed' },
+      evidence: {
+        red: [{ testId: 't', at: 't', exitCode: 1 }],
+        green: [{ testId: 't', at: 't', exitCode: 0 }],
+        redBeforeGreen: true,
+        regression: 'passed',
+      },
+      benchmark: null,
+      hygiene: {
+        addedLines: 42,
+        deletedLines: 68,
+        netLines: -26,
+        bareExceptCount: 0,
+        trivialWrapperCount: 0,
+        deepNestingCount: 0,
+        clean: true,
+        warnings: [],
+      },
+      requiresBlindAudit: true,
+      blindAudit: {
+        required: true,
+        status: 'passed',
+        verdict: 'passed',
+        digestCurrent: true,
+        scenarios: ['帖子撤回后饮食卡片引用同步失效降级', '重复归档请求保持幂等'],
+        blockingFindings: [],
+        summary: '跨模块状态联动边界均已有强断言覆盖',
+        auditor: 'blind-auditor',
+        auditedAt: '2026-12-04T04:00:00Z',
+      },
+      impactModuleIds: ['posts', 'diet'],
+      executionRef: null,
+    } as unknown as Workpack;
+
+    const htmlEscalated = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[escalatedWp, verifyHighRiskWp]}
+        selectedWorkpackName="refactor-post-entry"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack refactor-post-entry' })}
+        onSyncBranch={async () => {}}
+      />,
+    );
+    assert.match(htmlEscalated, /data-escalation-banner/);
+    assert.match(htmlEscalated, /升挡确认规格/);
+
+    const htmlVerify = renderToStaticMarkup(
+      <WorkboardView
+        ir={ir}
+        workpacks={[escalatedWp, verifyHighRiskWp]}
+        selectedWorkpackName="feat-cross-mod-sync"
+        gitSync={null}
+        recentEvents={[]}
+        blueprintDiff={null}
+        capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
+        onSelectWorkpack={() => {}}
+        onViewImpactInBlueprint={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onConfirmGate={async () => ({})}
+        onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack feat-cross-mod-sync' })}
+        onSyncBranch={async () => {}}
+      />,
+    );
+    assert.match(htmlVerify, /data-hygiene-card/);
+    assert.match(htmlVerify, /净瘦身\s*26\s*行|-26/);
+    assert.match(htmlVerify, /data-blind-audit-card/);
+    assert.match(htmlVerify, /独立盲审通过/);
+    assert.match(htmlVerify, /帖子撤回后饮食卡片引用同步失效降级/);
+  });
 });

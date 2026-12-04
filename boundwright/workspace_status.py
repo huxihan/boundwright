@@ -284,6 +284,13 @@ def inspect_workspace_status(
 ) -> dict:
     """确定性扫描工作区五模块产物与硬化状态，返回阶段诊断与唯一推荐的下一步指引。"""
     ws = Path(workspace_root).resolve()
+    openspec_sync_warning: str | None = None
+    if (ws / '.boundwright').is_dir() and (ws / 'openspec/changes').is_dir():
+        try:
+            from .workpacks import WorkpackError, sync_openspec_changes
+            sync_openspec_changes(ws)
+        except (WorkpackError, OSError) as exc:
+            openspec_sync_warning = str(exc)
     resolved_slot = resolve_workspace_paths(ws)
     default_hdir = (
         resolved_slot['hardeningDir']

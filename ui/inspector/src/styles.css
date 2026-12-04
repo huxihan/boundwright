@@ -5033,3 +5033,131 @@ table.matrix-table {
   font-size: 12px;
   line-height: 1.45;
 }
+
+/* ==================== ADAPTIVE TRACKS & SDD CONFIGURATOR ==================== */
+.bw-sdd-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #f0fdfa;
+  border-color: #99f6e4;
+  color: #0f766e;
+  font-weight: 700;
+}
+
+.bw-sdd-pill-btn.is-open {
+  background: #ccfbf1;
+  border-color: #14b8a6;
+}
+
+.bw-sdd-synced-dot {
+  font-size: 11px;
+  font-weight: 800;
+  color: #059669;
+}
+
+.bw-sdd-config-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.bw-kind-badge.kind-tune {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.bw-kind-badge.kind-refactor {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+.bw-track-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.bw-track-pill.track-cohesive {
+  background: #ecfeff;
+  border-color: #a5f3fc;
+  color: #0e7490;
+}
+
+.bw-track-pill.track-escaped {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+.bw-track-pill.track-solidify {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+
+.bw-cohesive-hint {
+  margin: 6px 0 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  color: #115e59;
+}
+
+.bw-escalation-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.bw-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.bw-metric-cell {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bw-metric-cell span {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.bw-metric-cell strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.bw-metric-cell strong.tone-aligned {
+  color: #0f766e;
+}
+
+.bw-audit-blocking-list {
+  color: #991b1b;
+  font-weight: 600;
+}

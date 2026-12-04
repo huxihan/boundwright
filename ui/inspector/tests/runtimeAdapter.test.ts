@@ -453,4 +453,109 @@ describe('8.1 runtime adapters 工作包读写、订阅与离线只读行为', (
       (globalThis as Record<string, unknown>).document = prevDoc;
     }
   });
+
+  it('configureSdd 贯通 StaticHtmlAdapter 只读命令降级、LiveServiceAdapter HTTP 桥接与 McpAppAdapter 工具调用', async () => {
+    const staticRt = new StaticHtmlAdapter({
+      ir: sampleIr,
+      config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] },
+    }) as unknown as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    assert.equal(typeof staticRt.configureSdd, 'function');
+    const roCfg = await staticRt.configureSdd({ adapter: 'openspec', syncOpenspec: true, syncGuidance: true });
+    assert.equal(roCfg.readOnly, true);
+    assert.equal(roCfg.command, 'bw workpack config --adapter openspec --sync-openspec --sync-guidance');
+
+    const liveCalls: Array<{ path: string; body?: unknown }> = [];
+    const liveRt = new LiveServiceAdapter(
+      { ir: sampleIr, config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] } },
+      {
+        mode: 'live',
+        async request<T>(path: string, opts?: { body?: unknown }): Promise<T> {
+          liveCalls.push({ path, body: opts?.body });
+          return {
+            status: 'ok',
+            sddConfig: {
+              contractVersion: '1.0',
+              adapter: 'openspec',
+              configured: true,
+              source: 'config',
+              builtinRoot: '.boundwright/workpacks/items',
+              autoSyncOpenspec: true,
+              openspecAvailable: true,
+              openspecRoot: true,
+              openspecConfigPath: 'openspec/config.yaml',
+              openspecGuidanceSynced: true,
+            },
+            workpackAdapter: { selected: 'openspec', configured: true, openspecAvailable: true },
+            workpacks: [],
+          } as unknown as T;
+        },
+        subscribe: () => () => {},
+      },
+    ) as unknown as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    assert.equal(typeof liveRt.configureSdd, 'function');
+    const liveRes = await liveRt.configureSdd({ adapter: 'openspec', syncGuidance: true });
+    assert.equal(liveCalls[0].path, '/api/workpacks/config');
+    assert.equal((liveRes.sddConfig as Record<string, unknown>)?.adapter, 'openspec');
+
+    const mcpCalls: Array<{ name: string; arguments: Record<string, unknown> }> = [];
+    const mcpClient: McpAppClientLike = {
+      ontoolinput: null,
+      ontoolresult: null,
+      onhostcontextchanged: null,
+      async connect() {},
+      async callServerTool(params) {
+        mcpCalls.push(params);
+        if (params.name === 'bw_get_state') {
+          return {
+            structuredContent: {
+              workspace: '/repo/alpha',
+              payload: {
+                ir: sampleIr,
+                config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] },
+              },
+              gitSync: null,
+              intents: [],
+              workpacks: [],
+              recentEvents: [],
+              blueprintDiff: null,
+            },
+          };
+        }
+        if (params.name === 'bw_configure_workpack') {
+          return {
+            structuredContent: {
+              status: 'ok',
+              sddConfig: {
+                contractVersion: '1.0',
+                adapter: 'openspec',
+                configured: true,
+                source: 'config',
+                builtinRoot: '.boundwright/workpacks/items',
+                autoSyncOpenspec: true,
+                openspecAvailable: true,
+                openspecRoot: true,
+                openspecConfigPath: 'openspec/config.yaml',
+                openspecGuidanceSynced: true,
+              },
+              workpacks: [],
+            },
+          };
+        }
+        throw new Error(`unexpected ${params.name}`);
+      },
+      async sendMessage() {
+        return {};
+      },
+    };
+    const mcp = new McpAppAdapter(
+      { ir: sampleIr, config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] } },
+      () => mcpClient,
+    );
+    await mcp.connect();
+    const dynMcp = mcp as unknown as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
+    assert.equal(typeof dynMcp.configureSdd, 'function');
+    await dynMcp.configureSdd({ adapter: 'openspec', syncOpenspec: true });
+    assert.equal(mcpCalls[1].name, 'bw_configure_workpack');
+    assert.equal(mcpCalls[1].arguments.workspace, '/repo/alpha');
+  });
 });

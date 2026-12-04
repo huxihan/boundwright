@@ -5,13 +5,15 @@ import {
   applyHostStyleVariables,
   type McpUiHostContext,
 } from '@modelcontextprotocol/ext-apps';
-import type { InspectorPayload, Workpack } from '../types';
+import type { InspectorPayload, SddConfig, Workpack, WorkpackAdapterInfo } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
 import { continueCommand } from '../presentation/workpack';
 import type {
   ArchiveWorkpackInput,
   ArchiveWorkpackResult,
   BlueprintRuntime,
+  ConfigureSddInput,
+  ConfigureSddResult,
   ConfirmWorkpackResult,
   CreateIntentInput,
   CreateIntentResult,
@@ -91,6 +93,8 @@ function fingerprintWorkpacks(workpacks: Workpack[] | undefined): string {
     workpacks.map((w) => [
       w.name,
       w.stage,
+      w.track,
+      w.escalatedToSpec,
       w.fixMode,
       w.resolution,
       w.archived,
@@ -119,6 +123,9 @@ function fingerprintWorkpacks(workpacks: Workpack[] | undefined): string {
       (w.evidence?.red || []).length,
       (w.evidence?.green || []).length,
       (w.evidence?.triggeredGuards || []).length,
+      w.benchmark?.latestValue,
+      w.hygiene?.netLines,
+      w.blindAudit?.status,
     ]),
   );
 }
@@ -180,6 +187,7 @@ export class McpAppAdapter implements BlueprintRuntime {
       ...bundle,
       workpacks,
       workpackAdapter: bundle.workpackAdapter || null,
+      sddConfig: bundle.sddConfig || this.fallbackPayload.workbench?.sddConfig || null,
       recentEvents: events,
       capabilities: {
         mode: 'mcp-app',
@@ -224,7 +232,14 @@ export class McpAppAdapter implements BlueprintRuntime {
         if (hydrated.gitSync) {
           this.emit({ type: 'git.changed', payload: hydrated.gitSync });
         }
-        this.emit({ type: 'workpack.updated', payload: { workpacks: hydrated.workpacks } });
+        this.emit({
+          type: 'workpack.updated',
+          payload: {
+            workpacks: hydrated.workpacks,
+            workpackAdapter: hydrated.workpackAdapter,
+            sddConfig: hydrated.sddConfig,
+          },
+        });
       }
     };
 
@@ -250,6 +265,7 @@ export class McpAppAdapter implements BlueprintRuntime {
       intents: [],
       workpacks: this.fallbackPayload.workbench?.workpacks || [],
       workpackAdapter: null,
+      sddConfig: this.fallbackPayload.workbench?.sddConfig || null,
       recentEvents: [],
       blueprintDiff: null,
       capabilities: {
@@ -320,7 +336,14 @@ export class McpAppAdapter implements BlueprintRuntime {
           const wpKey = fingerprintWorkpacks(state.workpacks);
           if (wpKey !== this.lastWorkpacksKey) {
             this.lastWorkpacksKey = wpKey;
-            this.emit({ type: 'workpack.updated', payload: { workpacks: state.workpacks } });
+            this.emit({
+              type: 'workpack.updated',
+              payload: {
+                workpacks: state.workpacks,
+                workpackAdapter: state.workpackAdapter,
+                sddConfig: state.sddConfig,
+              },
+            });
           }
         }
 
@@ -551,6 +574,37 @@ export class McpAppAdapter implements BlueprintRuntime {
       workpacks: parsed.workpacks,
       terminatedIntent: parsed.terminatedIntent,
       hasDirtyWorkspace: parsed.hasDirtyWorkspace,
+    };
+  }
+
+  async configureSdd(input: ConfigureSddInput): Promise<ConfigureSddResult> {
+    if (!this.app) {
+      throw new Error('MCP App 尚未连接宿主');
+    }
+    const res = await this.app.callServerTool({
+      name: 'bw_configure_workpack',
+      arguments: this.withWorkspace(input as unknown as Record<string, unknown>),
+    });
+    const parsed = extractToolJson<{
+      status?: string;
+      sddConfig?: SddConfig;
+      workpackAdapter?: WorkpackAdapterInfo;
+      syncedChanges?: string[];
+      workpacks?: Workpack[];
+      error?: string;
+    }>(res);
+    if (!parsed || parsed.error) {
+      throw new Error(parsed?.error || '更新 SDD 配置失败');
+    }
+    if (Array.isArray(parsed.workpacks)) {
+      this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
+    }
+    return {
+      status: parsed.status || 'ok',
+      sddConfig: parsed.sddConfig || null,
+      workpackAdapter: parsed.workpackAdapter || null,
+      syncedChanges: parsed.syncedChanges,
+      workpacks: parsed.workpacks,
     };
   }
 

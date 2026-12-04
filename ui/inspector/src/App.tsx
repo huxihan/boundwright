@@ -5,6 +5,7 @@ import type {
   InspectorPayload,
   LiveRunEvent,
   OrphanTodo,
+  SddConfig,
   Workpack,
   WorkpackAdapterInfo,
   WorkpackAttachmentInput,
@@ -15,6 +16,7 @@ import type {
 import {
   StaticHtmlAdapter,
   type BlueprintRuntime,
+  type ConfigureSddInput,
   type RuntimeCapabilities,
   type RuntimeStateBundle,
   type WorkspaceSummary,
@@ -56,6 +58,9 @@ export function App({
     () => initialPayload.workbench?.workpacks || [],
   );
   const [workpackAdapter, setWorkpackAdapter] = useState<WorkpackAdapterInfo | null>(null);
+  const [sddConfig, setSddConfig] = useState<SddConfig | null>(
+    () => initialPayload.workbench?.sddConfig || null,
+  );
   const [recentEvents, setRecentEvents] = useState<LiveRunEvent[]>([]);
   const [blueprintDiff, setBlueprintDiff] = useState<BlueprintDiff | null>(null);
   const [capabilities, setCapabilities] = useState<RuntimeCapabilities>(DEFAULT_CAPABILITIES);
@@ -77,6 +82,7 @@ export function App({
     setGitSync(bundle.gitSync);
     setWorkpacks(bundle.workpacks || bundle.payload?.workbench?.workpacks || []);
     setWorkpackAdapter(bundle.workpackAdapter || null);
+    setSddConfig(bundle.sddConfig || bundle.payload?.workbench?.sddConfig || null);
     setRecentEvents(bundle.recentEvents || []);
     setBlueprintDiff(bundle.blueprintDiff || null);
     setCapabilities(bundle.capabilities);
@@ -114,6 +120,7 @@ export function App({
         const fbBundle = await fallbackRt.connect();
         if (cancelled) return;
         setWorkpacks(fbBundle.workpacks || []);
+        setSddConfig(fbBundle.sddConfig || null);
         setCapabilities(fbBundle.capabilities);
       }
 
@@ -133,6 +140,12 @@ export function App({
         } else if (ev.type === 'workpack.updated') {
           if (Array.isArray(ev.payload.workpacks)) {
             setWorkpacks(ev.payload.workpacks);
+          }
+          if (ev.payload.workpackAdapter !== undefined) {
+            setWorkpackAdapter(ev.payload.workpackAdapter || null);
+          }
+          if (ev.payload.sddConfig !== undefined) {
+            setSddConfig(ev.payload.sddConfig || null);
           }
         } else if (ev.type === 'agent.progress') {
           setRecentEvents((prev) => {
@@ -289,6 +302,25 @@ export function App({
         workpack: res.workpack,
         hasDirtyWorkspace: res.hasDirtyWorkspace,
         terminatedIntent: res.terminatedIntent,
+        readOnly: res.readOnly,
+        command: res.command,
+        message: res.message,
+      };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  const handleConfigureSdd = async (input: ConfigureSddInput) => {
+    try {
+      const res = await activeRuntime.configureSdd(input);
+      if (res.sddConfig) setSddConfig(res.sddConfig);
+      if (res.workpackAdapter) setWorkpackAdapter(res.workpackAdapter);
+      if (Array.isArray(res.workpacks)) setWorkpacks(res.workpacks);
+      return {
+        sddConfig: res.sddConfig,
+        workpackAdapter: res.workpackAdapter,
+        syncedChanges: res.syncedChanges,
         readOnly: res.readOnly,
         command: res.command,
         message: res.message,
@@ -474,6 +506,7 @@ export function App({
             ir={ir}
             workpacks={workpacks}
             workpackAdapter={workpackAdapter}
+            sddConfig={sddConfig}
             selectedWorkpackName={selectedWorkpackName}
             gitSync={gitSync}
             recentEvents={recentEvents}
@@ -489,6 +522,7 @@ export function App({
             onUpdateWorkpackContext={handleUpdateWorkpackContext}
             onConfirmGate={handleConfirmGate}
             onArchiveWorkpack={handleArchiveWorkpack}
+            onConfigureSdd={handleConfigureSdd}
             onLaunchWorkpack={handleLaunchWorkpack}
             onSyncBranch={handleSyncBranch}
             onExportOfflineHtml={handleExportOfflineHtml}

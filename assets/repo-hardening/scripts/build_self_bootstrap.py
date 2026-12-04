@@ -204,6 +204,7 @@ MODULE_OWNERSHIP = {
             'assets/repo-hardening/scripts/coverage_ledger.py',
             'assets/repo-hardening/scripts/regression_router.py',
             'assets/repo-hardening/scripts/build_self_bootstrap.py',
+            'assets/repo-hardening/SKILL.md',
         ],
         public=[
             'assets/repo-hardening/scripts/hardening_cli.py',
@@ -238,6 +239,9 @@ MODULE_OWNERSHIP = {
             'assets/bw/playground/orders/service.py',
             'assets/bw/playground/shared/__init__.py',
             'assets/bw/playground/shared/db.py',
+            'docs/design/onboarding-and-distribution.md',
+            'assets/bw/SKILL.md',
+            'skills/bw/SKILL.md',
         ],
         public=[
             '_bw_build_backend.py',
@@ -285,6 +289,10 @@ UI_CONFIG_FILES = (
 )
 CONTROLLED_DESIGN_DOCS = (
     'docs/design/document-expression.md',
+    'docs/design/onboarding-and-distribution.md',
+    'assets/bw/SKILL.md',
+    'skills/bw/SKILL.md',
+    'assets/repo-hardening/SKILL.md',
 )
 UI_SOURCE_SUFFIXES = ('.ts', '.tsx', '.js', '.jsx', '.css')
 BLIND_SCAN_EXCLUDED_PARTS = frozenset({
@@ -545,7 +553,7 @@ def build_investigation_bundle(workspace: Path) -> dict:
     read_id_by_path = {}
     id_reg = ['investigation-self-1']
     total_read_bytes = 0
-    for idx, rel in enumerate(all_controlled + extra_configs + test_files, start=1):
+    for idx, rel in enumerate(dict.fromkeys(all_controlled + extra_configs + test_files), start=1):
         full = workspace / rel
         raw = full.read_bytes()
         total_read_bytes += len(raw)
@@ -1737,7 +1745,8 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
             'tests/repo-hardening/test_polyglot_static_gates.py '
             'tests/repo-hardening/test_ratchet.py '
             'tests/repo-hardening/test_coverage_ledger.py '
-            'tests/repo-hardening/test_router_and_cli.py'
+            'tests/repo-hardening/test_router_and_cli.py '
+            'tests/repo-hardening/test_hygiene_metrics_and_audit.py'
         ],
         'onboarding-and-distribution': ['python3 -m unittest discover -s tests/onboarding-and-distribution'],
         'issue-feedback': [

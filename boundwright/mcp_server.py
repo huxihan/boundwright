@@ -44,6 +44,8 @@ from .workpacks import (
     create_workpack,
     get_workpack,
     list_workpacks,
+    sdd_config,
+    update_sdd_config,
     update_workpack_context,
 )
 from .workspace_status import locate_latest_blueprint
@@ -78,6 +80,7 @@ def build_mcp_state_bundle(
         'intents': list_intents(ws),
         'workpacks': list_workpacks(ws, include_attachment_data=True),
         'workpackAdapter': adapter_status(ws),
+        'sddConfig': sdd_config(ws),
         'recentEvents': read_live_events(ws, limit=50),
         'blueprintDiff': None,
         'capabilities': {
@@ -278,7 +281,7 @@ def get_mcp_tools_manifest() -> list[dict]:
                 'properties': {
                     'workspace': {'type': 'string'},
                     'title': {'type': 'string'},
-                    'kind': {'type': 'string', 'enum': ['feature', 'fix', 'harden']},
+                    'kind': {'type': 'string', 'enum': ['feature', 'fix', 'harden', 'tune', 'refactor']},
                     'fixMode': {'type': 'string', 'enum': ['standard', 'escaped', 'post-hoc']},
                     'name': {'type': 'string'},
                     'origin': {
@@ -379,6 +382,33 @@ def get_mcp_tools_manifest() -> list[dict]:
                     'by': {'type': 'string'},
                 },
                 'required': ['name', 'resolution'],
+            },
+            '_meta': {
+                'ui': {'visibility': ['model', 'app']},
+            },
+        },
+        {
+            'name': 'bw_configure_workpack',
+            'title': '查看或更新工作区 SDD 配置与 OpenSpec 双向同步',
+            'description': '切换工作区 SDD 适配器（openspec / builtin）、配置内置承载目录、触发存量 openspec/changes/* 自动纳管或同步 openspec/config.yaml 筑界协作指引。',
+            'inputSchema': {
+                'type': 'object',
+                'properties': {
+                    'workspace': {'type': 'string'},
+                    'adapter': {'type': 'string', 'enum': ['openspec', 'builtin']},
+                    'root': {'type': 'string'},
+                    'autoSyncOpenspec': {'type': 'boolean'},
+                    'syncOpenspec': {'type': 'boolean'},
+                    'syncGuidance': {'type': 'boolean'},
+                    'roleModels': {
+                        'type': 'object',
+                        'properties': {
+                            'architect': {'type': 'string'},
+                            'executor': {'type': 'string'},
+                            'auditor': {'type': 'string'},
+                        },
+                    },
+                },
             },
             '_meta': {
                 'ui': {'visibility': ['model', 'app']},
@@ -683,6 +713,37 @@ class BoundwrightMcpDispatcher:
                     'terminatedIntent': bool(archived.get('terminatedIntent')),
                     'hasDirtyWorkspace': bool(archived.get('hasDirtyWorkspace')),
                 })
+            except WorkpackError as exc:
+                return _tool_err(str(exc), exc.details)
+
+        if name in ('bw_configure_workpack', 'bw_workpack_config'):
+            try:
+                has_mut = any(
+                    k in args
+                    for k in ('adapter', 'root', 'autoSyncOpenspec', 'syncOpenspec', 'syncGuidance', 'roleModels')
+                )
+                if has_mut:
+                    res = update_sdd_config(
+                        ws,
+                        adapter=args.get('adapter') if isinstance(args.get('adapter'), str) else None,
+                        root=args.get('root') if isinstance(args.get('root'), str) else None,
+                        auto_sync_openspec=args.get('autoSyncOpenspec') if isinstance(args.get('autoSyncOpenspec'), bool) else None,
+                        sync_openspec=bool(args.get('syncOpenspec')),
+                        sync_guidance=bool(args.get('syncGuidance')),
+                        role_models=args.get('roleModels') if isinstance(args.get('roleModels'), dict) else None,
+                        source='mcp',
+                    )
+                else:
+                    res = {
+                        'status': 'ok',
+                        'workspace': str(ws),
+                        'sddConfig': sdd_config(ws),
+                        'workpackAdapter': adapter_status(ws),
+                        'syncedChanges': [],
+                        'syncedWorkpacks': [],
+                        'guidance': None,
+                    }
+                return _tool_ok({**res, 'workpacks': list_workpacks(ws, include_attachment_data=True)})
             except WorkpackError as exc:
                 return _tool_err(str(exc), exc.details)
 

@@ -170,7 +170,7 @@ def _extract_scope_whitelist(scope_spec, module_ids=None, allow_hardening_dir=Tr
         raise HardeningError('无法识别的范围契约对象（需为 change-control-packet 或 hardening-manifest）')
 
     if allow_hardening_dir:
-        new_globs.add('.boundwright/hardening/**')
+        new_globs.update(('.boundwright/hardening/**', '.boundwright/**', 'openspec/**', '.agents/**'))
     return sorted(owned), sorted(new_globs), sorted(filter(None, set(black_box_modules)))
 
 
@@ -1363,3 +1363,359 @@ def tighten_ratchet(manifest, ratchet_baseline, workspace_root: Path, *, current
         updated['irDigest'] = digest(current_ir)
     updated['updatedAt'] = now()
     return updated, report['tightenable']
+
+
+HARDENING_MICRO_PRESCRIPTIONS = {
+    'l1-entangled-inline-branch': (
+        '【纠偏处方】L1 缠绕文件禁止直接叠加内联分支：请在同目录新建 `*_sprout.py` / `*_kernel.py` 纯函数承载新增判定，'
+        '原函数仅保留单次委托调用，不增加原文件控制流分支数。'
+    ),
+    'weak-assertion-stub': (
+        '【纠偏处方】禁止空测试桩或仅断言 `is not None` / `assert True`：请构造真实待测业务输入，'
+        '同时包含正向业务结果强断言与至少一条异常/非法边界拒绝断言。'
+    ),
+}
+
+_HYGIENE_CODE_EXTS = frozenset({
+    '.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.go', '.rs', '.java', '.kt', '.cs',
+})
+_HYGIENE_IGNORED_PREFIXES = (
+    '.boundwright/',
+    'openspec/',
+    'docs/',
+    '.agents/',
+    'skills/',
+    'node_modules/',
+)
+_DIFF_HUNK_RE = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@')
+
+
+def _is_hygiene_code_path(rel_path: str) -> bool:
+    norm = rel_path.strip('/')
+    if not norm or any(norm.startswith(p) for p in _HYGIENE_IGNORED_PREFIXES):
+        return False
+    if norm.endswith('inspector-template.html'):
+        return False
+    return PurePosixPath(norm).suffix.lower() in _HYGIENE_CODE_EXTS
+
+
+def _is_test_code_path(rel_path: str) -> bool:
+    norm = rel_path.strip('/')
+    name = PurePosixPath(norm).name.lower()
+    return (
+        norm.startswith('tests/')
+        or norm.startswith('test/')
+        or '/tests/' in norm
+        or '/__tests__/' in norm
+        or name.startswith('test_')
+        or name.endswith(('_test.py', '.test.ts', '.test.tsx', '.spec.ts', '.spec.tsx'))
+    )
+
+
+def _collect_diff_numstat_and_hunks(
+    root: Path,
+    *,
+    changed_files: list[str] | None = None,
+    base_ref: str | None = None,
+) -> tuple[int, int, list[str], dict[str, set[int] | None]]:
+    """采集本次变更的增删行数与修改行号集合（`None` 代表整文件新加或全文件扫描）。"""
+    explicit = [p.strip('/') for p in (changed_files or ()) if isinstance(p, str) and p.strip('/')]
+    if not (root / '.git').exists():
+        targets = [rel for rel in explicit if _is_hygiene_code_path(rel)]
+        added_total = 0
+        hunk_map: dict[str, set[int] | None] = {}
+        for rel in targets:
+            f = root / rel
+            if f.is_file():
+                added_total += len(f.read_text(encoding='utf-8', errors='replace').splitlines())
+                hunk_map[rel] = None
+        return added_total, 0, sorted(set(targets)), hunk_map
+
+    env = sandbox_git_env()
+    ref_args: list[str] = []
+    if base_ref:
+        ref_args.append(base_ref)
+    else:
+        hp = subprocess.run(['git', 'rev-parse', '--verify', 'HEAD'], cwd=root, env=env, capture_output=True, text=True)
+        if hp.returncode == 0:
+            ref_args.append('HEAD')
+
+    path_filter = ['--', *explicit] if explicit else []
+    numstat_proc = subprocess.run(
+        ['git', 'diff', '--numstat', '--no-renames', *ref_args, *path_filter],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    added_lines = 0
+    deleted_lines = 0
+    diff_files: set[str] = set()
+    if numstat_proc.returncode == 0:
+        for raw_ln in numstat_proc.stdout.splitlines():
+            parts = raw_ln.split('\t')
+            if len(parts) != 3:
+                continue
+            a_str, d_str, rel = parts[0].strip(), parts[1].strip(), parts[2].strip()
+            if not _is_hygiene_code_path(rel):
+                continue
+            diff_files.add(rel)
+            if a_str.isdigit():
+                added_lines += int(a_str)
+            if d_str.isdigit():
+                deleted_lines += int(d_str)
+
+    untracked_proc = subprocess.run(
+        ['git', 'ls-files', '--others', '--exclude-standard', *path_filter],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    untracked_set: set[str] = set()
+    if untracked_proc.returncode == 0:
+        for raw_ln in untracked_proc.stdout.splitlines():
+            rel = raw_ln.strip()
+            if _is_hygiene_code_path(rel):
+                untracked_set.add(rel)
+                diff_files.add(rel)
+                fpath = root / rel
+                if fpath.is_file():
+                    try:
+                        file_lines = fpath.read_text(encoding='utf-8', errors='replace').splitlines()
+                    except OSError:
+                        file_lines = []
+                    added_lines += len(file_lines)
+
+    hunks_by_file: dict[str, set[int] | None] = {u: None for u in untracked_set}
+    u0_proc = subprocess.run(
+        ['git', 'diff', '-U0', '--no-renames', *ref_args, *path_filter],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if u0_proc.returncode == 0:
+        cur_rel: str | None = None
+        for raw_ln in u0_proc.stdout.splitlines():
+            if raw_ln.startswith('+++ b/'):
+                cur_rel = raw_ln[6:].strip()
+                hunks_by_file.setdefault(cur_rel, set())
+            elif raw_ln.startswith('@@ ') and cur_rel:
+                m = _DIFF_HUNK_RE.match(raw_ln)
+                if m:
+                    start = int(m.group(1))
+                    count = int(m.group(2)) if m.group(2) is not None else 1
+                    line_set = hunks_by_file.get(cur_rel)
+                    if isinstance(line_set, set) and count > 0:
+                        line_set.update(range(start, start + count))
+
+    if explicit:
+        for rel in explicit:
+            diff_files.add(rel)
+            if rel not in hunks_by_file or hunks_by_file[rel] == set():
+                hunks_by_file[rel] = None
+
+    return added_lines, deleted_lines, sorted(diff_files), hunks_by_file
+
+
+def _node_touches_lines(node: ast.AST, line_set: set[int] | None) -> bool:
+    if line_set is None:
+        return True
+    if not line_set:
+        return False
+    start = getattr(node, 'lineno', 0) or 0
+    end = getattr(node, 'end_lineno', start) or start
+    return any(ln in line_set for ln in range(start, end + 1))
+
+
+def _is_swallowed_except_handler(handler: ast.ExceptHandler) -> bool:
+    if not handler.body:
+        return True
+    has_raise_or_log = False
+    for sub in ast.walk(handler):
+        if isinstance(sub, ast.Raise):
+            has_raise_or_log = True
+            break
+        if isinstance(sub, ast.Call):
+            fn = sub.func
+            fn_name = ''
+            if isinstance(fn, ast.Name):
+                fn_name = fn.id.lower()
+            elif isinstance(fn, ast.Attribute):
+                fn_name = fn.attr.lower()
+            if any(tok in fn_name for tok in ('log', 'warn', 'error', 'exception', 'print', 'write', 'append', 'record', 'report')):
+                has_raise_or_log = True
+                break
+    if has_raise_or_log:
+        return False
+    for stmt in handler.body:
+        if isinstance(stmt, ast.Pass):
+            continue
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
+            continue
+        return False
+    return True
+
+
+def _is_trivial_passthrough_wrapper(fn_node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    if fn_node.name.startswith('_') and fn_node.name.endswith('__'):
+        return False
+    if fn_node.decorator_list:
+        return False
+    body = list(fn_node.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return) or not isinstance(body[0].value, ast.Call):
+        return False
+    call = body[0].value
+    params = [a.arg for a in (*fn_node.args.posonlyargs, *fn_node.args.args)]
+    if params and params[0] in ('self', 'cls'):
+        return False
+    if fn_node.args.defaults or fn_node.args.kw_defaults or fn_node.args.kwonlyargs:
+        return False
+    if fn_node.args.vararg or fn_node.args.kwarg:
+        expected_star = fn_node.args.vararg.arg if fn_node.args.vararg else None
+        expected_kw = fn_node.args.kwarg.arg if fn_node.args.kwarg else None
+        star_args = [a.value.id for a in call.args if isinstance(a, ast.Starred) and isinstance(a.value, ast.Name)]
+        plain_args = [a.id for a in call.args if isinstance(a, ast.Name)]
+        kw_stars = [k.value.id for k in call.keywords if k.arg is None and isinstance(k.value, ast.Name)]
+        named_kws = [k for k in call.keywords if k.arg is not None]
+        if named_kws:
+            return False
+        if plain_args != params:
+            return False
+        if (expected_star and star_args != [expected_star]) or (not expected_star and star_args):
+            return False
+        if (expected_kw and kw_stars != [expected_kw]) or (not expected_kw and kw_stars):
+            return False
+        return bool(params or expected_star or expected_kw)
+    if not params or call.keywords or len(call.args) != len(params):
+        return False
+    return all(isinstance(arg, ast.Name) and arg.id == pname for arg, pname in zip(call.args, params))
+
+
+_CONTROL_NEST_NODES = (
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.Try,
+    ast.With,
+    ast.AsyncWith,
+)
+
+
+def _max_control_nesting(node: ast.AST, cur_depth: int = 0) -> int:
+    best = cur_depth
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        nxt = cur_depth + 1 if isinstance(child, _CONTROL_NEST_NODES) else cur_depth
+        best = max(best, _max_control_nesting(child, nxt))
+    return best
+
+
+def inspect_code_hygiene(
+    workspace_root: Path | str,
+    *,
+    changed_files: list[str] | None = None,
+    base_ref: str | None = None,
+) -> dict:
+    """零依赖代码净度（Unslop）静态体检：统计净增删行数，检测裸吞异常、单次透传冗余包装与深层控制流嵌套。"""
+    root = Path(workspace_root).resolve()
+    added_lines, deleted_lines, diff_files, hunks_by_file = _collect_diff_numstat_and_hunks(
+        root,
+        changed_files=changed_files,
+        base_ref=base_ref,
+    )
+    bare_except_count = 0
+    trivial_wrapper_count = 0
+    deep_nesting_count = 0
+    findings: list[dict] = []
+
+    for rel in diff_files:
+        if not _is_hygiene_code_path(rel):
+            continue
+        fpath = root / rel
+        if not fpath.is_file() or fpath.is_symlink():
+            continue
+        try:
+            src = fpath.read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            continue
+        line_set = hunks_by_file.get(rel)
+        suffix = PurePosixPath(rel).suffix.lower()
+        is_test = _is_test_code_path(rel)
+
+        if suffix == '.py':
+            try:
+                tree = ast.parse(src, filename=rel)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ExceptHandler) and _node_touches_lines(node, line_set):
+                    if _is_swallowed_except_handler(node):
+                        bare_except_count += 1
+                        findings.append({
+                            'kind': 'bare-swallowed-except',
+                            'severity': 'warning',
+                            'path': rel,
+                            'line': getattr(node, 'lineno', 1),
+                            'message': f'{rel}:{getattr(node, "lineno", 1)} 存在未记录且未重抛的空异常捕获分支',
+                        })
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _node_touches_lines(node, line_set):
+                    if not is_test and _is_trivial_passthrough_wrapper(node):
+                        trivial_wrapper_count += 1
+                        findings.append({
+                            'kind': 'trivial-passthrough-wrapper',
+                            'severity': 'info',
+                            'path': rel,
+                            'line': node.lineno,
+                            'symbol': node.name,
+                            'message': f'{rel}:{node.lineno} 函数 `{node.name}` 仅作单次原样参数透传，建议直接内联消除中间层',
+                        })
+                    max_depth = _max_control_nesting(node, 0)
+                    if max_depth >= 5:
+                        deep_nesting_count += 1
+                        findings.append({
+                            'kind': 'deep-control-nesting',
+                            'severity': 'info',
+                            'path': rel,
+                            'line': node.lineno,
+                            'symbol': node.name,
+                            'message': f'{rel}:{node.lineno} 函数 `{node.name}` 控制流嵌套深度达 {max_depth} 层，建议以卫语句早返回拍平',
+                        })
+        else:
+            for m in re.finditer(r'\bcatch\s*(?:\([^)]*\))?\s*\{\s*(?://[^\n]*\n|\s)*\}', src):
+                ln_no = src.count('\n', 0, m.start()) + 1
+                if line_set is None or ln_no in line_set:
+                    bare_except_count += 1
+                    findings.append({
+                        'kind': 'bare-swallowed-except',
+                        'severity': 'warning',
+                        'path': rel,
+                        'line': ln_no,
+                        'message': f'{rel}:{ln_no} 存在空 catch 吞异常块',
+                    })
+
+    net_lines = added_lines - deleted_lines
+    warnings: list[str] = []
+    if bare_except_count > 0:
+        warnings.append(f'检出 {bare_except_count} 处裸吞异常分支，请显式重抛或记录错误上下文')
+    if trivial_wrapper_count > 0:
+        warnings.append(f'发现 {trivial_wrapper_count} 个单次原样透传包装函数，建议收尾内联减法去噪')
+    if deep_nesting_count > 0:
+        warnings.append(f'发现 {deep_nesting_count} 处控制流深层嵌套（>=5 层），建议采用早返回卫语句简化')
+
+    return {
+        'addedLines': added_lines,
+        'deletedLines': deleted_lines,
+        'netLines': net_lines,
+        'bareExceptCount': bare_except_count,
+        'trivialWrapperCount': trivial_wrapper_count,
+        'deepNestingCount': deep_nesting_count,
+        'clean': bare_except_count == 0,
+        'findings': findings,
+        'warnings': warnings,
+    }

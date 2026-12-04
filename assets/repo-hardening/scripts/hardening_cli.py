@@ -44,10 +44,12 @@ from hardening_store import (  # noqa: E402
     verify_source_anchors_current,
 )
 from hardening_gates import (  # noqa: E402
+    HARDENING_MICRO_PRESCRIPTIONS,
     check_diff_scope,
     check_freshness_gates,
     check_ratchet,
     check_static_boundaries,
+    inspect_code_hygiene,
     tighten_ratchet,
 )
 from coverage_ledger import inspect_test_case, reconcile_coverage  # noqa: E402
@@ -520,12 +522,51 @@ def _staged_guard_commands_for_unhardened_workpack(ws: Path, wp_name: str, *, ex
     return ordered
 
 
+_METRIC_SPEC_RE = re.compile(r'^\s*([A-Za-z0-9_.\-/]+)\s*=\s*([+-]?\d+(?:\.\d+)?)\s*([A-Za-z0-9_/%]*)\s*$')
+
+
+def _parse_metric_specs(raw_metrics, wp_name: str | None) -> list[dict]:
+    items = [str(m).strip() for m in (raw_metrics or ()) if isinstance(m, str) and str(m).strip()]
+    if not items:
+        return []
+    if not wp_name:
+        raise HardeningError('使用 --metric 记录调优基准指标时必须同时指定 --workpack <name>')
+    parsed: list[dict] = []
+    stamp = now()
+    for raw in items:
+        m = _METRIC_SPEC_RE.match(raw)
+        if not m:
+            raise HardeningError(
+                f'非法的基准指标格式: {raw!r}（期望 <指标名>=<数值>[单位]，例如 p95_latency=72ms 或 qps=1800req/s）'
+            )
+        parsed.append(dict(
+            type='metric',
+            workpack=wp_name,
+            metricName=m.group(1),
+            value=float(m.group(2)),
+            unit=m.group(3) or '',
+            at=stamp,
+        ))
+    return parsed
+
+
 def cmd_record_run(args):
     ws = Path(args.workspace).resolve()
     wp_name = _validate_workpack_slug(getattr(args, 'workpack', None))
     hdir = _default_hardening_dir(ws, args.hardening_dir)
     is_hardened = (hdir / 'CURRENT.json').is_file()
     explicit_cmds = [c.strip() for c in (getattr(args, 'command', None) or ()) if isinstance(c, str) and c.strip()]
+    metric_records = _parse_metric_specs(getattr(args, 'metric', None), wp_name)
+
+    if metric_records and not explicit_cmds and not getattr(args, 'all_tiers', False) and not getattr(args, 'packet', None) and not getattr(args, 'changed', None):
+        _append_workpack_run_records(ws, metric_records)
+        print(json.dumps(dict(
+            status='recorded',
+            mode='metric',
+            workpack=wp_name,
+            metrics=metric_records,
+        ), ensure_ascii=False, indent=2))
+        raise SystemExit(0)
 
     if explicit_cmds or (wp_name and not is_hardened):
         active_guards = _collect_active_guards_for_lookup(ws)
@@ -619,6 +660,9 @@ def cmd_record_run(args):
                 executedCommands=len(new_receipts),
                 at=now(),
             ))
+            for mrec in metric_records:
+                mrec['regressionPassed'] = not any_failed
+                wp_records.append(mrec)
             _append_workpack_run_records(ws, wp_records)
         out_doc = dict(
             status='passed' if (not any_failed and bool(new_receipts)) else 'failed',
@@ -626,6 +670,8 @@ def cmd_record_run(args):
             executedCommands=len(new_receipts),
             receipts=new_receipts,
         )
+        if metric_records:
+            out_doc['metrics'] = metric_records
         if triggered_all:
             out_doc['triggeredGuards'] = triggered_all
         if wp_name:
@@ -757,6 +803,9 @@ def cmd_record_run(args):
             gateErrors=gate_errors,
             at=now(),
         ))
+        for mrec in metric_records:
+            mrec['regressionPassed'] = not overall_failed
+            wp_records.append(mrec)
         _append_workpack_run_records(ws, wp_records)
 
     out_payload = dict(
@@ -1405,6 +1454,7 @@ def register_hardening_subparsers(sub, *, handler=None):
     p_run.add_argument('--all-tiers', action='store_true', help='执行所有激活模块的静态检查与三层原生测试')
     p_run.add_argument('--workpack', help='将实跑回执与批次结果关联记录到指定工作包（写入 .boundwright/workpacks/runs.jsonl）')
     p_run.add_argument('--command', action='append', help='显式指定要实跑记录的宿主测试命令（可多次传入；适配红绿单测取证或未硬化工作区）')
+    p_run.add_argument('--metric', action='append', help='记录调优工作包基准指标（格式 <label>=<number>[unit]，可多次传入）')
     p_run.add_argument('--expected-revision', type=int, help='期望前置快照修订号')
     p_run.add_argument('--json', action='store_true', help='输出结构化 JSON')
     _bind(p_run, cmd_record_run)

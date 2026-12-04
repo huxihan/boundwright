@@ -634,11 +634,69 @@ export interface ModuleHardeningSummary {
   activeGuardCount?: number;
 }
 
-export type WorkpackKind = 'feature' | 'fix' | 'harden';
+export type WorkpackKind = 'feature' | 'fix' | 'harden' | 'tune' | 'refactor';
 export type WorkpackFixMode = 'standard' | 'escaped' | 'post-hoc';
+export type WorkpackTrack = 'standard' | 'escaped' | 'cohesive' | 'solidify';
 export type WorkpackStage = 'assess' | 'spec' | 'build' | 'verify' | 'done';
 export type WorkpackGateStatus = 'pending' | 'confirmed' | 'stale';
 export type WorkpackResolution = 'completed' | 'superseded' | 'cancelled';
+
+export interface WorkpackBenchmark {
+  metricName: string;
+  unit?: string;
+  direction?: 'higher' | 'lower';
+  baselineValue: number;
+  bestValue: number;
+  latestValue: number;
+  deltaPct: number;
+  rounds: number;
+  rollbacks: number;
+}
+
+export interface WorkpackHygiene {
+  addedLines: number;
+  deletedLines: number;
+  netLines: number;
+  bareExceptCount: number;
+  trivialWrapperCount: number;
+  deepNestingCount?: number;
+  clean: boolean;
+  warnings?: string[];
+}
+
+export interface WorkpackBlindAudit {
+  required: boolean;
+  status: 'pending' | 'passed' | 'blocked' | 'stale';
+  verdict?: 'passed' | 'blocked' | null;
+  digestCurrent?: boolean;
+  sourceDigest?: string | null;
+  scenarios: string[];
+  blockingFindings: string[];
+  summary?: string | null;
+  auditor?: string | null;
+  auditedAt?: string | null;
+}
+
+export interface SddRoleModels {
+  architect?: string;
+  executor?: string;
+  auditor?: string;
+}
+
+export interface SddConfig {
+  contractVersion: string;
+  adapter: 'openspec' | 'builtin';
+  configured: boolean;
+  source?: string;
+  builtinRoot: string;
+  autoSyncOpenspec: boolean;
+  openspecAvailable: boolean;
+  openspecRoot: boolean;
+  openspecConfigPath?: string | null;
+  openspecGuidanceSynced: boolean;
+  roleModels?: SddRoleModels;
+  recommendation?: string | Record<string, unknown> | null;
+}
 
 export interface WorkpackGate {
   confirmedAt: string;
@@ -703,6 +761,10 @@ export interface Workpack {
   title: string;
   kind: WorkpackKind;
   fixMode?: WorkpackFixMode | null;
+  track?: WorkpackTrack;
+  escalatedToSpec?: boolean;
+  escalationReason?: string | null;
+  forbidPublicEntries?: string[];
   adapter: 'openspec' | 'builtin';
   location: string;
   origin: WorkpackOrigin;
@@ -724,7 +786,12 @@ export interface Workpack {
     regression: 'passed' | 'failed' | 'none';
     failingTestIds?: string[];
     triggeredGuards?: WorkpackTriggeredGuard[];
+    benchmark?: WorkpackBenchmark | null;
   };
+  benchmark?: WorkpackBenchmark | null;
+  hygiene?: WorkpackHygiene | null;
+  requiresBlindAudit?: boolean;
+  blindAudit?: WorkpackBlindAudit | null;
   impactModuleIds: string[];
   confirmedRationale?: WorkpackConfirmedRationale[];
   assessSummary?: string;
@@ -746,11 +813,18 @@ export interface WorkpackAdapterInfo {
   selected: 'openspec' | 'builtin';
   configured?: boolean;
   openspecAvailable: boolean;
+  openspecRoot?: boolean;
+  source?: string;
+  builtinRoot?: string;
+  autoSyncOpenspec?: boolean;
+  openspecGuidanceSynced?: boolean;
+  roleModels?: SddRoleModels;
 }
 
 export interface WorkbenchPayload {
   hardening?: Record<string, ModuleHardeningSummary>;
   workpacks?: Workpack[];
+  sddConfig?: SddConfig | null;
 }
 
 export interface InspectorPayload {

@@ -58,6 +58,8 @@ from .workpacks import (
     create_workpack,
     get_workpack,
     list_workpacks,
+    sdd_config,
+    update_sdd_config,
     update_workpack_context,
     workpack_watch_signature,
 )
@@ -686,6 +688,7 @@ def export_offline_html(workspace_root: Path | str, output_path: Path | str | No
         include_attachment_data=True,
         max_inline_bytes=DEFAULT_OFFLINE_INLINE_MAX_BYTES,
     )
+    workbench['sddConfig'] = sdd_config(ws)
     export_payload = {**payload, 'workbench': workbench}
     html_bytes = render_clean_inspector_bytes(export_payload)
 
@@ -769,6 +772,7 @@ def render_live_index_html(state_bundle: dict, csrf_token: str) -> bytes:
             'capabilities': state_bundle['capabilities'],
             'workpacks': state_bundle['workpacks'],
             'workpackAdapter': state_bundle['workpackAdapter'],
+            'sddConfig': state_bundle['sddConfig'],
         },
     )
     marker = '<script type="application/json" id="statechart-ir-data">'
@@ -918,6 +922,7 @@ class BlueprintHub:
             'intents': list_intents(self.workspace),
             'workpacks': list_workpacks(self.workspace, include_attachment_data=True),
             'workpackAdapter': adapter_status(self.workspace),
+            'sddConfig': sdd_config(self.workspace),
             'recentEvents': read_live_events(self.workspace, limit=50),
             'blueprintDiff': self._last_diff,
             'capabilities': {
@@ -977,7 +982,11 @@ class BlueprintHub:
             self._last_workpack_sig = cur_wp_sig
             self.broadcast(
                 'workpack.updated',
-                {'workpacks': list_workpacks(self.workspace, include_attachment_data=True)},
+                {
+                    'workpacks': list_workpacks(self.workspace, include_attachment_data=True),
+                    'workpackAdapter': adapter_status(self.workspace),
+                    'sddConfig': sdd_config(self.workspace),
+                },
             )
 
     def start_background_monitors(self) -> None:
@@ -1086,6 +1095,17 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
 
         if path == '/api/state':
             self._send_json(HTTPStatus.OK, self.hub.get_state_bundle())
+            return
+
+        if path == '/api/workpacks/config':
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    'status': 'ok',
+                    'sddConfig': sdd_config(self.hub.workspace),
+                    'workpackAdapter': adapter_status(self.hub.workspace),
+                },
+            )
             return
 
         if path == '/api/events':
@@ -1230,6 +1250,27 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     {
                         'status': 'created',
                         'workpack': rich_wp,
+                        'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                    },
+                )
+                return
+
+            if path == '/api/workpacks/config':
+                res = update_sdd_config(
+                    self.hub.workspace,
+                    adapter=body.get('adapter') if isinstance(body.get('adapter'), str) else None,
+                    root=body.get('root') if isinstance(body.get('root'), str) else None,
+                    auto_sync_openspec=body.get('autoSyncOpenspec') if isinstance(body.get('autoSyncOpenspec'), bool) else None,
+                    sync_openspec=bool(body.get('syncOpenspec')),
+                    sync_guidance=bool(body.get('syncGuidance')),
+                    role_models=body.get('roleModels') if isinstance(body.get('roleModels'), dict) else None,
+                    source='ui',
+                )
+                self.hub.check_updates()
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        **res,
                         'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
                     },
                 )

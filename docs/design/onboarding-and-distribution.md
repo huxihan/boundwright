@@ -53,14 +53,14 @@
 
 [assets/bw/playground/](../../assets/bw/playground/PLAYGROUND.md) 提供纯标准库迷你电商订单与优惠券仓库模板（[orders/service.py](../../assets/bw/playground/orders/service.py)、[coupons/wallet.py](../../assets/bw/playground/coupons/wallet.py)、[shared/db.py](../../assets/bw/playground/shared/db.py)、[demo_cli.py](../../assets/bw/playground/demo_cli.py)），浓缩散装布尔状态、跨模块私有账本直写、已发货误取消 `DRIFT` 与网关超时悬空 `GAP`。`bw playground` 严格拒绝非空目标目录，确保绝不污染用户既有工程文件。
 
-### 2.6 可插拔工作包适配器（OpenSpec 推荐适配与零依赖内置模式）
+### 2.6 可插拔工作包适配器、SDD 配置器与 OpenSpec 防绕过双向桥接
 
-[boundwright/workpacks.py](../../boundwright/workpacks.py) 为新功能（`feature`）、偏差修复（`fix`）与模块硬化（`harden`）提供统一的四阶段 SDD + TDD 契约（「影响评估 → 规格设计 → 测试与施工 → 固化验收 → 已完成」）：
+[boundwright/workpacks.py](../../boundwright/workpacks.py) 为新功能（`feature`）、偏差修复（`fix`）、模块硬化（`harden`）以及契约不变的性能调优（`tune`）/内聚重构（`refactor`）提供统一的 SDD + TDD 工作包契约与按复杂度自适应的四轨道演进机制：
 
-- **双适配器解耦承载目录**：注册表固定在 `.boundwright/workpacks/registry.json` 原子维护门禁确认与内部执行边界引用（`executionRef`），而工作包文档由适配器读写：
-  - **OpenSpec 适配器（`openspec`）**：承载于 `openspec/changes/<name>/`，立项时调用 `openspec new change <name>`（归档后自动兼容 `openspec/changes/archive/*-<name>/`），将 `proposal.md`、`specs/**/spec.md` + `design.md`、`tasks.md` 映射为评估、规格与任务清单；
-  - **内置自由模式适配器（`builtin`）**：100% 零外部依赖，默认承载于 `.boundwright/workpacks/items/<name>/{brief.md, spec.md, tasks.md}`（不侵入业务源码树），支持通过 `.boundwright/config.json` 的 `workpack.root` 改为仓库可见相对目录以便随 PR 审阅。
-- **确定性门禁与红绿实跑闭环**：对规格文档执行行尾空白与换行规范化后的 SHA-256 摘要比对，规格确认后自动生成绑定影响模块 `owned` 允许路径的 `ActionIntent` 作为写前钩子边界；一旦规格文档再次被实质修改，门禁立即恢复为待确认并暂停施工。红绿证据由 `bw record-run --workpack <name>` 追加至 `.boundwright/workpacks/runs.jsonl`，仅在最小回归通过、生成新蓝图快照且 `blueprint_diff` 零回退时归档进入 `done`。
+- **双适配器解耦承载目录与可视化 SDD 配置器**：注册表固定在 `.boundwright/workpacks/registry.json` 原子维护门禁确认与内部执行边界引用（`executionRef`），工作区 SDD 配置集中维护于 `.boundwright/config.json` 的 `workpack` 段（含 `adapter`、`root`、`autoSyncOpenspec`、`openspecGuidanceSynced` 与 `roleModels`），并通过 `bw workpack config`、`GET/POST /api/workpacks/config`、MCP `bw_configure_workpack` 及演进看板顶栏配置器统一读写：
+  - **OpenSpec 适配器（`openspec`）**：承载于 `openspec/changes/<name>/`，立项时调用 `openspec new change <name>`（归档后自动兼容 `openspec/changes/archive/*-<name>/`），将 `proposal.md`、`specs/**/spec.md` + `design.md`、`tasks.md` 映射为评估、规格与任务清单；当 `autoSyncOpenspec` 开启（默认开启）时，`list_workpacks`、`bw status` 与 `bw serve` 自动幂等扫描 `openspec/changes/*`（含 `archive/`）将直接由 `/openspec-propose` 创建的变更纳管入看板，不覆盖已登记条目的门禁与实跑证据；同时支持通过 `bw workpack config --sync-guidance` 以 `# >>> boundwright-sdd-guidance >>>` 注释锚点向 `openspec/config.yaml` 非破坏性注入筑界托管协作规则；
+  - **内置自由模式适配器（`builtin`）**：100% 零外部依赖，默认承载于 `.boundwright/workpacks/items/<name>/{brief.md, spec.md, tasks.md}`（不侵入业务源码树），支持通过 `bw workpack config --root <dir>` 改为仓库可见相对目录以便随 PR 审阅。
+- **确定性门禁、防绕过守卫与红绿实跑闭环**：对规格文档执行行尾空白与换行规范化后的 SHA-256 摘要比对，规格确认后自动生成绑定影响模块 `owned` 允许路径的 `ActionIntent` 作为写前钩子边界；当工作区存在未确认门禁的活跃工作包或未确认的 OpenSpec 变更时，[boundwright/hook_runner.py](../../boundwright/hook_runner.py) 的 `PreToolUse` 钩子自动阻断绕过门禁直接写入业务源码的行为并附带可执行微处方。红绿证据由 `bw record-run --workpack <name>` 追加至 `.boundwright/workpacks/runs.jsonl`，仅在最小回归通过、生成新蓝图快照且 `blueprint_diff` 零回退时归档进入 `done`。
 - **推荐但不强制依赖**：`bw install` 与 `bw bootstrap` 通过 `--workpack-adapter auto|openspec|builtin` 选择并持久化工作区配置——交互终端提示推荐 OpenSpec 及安装指引供用户选择，非交互环境按 `openspec/` 根目录与 CLI 可用性自动选定并在结构化输出中附带推荐说明，绝不自动联网安装任何第三方规格框架，也绝不因未安装 OpenSpec 阻断任何命令。
 
 ## 3. 本仓自举与验证覆盖

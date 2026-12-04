@@ -48,8 +48,12 @@ from .workpacks import (
     complete_workpack,
     confirm_gate,
     create_workpack,
+    export_workpack_audit_packet,
     get_workpack,
     list_workpacks,
+    record_workpack_audit,
+    sdd_config,
+    update_sdd_config,
     update_workpack_context,
     workpack_status_line,
 )
@@ -353,10 +357,17 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
         if action == 'list':
             items = list_workpacks(ws)
             adp = adapter_status(ws)
+            sdd = sdd_config(ws)
             if as_json:
                 print(
                     json.dumps(
-                        {'status': 'ok', 'workspace': str(ws), 'workpackAdapter': adp, 'workpacks': items},
+                        {
+                            'status': 'ok',
+                            'workspace': str(ws),
+                            'workpackAdapter': adp,
+                            'sddConfig': sdd,
+                            'workpacks': items,
+                        },
                         ensure_ascii=False,
                         indent=2,
                     )
@@ -367,6 +378,59 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
                     print('暂无已立项工作包')
                 for item in items:
                     print('  ' + workpack_status_line(item))
+            return 0
+
+        if action == 'config':
+            role_models: dict[str, str] = {}
+            for rk, attr in (
+                ('architect', 'architect_model'),
+                ('executor', 'executor_model'),
+                ('auditor', 'auditor_model'),
+            ):
+                rv = getattr(args, attr, None)
+                if isinstance(rv, str) and rv.strip():
+                    role_models[rk] = rv.strip()
+            has_mutation = any([
+                getattr(args, 'adapter', None) is not None,
+                getattr(args, 'root', None) is not None,
+                getattr(args, 'auto_sync_openspec', None) is not None,
+                bool(getattr(args, 'sync_openspec', False)),
+                bool(getattr(args, 'sync_guidance', False)),
+                bool(role_models),
+            ])
+            if has_mutation:
+                res = update_sdd_config(
+                    ws,
+                    adapter=getattr(args, 'adapter', None),
+                    root=getattr(args, 'root', None),
+                    auto_sync_openspec=getattr(args, 'auto_sync_openspec', None),
+                    sync_openspec=bool(getattr(args, 'sync_openspec', False)),
+                    sync_guidance=bool(getattr(args, 'sync_guidance', False)),
+                    role_models=role_models or None,
+                    source='cli',
+                )
+            else:
+                res = {
+                    'status': 'ok',
+                    'workspace': str(ws),
+                    'sddConfig': sdd_config(ws),
+                    'workpackAdapter': adapter_status(ws),
+                    'syncedChanges': [],
+                    'syncedWorkpacks': [],
+                    'guidance': None,
+                }
+            if as_json:
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                sc = res['sddConfig']
+                print(f"SDD 适配器: {sc['adapter']} (来源: {sc['source']}, 工作区: {ws})")
+                print(f"  内置承载根目录: {sc['builtinRoot']}")
+                print(f"  OpenSpec 自动纳管: {'开启' if sc['autoSyncOpenspec'] else '关闭'}")
+                print(f"  OpenSpec 托管指引: {'已同步' if sc['openspecGuidanceSynced'] else '未同步'}")
+                if res.get('syncedChanges'):
+                    print(f"  本次新纳管变更: {', '.join(res['syncedChanges'])}")
+                if isinstance(res.get('guidance'), dict):
+                    print(f"  指引同步文件: {res['guidance']['configPath']}")
             return 0
 
         if action == 'show':
@@ -484,6 +548,50 @@ def _cmd_workpack(args: argparse.Namespace) -> int:
                 print(json.dumps({'status': 'completed', 'workpack': wp}, ensure_ascii=False, indent=2))
             else:
                 print('已完成验收归档: ' + workpack_status_line(wp))
+            return 0
+
+        if action == 'audit':
+            if getattr(args, 'export', None) is not None:
+                exp_arg = None if args.export == '__default__' else args.export
+                exp_res = export_workpack_audit_packet(ws, args.name, output_path=exp_arg)
+                if as_json:
+                    print(json.dumps(exp_res, ensure_ascii=False, indent=2))
+                else:
+                    print(f"已导出工作包增量盲审包: {exp_res['packetPath']} (变更文件 {exp_res['changedFileCount']} 个)")
+                return 0
+            if getattr(args, 'verdict', None):
+                wp = record_workpack_audit(
+                    ws,
+                    args.name,
+                    verdict=args.verdict,
+                    scenarios=getattr(args, 'scenario', None),
+                    blocking_findings=getattr(args, 'finding', None),
+                    summary=getattr(args, 'summary', None),
+                    auditor=getattr(args, 'auditor', None),
+                )
+                if as_json:
+                    print(json.dumps({'status': 'recorded', 'workpack': wp}, ensure_ascii=False, indent=2))
+                else:
+                    ba = wp.get('blindAudit') or {}
+                    print(f"已登记独立盲审回执 ({ba.get('status')}): " + workpack_status_line(wp))
+                return 0
+            wp = get_workpack(ws, args.name)
+            if as_json:
+                print(
+                    json.dumps(
+                        {
+                            'status': 'ok',
+                            'workpack': wp['name'],
+                            'requiresBlindAudit': wp.get('requiresBlindAudit'),
+                            'blindAudit': wp.get('blindAudit'),
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            else:
+                ba = wp.get('blindAudit')
+                print(f"工作包 {wp['name']} 盲审状态: {(ba or {}).get('status') or '无需盲审'}")
             return 0
     except WorkpackError as exc:
         err_payload = {'status': 'error', 'code': exc.code, 'error': str(exc), **exc.details}
@@ -735,7 +843,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_boot.set_defaults(handler=_cmd_bootstrap)
 
-    p_wp = sub.add_parser('workpack', help='管理 SDD + TDD 四阶段工作包（list / show / new / context / confirm / complete / archive）')
+    p_wp = sub.add_parser(
+        'workpack',
+        help='管理 SDD + TDD 工作包与轨道演进（list / show / config / new / context / confirm / complete / archive）',
+    )
     p_wp.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
     p_wp.add_argument('--json', action='store_true', help='输出结构化 JSON')
     wp_sub = p_wp.add_subparsers(dest='workpack_action', required=True)
@@ -744,14 +855,37 @@ def build_parser() -> argparse.ArgumentParser:
     wp_ls.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
     wp_ls.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
+    wp_cfg = wp_sub.add_parser('config', help='查看或配置工作区 SDD 适配器、OpenSpec 自动纳管与协作指引同步')
+    wp_cfg.add_argument('--adapter', choices=WORKPACK_ADAPTERS, help='切换工作区工作包适配器：openspec / builtin')
+    wp_cfg.add_argument('--root', help='配置内置工作包承载相对根目录（如 .boundwright/workpacks/items）')
+    wp_cfg.add_argument(
+        '--auto-sync-openspec',
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help='开启或关闭 openspec/changes/* 自动幂等纳管（默认开启）',
+    )
+    wp_cfg.add_argument('--sync-openspec', action='store_true', help='立即扫描并幂等纳管存量 openspec/changes/* 变更')
+    wp_cfg.add_argument(
+        '--sync-guidance',
+        '--inject-guidance',
+        dest='sync_guidance',
+        action='store_true',
+        help='向 openspec/config.yaml 非破坏性注入筑界托管协作指引',
+    )
+    wp_cfg.add_argument('--architect-model', help='可选：评估/规格架构子代理推荐模型（如 inherit / pro）')
+    wp_cfg.add_argument('--executor-model', help='可选：测试与施工执行子代理推荐模型（如 flash / inherit）')
+    wp_cfg.add_argument('--auditor-model', help='可选：无上下文独立盲审子代理推荐模型（如 inherit / pro）')
+    wp_cfg.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_cfg.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
     wp_show = wp_sub.add_parser('show', help='查看单个工作包的阶段、门禁、任务进度与证据详情')
     wp_show.add_argument('name', help='工作包名称（slug）')
     wp_show.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
     wp_show.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
-    wp_new = wp_sub.add_parser('new', help='立项新功能、偏差修复或模块硬化工作包')
+    wp_new = wp_sub.add_parser('new', help='立项新功能、偏差修复、模块硬化、性能调优或内聚重构工作包')
     wp_new.add_argument('--title', required=True, help='工作包面向人的标题')
-    wp_new.add_argument('--kind', choices=WORKPACK_KINDS, required=True, help='工作包类型：feature / fix / harden')
+    wp_new.add_argument('--kind', choices=WORKPACK_KINDS, required=True, help='工作包类型：feature / fix / harden / tune / refactor')
     wp_new_mode = wp_new.add_mutually_exclusive_group()
     wp_new_mode.add_argument('--escaped', action='store_true', help='将 fix 工作包标记为真实场景漏测（启用单次确认快车道与资产入账校验）')
     wp_new_mode.add_argument('--post-hoc', action='store_true', help='将 fix 工作包标记为热修事后补录（免除前置红灯要求）')
@@ -789,6 +923,23 @@ def build_parser() -> argparse.ArgumentParser:
     wp_done.add_argument('name', help='工作包名称')
     wp_done.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
     wp_done.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    wp_aud = wp_sub.add_parser('audit', help='导出高危工作包增量独立盲审包或登记盲审挑刺回执')
+    wp_aud.add_argument('name', help='工作包名称')
+    wp_aud.add_argument(
+        '--export',
+        nargs='?',
+        const='__default__',
+        default=None,
+        help='导出无上下文增量盲审包 JSON（可选指定输出目录或文件路径）',
+    )
+    wp_aud.add_argument('--verdict', choices=('passed', 'blocked'), help='登记独立盲审结论：passed / blocked')
+    wp_aud.add_argument('--scenario', action='append', help='独立核验的边界挑刺场景说明（可多次传入）')
+    wp_aud.add_argument('--finding', action='append', help='盲审检出的未覆盖漏洞或阻塞问题（可多次传入）')
+    wp_aud.add_argument('--summary', help='盲审结论一句话摘要')
+    wp_aud.add_argument('--auditor', help='独立审阅代理标识（默认 independent-auditor）')
+    wp_aud.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    wp_aud.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     wp_arch = wp_sub.add_parser('archive', help='将未走完正式验收的工作包合并并入已有工作包或填写原因直接关闭归档')
     wp_arch.add_argument('name', help='待归档工作包名称')

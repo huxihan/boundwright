@@ -1,10 +1,12 @@
-import type { InspectorPayload, Workpack } from '../types';
+import type { InspectorPayload, SddConfig, Workpack, WorkpackAdapterInfo } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
 import { continueCommand } from '../presentation/workpack';
 import type {
   ArchiveWorkpackInput,
   ArchiveWorkpackResult,
   BlueprintRuntime,
+  ConfigureSddInput,
+  ConfigureSddResult,
   ConfirmWorkpackResult,
   CreateIntentInput,
   CreateIntentResult,
@@ -59,6 +61,7 @@ export class LiveServiceAdapter implements BlueprintRuntime {
           ? state.workpacks
           : this.fallbackPayload.workbench?.workpacks || [],
         workpackAdapter: state.workpackAdapter || null,
+        sddConfig: state.sddConfig || this.fallbackPayload.workbench?.sddConfig || null,
         capabilities: {
           mode: 'live',
           canLaunchConversation: Boolean(state.capabilities?.canLaunchConversation),
@@ -77,6 +80,7 @@ export class LiveServiceAdapter implements BlueprintRuntime {
           ? init!.workpacks
           : this.fallbackPayload.workbench?.workpacks || [],
         workpackAdapter: init?.workpackAdapter || null,
+        sddConfig: init?.sddConfig || this.fallbackPayload.workbench?.sddConfig || null,
         recentEvents: init?.recentEvents || [],
         blueprintDiff: init?.blueprintDiff || null,
         capabilities: {
@@ -197,6 +201,26 @@ export class LiveServiceAdapter implements BlueprintRuntime {
       workpacks: res.workpacks,
       terminatedIntent: res.terminatedIntent,
       hasDirtyWorkspace: res.hasDirtyWorkspace,
+    };
+  }
+
+  async configureSdd(input: ConfigureSddInput): Promise<ConfigureSddResult> {
+    const res = await this.bridge.request<{
+      status?: string;
+      sddConfig?: SddConfig;
+      workpackAdapter?: WorkpackAdapterInfo;
+      syncedChanges?: string[];
+      workpacks?: Workpack[];
+    }>('/api/workpacks/config', {
+      method: 'POST',
+      body: input,
+    });
+    return {
+      status: res.status || 'ok',
+      sddConfig: res.sddConfig || null,
+      workpackAdapter: res.workpackAdapter || null,
+      syncedChanges: res.syncedChanges,
+      workpacks: res.workpacks,
     };
   }
 

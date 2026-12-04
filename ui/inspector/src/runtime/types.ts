@@ -5,6 +5,8 @@ import type {
   GitSyncState,
   InspectorPayload,
   LiveRunEvent,
+  SddConfig,
+  SddRoleModels,
   Workpack,
   WorkpackAdapterInfo,
   WorkpackAttachmentInput,
@@ -42,6 +44,7 @@ export interface RuntimeStateBundle {
   intents: ActionIntent[];
   workpacks: Workpack[];
   workpackAdapter?: WorkpackAdapterInfo | null;
+  sddConfig?: SddConfig | null;
   recentEvents: LiveRunEvent[];
   blueprintDiff: BlueprintDiff | null;
   capabilities: RuntimeCapabilities;
@@ -156,6 +159,26 @@ export interface LaunchRationaleResult {
   readOnly?: boolean;
 }
 
+export interface ConfigureSddInput {
+  adapter?: 'openspec' | 'builtin';
+  root?: string;
+  autoSyncOpenspec?: boolean;
+  syncOpenspec?: boolean;
+  syncGuidance?: boolean;
+  roleModels?: SddRoleModels;
+}
+
+export interface ConfigureSddResult {
+  status: string;
+  sddConfig?: SddConfig | null;
+  workpackAdapter?: WorkpackAdapterInfo | null;
+  syncedChanges?: string[];
+  workpacks?: Workpack[];
+  readOnly?: boolean;
+  command?: string;
+  message?: string;
+}
+
 export type RuntimeStreamEvent =
   | { type: 'connected'; payload: { workspace?: string; gitSync?: GitSyncState } }
   | {
@@ -174,7 +197,11 @@ export type RuntimeStreamEvent =
     }
   | {
       type: 'workpack.updated';
-      payload: { workpacks: Workpack[] };
+      payload: {
+        workpacks: Workpack[];
+        workpackAdapter?: WorkpackAdapterInfo | null;
+        sddConfig?: SddConfig | null;
+      };
     }
   | {
       type: 'workspace.changed';
@@ -212,6 +239,7 @@ export interface BlueprintRuntime {
   ): Promise<UpdateWorkpackContextResult>;
   confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult>;
   archiveWorkpack(name: string, input: ArchiveWorkpackInput): Promise<ArchiveWorkpackResult>;
+  configureSdd(input: ConfigureSddInput): Promise<ConfigureSddResult>;
   launchWorkpack(name: string, customPrompt?: string): Promise<LaunchWorkpackResult>;
   launchRationaleAlignment(moduleIds?: string[]): Promise<LaunchRationaleResult>;
   syncBranch(): Promise<RuntimeStateBundle | null>;

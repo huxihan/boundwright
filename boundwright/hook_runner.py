@@ -28,7 +28,14 @@ from .git_watcher import (
 )
 from .intent_store import append_live_event, intents_dir
 from .paths import ensure_module_scripts_on_path
-from .workpacks import WorkpackError, builtin_root, get_workpack
+from .workpacks import (
+    WorkpackError,
+    builtin_root,
+    escalate_workpack_to_spec,
+    get_workpack,
+    list_workpacks,
+    sync_openspec_changes,
+)
 
 PATH_ARG_KEYS = (
     'Path',
@@ -78,6 +85,55 @@ ALLOWED_NON_CODE_PREFIXES = (
     'skills/',
 )
 MUTATION_INTENT_KINDS = frozenset({'implement-solutions', 'approve-and-harden'})
+
+HOOK_MICRO_PRESCRIPTIONS: dict[str, str] = {
+    'l0-protected-zone': (
+        '【纠偏处方】\n'
+        '1. 保持 L0 黑盒保护区文件零改动，仅在授权模块内通过防腐层/适配器交互；\n'
+        '2. 若确需解封该模块，请先由负责人在蓝图把关台将其治理挡位从 L0 调整为 L1–L3；\n'
+        '3. 严禁擅自调用 `bw workpack new` 裂变新工作包，请在当前工作包原地补充范围并重确认门禁：{confirm_cmd}'
+    ),
+    'unconfirmed-workpack-gate': (
+        '【纠偏处方】\n'
+        '1. 禁止绕过未确认门禁的工作包 / OpenSpec 变更直接修改业务源码（允许先编辑提案与规格文档）；\n'
+        '2. 请补全评估与规格文档后，引导负责人在演进看板点击确认，或依次执行：\n'
+        '   `bw workpack confirm {workpack} --gate scope --workspace .`\n'
+        '   `bw workpack confirm {workpack} --gate spec --workspace .`（漏测快修仅需 `--gate scope`）；\n'
+        '3. 门禁确认激活施工白名单后再修改源码并运行 `bw record-run --workspace . --workpack {workpack}`。'
+    ),
+    'cohesive-public-entry-escalation': (
+        '【纠偏处方】\n'
+        '1. 内聚演进轨（tune / refactor）仅允许修改单模块私有实现，严禁直改公开交接入口（publicEntryPaths）或跨模块路径；\n'
+        '2. 系统已将工作包 `{workpack}` 自动升挡挂起至 `spec` 待确认阶段；\n'
+        '3. 若无需改公开签名，请将逻辑收敛于模块私有实现文件；若确需变更公开契约，请补全规格文档并确认升挡：\n'
+        '   `bw workpack confirm {workpack} --gate spec --workspace .`'
+    ),
+    'active-intent-whitelist': (
+        '【纠偏处方】\n'
+        '1. 严禁跨范围顺手修改其他模块源码，也严禁调用 `bw workpack new` 裂变新工作包；\n'
+        '2. 若属授权模块内新增纯逻辑，可在同目录新建 `*_kernel.*` / `*_sprout.*` / `*_policy.*` 纯核文件；\n'
+        '3. 若确需修改关联模块，请在当前工作包评估与规格中原地增补模块 ID 并重新确认门禁：{confirm_cmd}'
+    ),
+    'manifest-default-deny': (
+        '【纠偏处方】\n'
+        '1. 当前工作区已启用默认拒绝（Default-Deny）硬化白名单，禁止写入未纳管路径；\n'
+        '2. 请仅在受控模块 `ownedPaths` 内编辑，或按允许新建模式（如 `*_kernel.*` / `*_sprout.*`）新增纯核文件；\n'
+        '3. 若需引入全新业务模块，请先通过 `/bw` 将其纳入理解模型、蓝图与硬化清单。'
+    ),
+}
+
+
+def format_hook_prescription(layer: str, *, workpack: str | None = None, intent_id: str | None = None) -> str:
+    tpl = HOOK_MICRO_PRESCRIPTIONS.get(layer)
+    if not tpl:
+        return ''
+    wp = workpack or '<workpack-name>'
+    confirm_cmd = (
+        f'`bw workpack confirm {workpack} --gate spec --workspace .`'
+        if workpack
+        else (f'`bw apply {intent_id} --complete --workspace .`' if intent_id else '`bw workpack list --workspace .`')
+    )
+    return '\n' + tpl.format(workpack=wp, confirm_cmd=confirm_cmd)
 
 
 def _extract_workspace(hook_input: dict, explicit_ws: str | None = None) -> Path:
@@ -270,6 +326,17 @@ def evaluate_hook_event(
         if not rel_paths or tool_name in READ_ONLY_TOOL_NAMES:
             return {'decision': 'allow'}
 
+        try:
+            sync_openspec_changes(ws)
+        except (WorkpackError, OSError) as sync_exc:
+            append_live_event(
+                ws,
+                'hook.warn',
+                step='pre-tool-openspec-sync-warning',
+                status='warning',
+                summary=f'OpenSpec 写前自动扫描跳过：{sync_exc}',
+            )
+
         git_state = probe_git_state(ws)
         running_intent = _find_running_mutation_intent(ws, git_state['branch'])
         running_intent_id = str(running_intent.get('intentId') or '') or None if running_intent else None
@@ -294,6 +361,11 @@ def evaluate_hook_event(
             reason = (
                 f"Boundwright L0 黑盒保护禁区拦截：禁止写入受保护路径 {', '.join(v_list)}{mod_desc}{wp_note}。"
                 '该范围当前处于 L0 暂缓改造封禁状态，请仅在授权模块白名单内施工，或先由负责人在蓝图中调整治理挡位并在当前工作包增补影响范围。'
+                + format_hook_prescription(
+                    'l0-protected-zone',
+                    workpack=running_wp_name if isinstance(running_wp_name, str) else None,
+                    intent_id=running_intent_id,
+                )
             )
             append_live_event(
                 ws,
@@ -319,7 +391,8 @@ def evaluate_hook_event(
             intent_id = str(running_intent.get('intentId') or 'ACT-????')
             target_mods = [str(m) for m in (running_intent.get('targetModules') or ()) if m]
             intent_allowed = [str(p) for p in (running_intent.get('allowedPaths') or ()) if p]
-            wp_name = (running_intent.get('payload') or {}).get('workpack')
+            intent_payload = running_intent.get('payload') if isinstance(running_intent.get('payload'), dict) else {}
+            wp_name = intent_payload.get('workpack')
             if isinstance(wp_name, str) and wp_name:
                 try:
                     wp_view = get_workpack(ws, wp_name)
@@ -332,6 +405,7 @@ def evaluate_hook_event(
                         reason = (
                             f"Boundwright 工作包门禁暂停施工：工作包 {wp_name} 当前处于「{wp_view.get('stage')}」阶段"
                             f"（{'；'.join(wp_view.get('blockers') or ())}），请先确认规格后再修改代码路径 {', '.join(nd_list)}。"
+                            + format_hook_prescription('unconfirmed-workpack-gate', workpack=wp_name)
                         )
                         append_live_event(
                             ws,
@@ -351,6 +425,69 @@ def evaluate_hook_event(
             glob_matcher = None
             if h_manifest is not None and target_mods:
                 mod_owned, mod_new_globs, glob_matcher = _extract_hardening_whitelist(h_manifest, module_ids=target_mods)
+
+            # 内聚演进轨（cohesive）：严锁单模块私有实现，一旦触碰 publicEntryPaths 或跨模块路径立即拦截并自动升挡至 spec
+            if intent_payload.get('track') == 'cohesive':
+                forbid_pub = {str(p) for p in (intent_payload.get('forbidPublicEntries') or ()) if p}
+                if h_manifest is not None and target_mods:
+                    tmod_set = set(target_mods)
+                    for m_entry in h_manifest.get('modules', ()):
+                        if isinstance(m_entry, dict) and m_entry.get('moduleId') in tmod_set:
+                            forbid_pub.update(str(p) for p in (m_entry.get('publicEntryPaths') or ()) if p)
+                private_owned = mod_owned - forbid_pub
+                cohesive_escalated_paths: list[str] = []
+                for rel in rel_paths:
+                    if _is_engineering_doc_or_config_path(rel, ws) or _is_test_tree_path(rel):
+                        continue
+                    if any(_matches_path_or_prefix(rel, fp) for fp in forbid_pub):
+                        cohesive_escalated_paths.append(rel)
+                        continue
+                    if any(_matches_path_or_prefix(rel, ap) for ap in intent_allowed):
+                        continue
+                    if rel in private_owned or (glob_matcher is not None and glob_matcher(rel, mod_new_globs)):
+                        continue
+                    if _matches_sprout_or_test_for_dirs(rel, intent_allowed or sorted(private_owned)):
+                        continue
+                    cohesive_escalated_paths.append(rel)
+
+                if cohesive_escalated_paths:
+                    esc_list = sorted(set(cohesive_escalated_paths))
+                    esc_err_note = ''
+                    if isinstance(wp_name, str) and wp_name:
+                        try:
+                            escalate_workpack_to_spec(
+                                ws,
+                                wp_name,
+                                triggered_paths=esc_list,
+                                reason=f"施工触碰公开交接入口或跨模块路径：{', '.join(esc_list)}",
+                            )
+                        except WorkpackError as esc_exc:
+                            esc_err_note = f'（升挡写盘提示：{esc_exc}）'
+                    reason = (
+                        f"Boundwright 内聚演进轨越界自动升挡拦截：工作包 {wp_name or intent_id} 尝试修改公开交接入口或跨模块路径 "
+                        f"{', '.join(esc_list)}，已自动暂停并升挡回「规格待确认（spec）」阶段。{esc_err_note}"
+                        + format_hook_prescription(
+                            'cohesive-public-entry-escalation',
+                            workpack=wp_name if isinstance(wp_name, str) else None,
+                            intent_id=intent_id,
+                        )
+                    )
+                    append_live_event(
+                        ws,
+                        'hook.blocked',
+                        intent_id=intent_id,
+                        module_ids=sorted(set(target_mods)),
+                        paths=esc_list,
+                        step='pre-tool-cohesive-escalated',
+                        status='blocked',
+                        summary=f'内聚演进轨触碰公开入口自动升挡：{", ".join(esc_list)}',
+                        extra={
+                            'toolName': tool_name,
+                            'layer': 'cohesive-public-entry-escalation',
+                            **({'workpack': wp_name} if isinstance(wp_name, str) and wp_name else {}),
+                        },
+                    )
+                    return {'decision': 'deny', 'reason': reason}
 
             intent_oot: list[str] = []
             intent_oot_mods: set[str] = set()
@@ -385,6 +522,11 @@ def evaluate_hook_event(
                 reason = (
                     f"Boundwright 激活意图单范围门禁拦截：当前分支正在执行意图单 {intent_id}（授权范围：{scope_label}），"
                     f"禁止跨范围顺手写入 {', '.join(oot_list)}。{tail_guidance}"
+                    + format_hook_prescription(
+                        'active-intent-whitelist',
+                        workpack=wp_name if isinstance(wp_name, str) else None,
+                        intent_id=intent_id,
+                    )
                 )
                 append_live_event(
                     ws,
@@ -402,6 +544,61 @@ def evaluate_hook_event(
                     },
                 )
                 return {'decision': 'deny', 'reason': reason}
+
+        # 第 2.5 层：无激活施工意图单时，拦截绕过未确认门禁的活跃工作包（含直接通过 OpenSpec 创建的变更）写入源码
+        if running_intent is None:
+            non_doc_targets = [rel for rel in rel_paths if not _is_engineering_doc_or_config_path(rel, ws)]
+            if non_doc_targets:
+                target_file_mods: set[str] = set()
+                for rel in non_doc_targets:
+                    for ctrl_path, mods in path_to_mods.items():
+                        if _matches_path_or_prefix(rel, ctrl_path):
+                            target_file_mods.update(mods)
+                    if h_manifest is not None:
+                        for m_entry in h_manifest.get('modules', ()):
+                            if not isinstance(m_entry, dict) or not m_entry.get('moduleId'):
+                                continue
+                            m_paths = (
+                                *(m_entry.get('ownedPaths') or ()),
+                                *(m_entry.get('pureKernelPaths') or ()),
+                                *(m_entry.get('entangledPaths') or ()),
+                            )
+                            if any(_matches_path_or_prefix(rel, mp) for mp in m_paths if mp):
+                                target_file_mods.add(str(m_entry['moduleId']))
+
+                unconfirmed_wps = [
+                    w
+                    for w in list_workpacks(ws)
+                    if not w.get('archived') and w.get('stage') in ('assess', 'spec')
+                ]
+                blocking_wp = None
+                for cand_wp in unconfirmed_wps:
+                    wp_mods = set(cand_wp.get('impactModuleIds') or ())
+                    if target_file_mods and (wp_mods & target_file_mods):
+                        blocking_wp = cand_wp
+                        break
+                if blocking_wp is None and unconfirmed_wps:
+                    blocking_wp = max(unconfirmed_wps, key=lambda w: str(w.get('updatedAt') or ''))
+                if blocking_wp is not None:
+                    b_name = str(blocking_wp['name'])
+                    b_stage = str(blocking_wp.get('stage') or 'assess')
+                    nd_sorted = sorted(set(non_doc_targets))
+                    reason = (
+                        f"Boundwright 未确认工作包防绕过门禁拦截：检测到活跃工作包 `{b_name}` 当前处于「{b_stage}」待确认阶段"
+                        f"（{'；'.join(blocking_wp.get('blockers') or ())}），禁止跳过门禁直接修改业务代码 {', '.join(nd_sorted)}。"
+                        + format_hook_prescription('unconfirmed-workpack-gate', workpack=b_name)
+                    )
+                    append_live_event(
+                        ws,
+                        'hook.blocked',
+                        module_ids=sorted(target_file_mods or set(blocking_wp.get('impactModuleIds') or ())),
+                        paths=nd_sorted,
+                        step='pre-tool-unconfirmed-workpack-blocked',
+                        status='blocked',
+                        summary=f'拦截绕过未确认工作包 {b_name} 直接写入源码：{", ".join(nd_sorted)}',
+                        extra={'toolName': tool_name, 'layer': 'unconfirmed-workpack-gate', 'workpack': b_name},
+                    )
+                    return {'decision': 'deny', 'reason': reason}
 
         # 第三层：工作区存在已生效 hardening-manifest.json 时（含无 L0 黑盒模块工作区），执行全局 Default-Deny 白名单守卫
         if h_manifest is not None:
@@ -422,6 +619,7 @@ def evaluate_hook_event(
                     f"Boundwright 默认拒绝（Default-Deny）白名单门禁拦截：路径 {', '.join(u_list)} "
                     '不在已硬化受控模块归属白名单（ownedPaths）内，亦不匹配允许新建模式（allowedNewFileGlobs）。'
                     '请仅在已纳管模块内编辑或按治理处方新建 Sprout/纯核文件，若新增正式模块请先纳入理解模型与硬化清单。'
+                    + format_hook_prescription('manifest-default-deny')
                 )
                 append_live_event(
                     ws,
