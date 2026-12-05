@@ -21,6 +21,7 @@ import queue
 import secrets
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import threading
@@ -1373,6 +1374,21 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.NOT_FOUND, {'error': f'未知接口路径: {path}'})
 
 
+class _LoopbackThreadingHTTPServer(ThreadingHTTPServer):
+    """本机回环专用 HTTPServer：跳过 `HTTPServer.server_bind` 中的 `socket.getfqdn` 反向 DNS 查询，避免云端 macOS Runner 阻塞超时。"""
+
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host or '127.0.0.1')
+        self.server_port = int(port)
+
+
+_LOOPBACK_HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 class BlueprintLiveServer:
     """封装 `ThreadingHTTPServer` 与运行时元数据生命周期的本地守护服务实例。"""
 
@@ -1389,8 +1405,7 @@ class BlueprintLiveServer:
             raise ServerError('安全约束：蓝图动态守护服务仅允许绑定本机回环地址 127.0.0.1 / localhost')
         self.workspace = Path(workspace_root).resolve()
         self.hub = BlueprintHub(self.workspace, poll_interval=poll_interval, session_opener=session_opener)
-        self.httpd = ThreadingHTTPServer((host, int(port)), _BlueprintRequestHandler)
-        self.httpd.daemon_threads = True
+        self.httpd = _LoopbackThreadingHTTPServer((host, int(port)), _BlueprintRequestHandler)
         self.httpd.hub = self.hub  # type: ignore[attr-defined]
         self.host = '127.0.0.1'
         self.port = int(self.httpd.server_port)
@@ -1494,7 +1509,7 @@ def probe_running_server(workspace_root: Path | str) -> dict | None:
     health_url = f'http://127.0.0.1:{port}/api/health'
     try:
         req = urllib.request.Request(health_url, headers={'Host': f'127.0.0.1:{port}'}, method='GET')
-        with urllib.request.urlopen(req, timeout=1.5) as resp:
+        with _LOOPBACK_HTTP_OPENER.open(req, timeout=2.5) as resp:
             data = json.loads(resp.read().decode('utf-8'))
             if data.get('ok') and Path(data.get('workspace', '')).resolve() == ws:
                 return meta
@@ -1577,7 +1592,7 @@ def ensure_daemon_server(workspace_root: Path | str, *, port: int = 0) -> dict:
             start_new_session=True,
         )
 
-    deadline = time.monotonic() + 8.0
+    deadline = time.monotonic() + 20.0
     while time.monotonic() < deadline:
         if proc.poll() is not None and probe_running_server(ws) is None:
             break
@@ -1593,4 +1608,11 @@ def ensure_daemon_server(workspace_root: Path | str, *, port: int = 0) -> dict:
             proc.wait(timeout=2.0)
         except subprocess.TimeoutExpired:
             proc.kill()
-    raise ServerError(f'后台启动 bw serve 超时，请检查日志: {log_path}')
+    log_tail = ''
+    try:
+        if log_path.is_file():
+            log_tail = log_path.read_text(encoding='utf-8', errors='replace')[-600:].strip()
+    except OSError:
+        log_tail = ''
+    detail = f'；日志摘要: {log_tail}' if log_tail else ''
+    raise ServerError(f'后台启动 bw serve 超时，请检查日志: {log_path}{detail}')

@@ -612,12 +612,29 @@ class WorkpackStageInferenceGatesAndAdaptersTests(unittest.TestCase):
             self.assertEqual('openspec/changes/add-coupon-cap', created['location'])
             self.assertEqual('assess', created['stage'])
 
-            # 以本仓库真实 OpenSpec 变更目录结构复制夹具，验证 proposal.md / specs/**/spec.md + design.md / tasks.md 映射
-            real_change = ROOT / 'openspec/changes/redesign-workbench-blueprint-and-workboard'
+            # 构造完整 OpenSpec 变更目录夹具（独立于被 .gitignore 忽略的本地 openspec/），验证 proposal.md / specs/**/spec.md + design.md / tasks.md 映射
             fixture_change = ws / 'openspec/changes/workbench-fixture'
-            shutil.copytree(real_change, fixture_change)
+            (fixture_change / 'specs/workpack-workflow').mkdir(parents=True, exist_ok=True)
+            (fixture_change / '.openspec.yaml').write_text('schema: spec-driven\n', encoding='utf-8')
+            (fixture_change / 'proposal.md').write_text(
+                '# Proposal\n\n## Why\n收敛操作台视图并统一工作包演进流程。\n\n## What Changes\n- 重构双视图操作台与工作包适配器。\n',
+                encoding='utf-8',
+            )
+            (fixture_change / 'design.md').write_text(
+                '# Design\n\n## Context\n保持前后端契约一致与零外部运行时依赖。\n',
+                encoding='utf-8',
+            )
+            (fixture_change / 'specs/workpack-workflow/spec.md').write_text(
+                '# Spec Delta\n\n## ADDED Requirements\n\n### Requirement: 工作包四阶段 SDD + TDD 标准\n每个工作包 SHALL 依次经历评估、规格、施工与验收。\n',
+                encoding='utf-8',
+            )
+            (fixture_change / 'tasks.md').write_text(
+                '# Tasks\n\n' + '\n'.join(f'- [ ] 1.{idx} 完成子任务 {idx}' for idx in range(1, 13)) + '\n',
+                encoding='utf-8',
+            )
 
-            wp_os = create_workpack(ws, title='筑界操作台重构夹具', kind='feature', name='workbench-fixture')
+            with mock.patch('boundwright.workpacks.openspec_cli_path', return_value=str(fake_openspec)):
+                wp_os = create_workpack(ws, title='操作台重构夹具', kind='feature', name='workbench-fixture')
             self.assertEqual('openspec', wp_os['adapter'])
             self.assertEqual({'assess': True, 'spec': True, 'tasks': True}, wp_os['docs'])
             self.assertEqual('assess', wp_os['stage'])
