@@ -1,3 +1,5 @@
+中文 | [English](module-tasks.en.md)
+
 # 模块理解任务 1.0
 
 `tasks.json` 与 model.json 同版保存。顶层 `{contractVersion,modelId,revision,partitionRef,tasks}`；partitionRef 为模型划分的 `id@version`。

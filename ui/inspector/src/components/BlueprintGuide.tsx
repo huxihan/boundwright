@@ -13,18 +13,7 @@ import {
   type PanoramaGuideView,
 } from '../presentation/guide';
 import { EllipsisText } from './EllipsisText';
-
-function copyTextSafe(text: string): boolean {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-      return true;
-    }
-  } catch {
-    // 忽略离线剪贴板限制
-  }
-  return false;
-}
+import type { BlueprintNoticeData } from './BlueprintNotice';
 
 function MiniFlowArrow() {
   return (
@@ -256,6 +245,7 @@ export interface BlueprintGuideProps {
   workpacks?: Workpack[];
   activeFocusTarget?: GuideFocusTarget | null;
   confirmingTargetId?: string | null;
+  onNotice?: (notice: BlueprintNoticeData) => void;
   onHoverModule?: (moduleId: string | null) => void;
   onToggleStage?: (stage: GuideStageView) => void;
   onEnterModule: (moduleId: string) => void;
@@ -284,6 +274,7 @@ export function BlueprintGuide({
   workpacks,
   activeFocusTarget,
   confirmingTargetId,
+  onNotice,
   onHoverModule,
   onToggleStage,
   onEnterModule,
@@ -292,12 +283,6 @@ export function BlueprintGuide({
   onLaunchRationale,
   onCreateCleanupWorkpack,
 }: BlueprintGuideProps) {
-  const [notice, setNotice] = useState<{
-    text: string;
-    command?: string;
-    readOnly?: boolean;
-  } | null>(null);
-  const [copied, setCopied] = useState(false);
   const [creatingCleanupMod, setCreatingCleanupMod] = useState<string | null>(null);
 
   const isStatic = runtimeMode === 'static';
@@ -307,11 +292,10 @@ export function BlueprintGuide({
     activeFocusTarget?.kind === 'module' ? activeFocusTarget.moduleId : null;
 
   const triggerAlign = async (moduleIds?: string[]) => {
-    setCopied(false);
     const fallbackCmd = formatClarifyCommand(moduleIds);
     if (isStatic || !onLaunchRationale) {
       const res = onLaunchRationale ? await onLaunchRationale(moduleIds) : null;
-      setNotice({
+      onNotice?.({
         text: res?.message || '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
         command: res?.shortCommand || fallbackCmd,
         readOnly: true,
@@ -320,11 +304,11 @@ export function BlueprintGuide({
     }
     const res = await onLaunchRationale(moduleIds);
     if (res.launched) {
-      setNotice({
+      onNotice?.({
         text: res.message || `已在宿主拉起设计脉络对齐会话（${res.shortCommand}）`,
       });
     } else {
-      setNotice({
+      onNotice?.({
         text: res.message || '请复制以下对齐指令粘贴到 Agent 会话执行：',
         command: res.shortCommand || fallbackCmd,
         readOnly: res.readOnly,
@@ -340,26 +324,25 @@ export function BlueprintGuide({
     if (!onConfirmRationale) return;
     const res = await onConfirmRationale(targetId, moduleId);
     if (res && res.error) {
-      setNotice({ text: res.error });
+      onNotice?.({ text: res.error });
     }
   };
 
   const triggerCleanupWorkpack = async (card: GuideModuleCardView) => {
     if (!onCreateCleanupWorkpack) return;
-    setCopied(false);
     setCreatingCleanupMod(card.moduleId);
     try {
       const res = await onCreateCleanupWorkpack(card);
       if (res.error) {
-        setNotice({ text: res.error });
+        onNotice?.({ text: res.error });
       } else if (res.readOnly && res.command) {
-        setNotice({
+        onNotice?.({
           text: res.message || '当前为只读离线快照，请复制以下命令创建清理工作包：',
           command: res.command,
           readOnly: true,
         });
       } else {
-        setNotice({
+        onNotice?.({
           text: `已为「${card.moduleName}」创建清理工作包，可在演进看板继续推进。`,
         });
       }
@@ -398,33 +381,6 @@ export function BlueprintGuide({
             </button>
           </div>
         </div>
-        {notice && (
-          <div
-            className="bw-guide-notice"
-            data-rationale-notice
-            data-rationale-readonly={notice.readOnly ? 'true' : undefined}
-            role="status"
-          >
-            <span>{notice.text}</span>
-            {notice.command && (
-              <div className="bw-guide-notice-cmd">
-                <code className="bw-cmd-code" data-rationale-command>
-                  {notice.command}
-                </code>
-                <button
-                  type="button"
-                  className="bw-mini-btn is-primary"
-                  onClick={() => {
-                    copyTextSafe(notice.command!);
-                    setCopied(true);
-                  }}
-                >
-                  {copied ? '✓ 已复制' : '复制指令'}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </section>
     );
   }
@@ -462,43 +418,6 @@ export function BlueprintGuide({
               onClick={() => triggerAlign([])}
             >
               {guide.pendingBanner.actionLabel}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {notice && (
-        <div
-          className="bw-guide-notice"
-          data-rationale-notice
-          data-rationale-readonly={notice.readOnly ? 'true' : undefined}
-          role="status"
-        >
-          <span>{notice.text}</span>
-          <div className="bw-guide-notice-cmd">
-            {notice.command && (
-              <>
-                <code className="bw-cmd-code" data-rationale-command>
-                  {notice.command}
-                </code>
-                <button
-                  type="button"
-                  className="bw-mini-btn is-primary"
-                  onClick={() => {
-                    copyTextSafe(notice.command!);
-                    setCopied(true);
-                  }}
-                >
-                  {copied ? '✓ 已复制' : '复制指令'}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="bw-mini-btn"
-              onClick={() => setNotice(null)}
-            >
-              收起
             </button>
           </div>
         </div>

@@ -1,7 +1,11 @@
 ---
 name: issue-feedback
-description: 在严格遵守默认关闭（Opt-in）、显式勾选同意条款与零私有信息外泄的前提下，对本工具自身内部边界故障执行确定性白名单物理脱敏、反向词元熔断、故障指纹查重上报与众包回归测试固化。
+description: 在严格遵守默认关闭（Opt-in）、显式勾选同意条款与零私有信息外泄的前提下，对本工具自身内部边界故障执行确定性白名单物理脱敏、反向词元熔断、故障指纹查重上报与众包回归测试固化。Use when handling diagnostic feedback for this tool's own internal faults: opt-in consent, deterministic whitelist scrubbing, reverse-token circuit breaking, fingerprint-deduplicated reporting, and crowdsourced regression hardening.
 ---
+
+> 中文 | [English](SKILL.en.md)
+>
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 # 开源脱敏诊断反馈与众包回归硬化（`issue-feedback`）
 

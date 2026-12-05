@@ -336,16 +336,37 @@ const readModuleBadges = (page) =>
           if ((await guideAlignBtn.count()) > 0) {
             await guideAlignBtn.click();
             await page.waitForSelector(
-              '#blueprint-guide [data-rationale-notice][data-rationale-readonly="true"] [data-rationale-command]',
+              '[data-rationale-notice][data-rationale-readonly="true"] [data-rationale-command]',
               { timeout: 3000 },
             );
-            const clarifyCmd = await page
-              .locator('#blueprint-guide [data-rationale-notice] [data-rationale-command]')
-              .innerText();
+            const notice = page.locator('[data-rationale-notice]');
+            const clarifyCmd = await notice.locator('[data-rationale-command]').innerText();
             if (!clarifyCmd.startsWith('/bw clarify')) {
               throw new Error(`${c.name}@${width}: 导读离线对齐未返回 /bw clarify 指令: ${clarifyCmd}`);
             }
-            await page.locator('#blueprint-guide [data-rationale-notice] button:has-text("收起")').click();
+            const noticeLayout = await notice.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              const message = el.querySelector('[role="status"]').getBoundingClientRect();
+              const command = el.querySelector('[data-rationale-command]').getBoundingClientRect();
+              const headerBottom = document.querySelector('.bw-topbar').getBoundingClientRect().bottom;
+              return {
+                anchor: getComputedStyle(el.parentElement).position,
+                top: box.top,
+                expectedTop: Math.max(16, headerBottom + 12),
+                rightGap: window.innerWidth - box.right,
+                stacked: command.top >= message.bottom,
+                commandFits: command.left >= box.left && command.right <= box.right,
+              };
+            });
+            if (noticeLayout.anchor !== 'sticky' || Math.abs(noticeLayout.top - noticeLayout.expectedTop) > 1 ||
+                Math.abs(noticeLayout.rightGap - 16) > 1 || !noticeLayout.stacked || !noticeLayout.commandFits) {
+              throw new Error(`${c.name}@${width}: 蓝图通知应固定在右上角并分两行: ${JSON.stringify(noticeLayout)}`);
+            }
+            await page.locator('#workspace-tabs [data-workspace="workboard"]').click();
+            await notice.waitFor({ state: 'visible' });
+            await notice.getByRole('button', { name: '收起' }).click();
+            await notice.waitFor({ state: 'detached' });
+            await page.locator('#workspace-tabs [data-workspace="blueprint"]').click();
           }
 
           if (guideMetrics.firstCardMod) {
@@ -552,19 +573,27 @@ const readModuleBadges = (page) =>
           if ((await page.locator('#workboard-empty').count()) < 1) {
             throw new Error(`${c.name}@${width}: 无工作包时演进看板应展示空态说明`);
           }
-          await page.locator('[data-action="new-workpack"]').click();
-          await page.locator('[data-new-workpack-form] input[type="text"]').fill('离线测试工作包');
-          await page.waitForSelector('[data-readonly-notice] [data-offline-command]', { timeout: 3000 });
-          await page.locator('[data-new-workpack-form] select').selectOption('fix');
-          await page.waitForSelector('[data-escaped-checkbox]', { timeout: 3000 });
-          await page.locator('[data-escaped-checkbox]').check();
-          const escapedOfflineCmd = await page.locator('[data-offline-command]').first().innerText();
-          if (!escapedOfflineCmd.includes('--kind fix --escaped')) {
-            throw new Error(
-              `${c.name}@${width}: 勾选真实场景漏测后离线命令未包含 --kind fix --escaped: ${escapedOfflineCmd}`,
-            );
+          const offlineGuide = page.locator('[data-workpack-create-guide]');
+          const offlineGuideText = await offlineGuide.innerText();
+          if (!offlineGuideText.includes('离线快照为只读') || !offlineGuideText.includes('/bw-workpack')) {
+            throw new Error(`${c.name}@${width}: 离线看板缺少只读创建指引: ${offlineGuideText}`);
           }
-          offlinePromptVerified = true;
+          if ((await page.locator('[data-new-workpack-form]').count()) !== 0) {
+            throw new Error(`${c.name}@${width}: 离线看板仍渲染新建表单`);
+          }
+          await page.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', {
+              configurable: true,
+              value: { writeText: async () => { throw new Error('Clipboard disabled'); } },
+            });
+          });
+          await offlineGuide.locator('[data-action="copy-workpack-create-prompt"]').click();
+          const fallback = await offlineGuide.locator('[role="status"]').innerText();
+          const prompt = offlineGuide.locator('code');
+          if (!fallback.includes('手动复制') || (await prompt.innerText()) !== '/bw-workpack' ||
+              (await prompt.evaluate((node) => getComputedStyle(node).userSelect)) !== 'text') {
+            throw new Error(`${c.name}@${width}: 剪贴板不可用时无法手动复制创建提示`);
+          }
 
           // 返回全景蓝图以便最终通用 SVG 检查通过
           await page.locator('#workspace-tabs [data-workspace="blueprint"]').click();
@@ -767,6 +796,23 @@ const readModuleBadges = (page) =>
             await diffPage.locator('#workspace-tabs [data-workspace="workboard"]').click();
             await diffPage.waitForSelector('#blueprint-diff-banner', { timeout: 4000 });
             await diffPage.waitForSelector('#workpack-detail', { timeout: 4000 });
+            const liveGuide = diffPage.locator('[data-workpack-create-guide]');
+            const liveGuideText = await liveGuide.innerText();
+            if (!liveGuideText.includes('/bw-workpack') ||
+                (await diffPage.locator('[data-new-workpack-form]').count()) !== 0) {
+              throw new Error(`${c.name}: 有工作包时看板缺少 Agent 创建指令`);
+            }
+            await diffPage.evaluate(() => {
+              Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async (text) => { window.__bwCopiedPrompt = text; } },
+              });
+            });
+            await liveGuide.locator('[data-action="copy-workpack-create-prompt"]').click();
+            const copiedPrompt = await diffPage.evaluate(() => window.__bwCopiedPrompt);
+            if (copiedPrompt !== '/bw-workpack' || copiedPrompt !== await liveGuide.locator('code').innerText()) {
+              throw new Error(`${c.name}: 创建指令的复制内容必须为 /bw-workpack`);
+            }
             const wbText = await diffPage.locator('#workboard-view').innerText();
             if (!wbText.includes('消除') || !wbText.includes('偏差') || wbText.includes('ACT-0042')) {
               throw new Error(`${c.name}: 演进看板快照对比摘要或零自证渲染不符合预期`);

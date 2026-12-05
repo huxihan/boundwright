@@ -1,7 +1,7 @@
 """交互式理解驱动蓝图与编码代理闭环端到端冒烟测试（tests/e2e/test_interactive_blueprint_loop.py）。
 
 完整串联并验证以下闭环：
-1. `bw bootstrap --auto-host` 绑定靶场仓库、写入 `~/.boundwright/workspaces.json` 并挂载原生插件清单；
+1. `bw bootstrap --auto-host --install-plugin` 绑定靶场仓库、登记工作区并挂载已确认的原生插件；
 2. 构建包含状态偏差（`DRIFT`）、存量无主实现（`ORPHAN_IMPL`）与外围 `L0` 黑盒模块（`coupons`）的初始蓝图，启动 `bw serve`；
 3. 校验首屏「项目理解」（`ir["understanding"]`）需求↔实现双向投影，在线提交 `clarify-understanding` 意图单闭合无主实现；
 4. 验证 `PreToolUse` 钩子事前拦截 `L0` 黑盒写入，提交 `implement-solutions` 改造意图单并执行 `bw apply`，修复偏差后验证 SSE 实时推送施工进度与 `VERIFIED` 转绿战报；
@@ -603,7 +603,7 @@ class InteractiveBlueprintEndToEndLoopTests(unittest.TestCase):
                 clear=False,
             ):
                 # 1) 一键自举绑定靶场仓库并验证多仓库注册与插件全家桶落盘
-                boot = run_bootstrap(ws, auto_host=True, start_server=False)
+                boot = run_bootstrap(ws, auto_host=True, start_server=False, install_plugin=True)
                 self.assertEqual('bootstrapped', boot['status'])
                 self.assertTrue((ag_plugins / 'boundwright/plugin.json').is_file())
                 self.assertTrue((ag_plugins / 'boundwright/mcp_config.json').is_file())

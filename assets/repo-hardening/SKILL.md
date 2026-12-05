@@ -1,7 +1,11 @@
 ---
 name: repo-hardening
-description: 结合第一模块技术画像与第四模块获批 Statechart 蓝图，指挥并机械核验编码代理围绕目标仓库原生技术栈建立模块边界门禁、分层最小回归测试网、双粒度存量豁免棘轮与最小回归命令路由。
+description: 结合第一模块技术画像与第四模块获批 Statechart 蓝图，指挥并机械核验编码代理围绕目标仓库原生技术栈建立模块边界门禁、分层最小回归测试网、双粒度存量豁免棘轮与最小回归命令路由。Use when hardening a target repository around its native tech stack: module boundary gates, layered minimal regression test nets, dual-granularity ratchet baselines, and minimal regression command routing.
 ---
+
+> 中文 | [English](SKILL.en.md)
+>
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 # 第五模块：仓库硬化总控、覆盖对账与最小回归路由（`repo-hardening`）
 

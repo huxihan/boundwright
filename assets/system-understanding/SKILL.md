@@ -1,7 +1,11 @@
 ---
 name: system-understanding
-description: 结合仓库调查、已有文档和负责人补充，提出并校对模块划分、跨模块关联映射和项目阶段划分，保存可接续的结果与未决项。
+description: 结合仓库调查、已有文档和负责人补充，提出并校对模块划分、跨模块关联映射和项目阶段划分，保存可接续的结果与未决项。Use when turning repository investigations, existing documents and owner input into proposed and reviewed module boundaries, cross-module mappings and project phase divisions, with resumable results and open items.
 ---
+
+中文 | [English](SKILL.en.md)
+
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 由当前 Agent 解释与核对，Python 工具处理格式、引用和版本；不调用外部模型服务。先确认显式材料与输出位置，已有记录先恢复，不能从路径或业务回答推断新授权。
 

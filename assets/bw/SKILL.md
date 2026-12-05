@@ -1,13 +1,19 @@
 ---
 name: bw
-description: Boundwright（筑界）阶段感知顶层总控入口。当用户调用 /bw、发送 /bw clarify [模块…]、/bw workpack <name> 或 /bw apply <intent-id>，或希望理解存量代码、对齐设计脉络、开展单模块极速破冰、打开筑界操作台（bw serve / MCP App）、推进工作包与最小回归路由（bw route）时激活。
+description: Boundwright（筑界）阶段感知顶层总控入口。当用户调用 /bw、发送 /bw clarify [模块…]、/bw workpack <name> 或 /bw apply <intent-id>，或希望理解存量代码、对齐设计脉络、开展单模块极速破冰、打开筑界操作台（bw serve / MCP App）、推进工作包与最小回归路由（bw route）时激活。Activate for /bw, /bw clarify [modules], /bw workpack <name>, or /bw apply <intent-id>, or when the user wants to understand a legacy codebase, align design rationale, run a single-module quickstart, open the Boundwright workbench (bw serve / MCP App), or advance workpacks with minimal regression routing (bw route).
 ---
+
+> 中文 | [English](SKILL.en.md)
+>
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 # Boundwright（筑界）顶层阶段感知总控规程（`bw`）
 
 本技能是模块 1–5、筑界操作台（全景蓝图 + 演进看板）与脱敏诊断反馈的唯一顶层导航入口。**核心纪律：先探针定阶段，再按需单步渐进披露，严禁在会话初始一次性全量读取全部 6 份底层模块 `SKILL.md`。**
 
 ## 第一步（强制）：识别工作包 / 意图单或运行确定性工作区状态探针
+
+用户明确要求创建工作包时，先读取[工作包创建规程](../bw-workpack/SKILL.md)。
 
 1. **若用户输入包含 `/bw clarify [模块…]`**：立即在目标仓库根目录运行：
    ```sh
@@ -36,6 +42,8 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
 
 **每次仅允许 `read_file` 当前步骤所需的 1 份底层子模块规程**，完成该阶段交付后再进入下一阶段：
 
+**分析交付**：本次分析成功保存蓝图快照后，在目标仓库运行 `bw serve --workspace . --json`，用编码助手的内置浏览器工具打开返回的 `url`，使页面对用户可见，并附上该地址。内置浏览器不可用或打不开该地址时，执行 `bw serve --workspace . --browser --json`，复用服务并调用系统默认浏览器。实时服务启动失败时，改用 `bw open --workspace . --browser --json` 打开离线蓝图。若返回 `openedInBrowser: false`，提供可手动打开的地址或文件。安装、自举和仅生成调查记录的阶段无需打开页面。
+
 0. **设计脉络 AI 主导对齐规程（`/bw clarify [模块…]`）**
    - **逐项「证据 → 判断 → 选项」提问**：基于 `bw rationale list --pending --json` 返回的待确认项，每次呈现该项的证据摘要与路径、AI 的初步判断，并给出简短选项（推测项：`确认无误 / 一句话修正 / 暂不确定`；文档与代码冲突项：并列文档声称与代码观察，给出 `以代码为准（文档过期）/ 以文档为准（代码为旧方案残留待清理）/ 一句话修正 / 暂不确定`，**冲突项禁止提供直接确认**）。
    - **仅回写明确答复**：只有在负责人在本轮对话中作出明确答复后才构造决策（`confirm / refine / adopt-doc / adopt-code / defer`），且每条决策**必须附带负责人原话 `ownerReply`**；沉默、跳过未答的项严禁擅自回写为已确认，暂缓项记 `defer`。将已答决策写入临时 JSON 后运行 `bw rationale resolve --file <decisions.json> --workspace . --json` 一次性回写理解模型并重算蓝图。
@@ -55,14 +63,14 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
    - 随后按单模块紧凑范围依次渐进加载：
      1. 读 [仓库调查规程](../repository-investigation/SKILL.md)：按聚焦范围与紧凑预算完成只读取证；
      2. 读 [系统理解与校对规程](../system-understanding/SKILL.md) 与 [标准化理解模型规程](../understanding-model/SKILL.md)：建立单轨标准理解模型，对缺少需求锚点的存量函数聚类生成候选业务意图推断供负责人三选一拍板；
-     3. 读 [蓝图表达规程](../document-expression/SKILL.md)：生成双轨全景蓝图，运行 `bw serve --workspace .`（或 `bw open --workspace .`）供用户审阅与发起工作包；
+     3. 读 [蓝图表达规程](../document-expression/SKILL.md)：生成双轨全景蓝图，按「分析交付」打开页面供用户审阅与发起工作包；
      4. 读 [仓库硬化规程](../repo-hardening/SKILL.md)：运行 `bw plan`、`bw record-run` 与 `bw verify --workspace . --require-runtime`，锁死最小回归与 `L0` 越界拦截。
 
 2. **全仓冷启动建图或中断点接续**
    - `uninitialized`（明确要求全仓盘点）：仅读 [仓库调查规程](../repository-investigation/SKILL.md)；
    - `investigated`：仅读 [系统理解与校对规程](../system-understanding/SKILL.md)；
    - `understanding-draft`：仅读 [标准化理解模型规程](../understanding-model/SKILL.md)；
-   - `modeled` / `blueprint-pending-approval` / `stale-needs-review`：仅读 [蓝图表达规程](../document-expression/SKILL.md)，启动 `bw serve --workspace .` 引导用户在操作台审阅；
+   - `modeled` / `blueprint-pending-approval` / `stale-needs-review`：仅读 [蓝图表达规程](../document-expression/SKILL.md)，按「分析交付」打开已生成的蓝图供用户审阅；
    - `approved-pending-hardening`：仅读 [仓库硬化规程](../repo-hardening/SKILL.md)，完成 `bw plan` 与 `bw record-run`。
 
 3. **已硬化仓库增量需求评估与工作包推进（`stage == "hardened-clean"` 或 `"hardened-needs-route"`）**

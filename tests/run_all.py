@@ -177,7 +177,7 @@ def run_contract_checks():
 
 def run_link_checks():
     md_files = (
-        [ROOT / 'README.md']
+        [ROOT / 'README.md', ROOT / 'README.en.md']
         + sorted((ROOT / 'docs/design').rglob('*.md'))
         + sorted((ROOT / 'assets').rglob('*.md'))
         + sorted((ROOT / 'skills').rglob('*.md'))

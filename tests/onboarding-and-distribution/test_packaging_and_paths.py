@@ -36,7 +36,29 @@ class PackagingAndPathsTests(unittest.TestCase):
             skill = bw_paths.module_skill_path(mod)
             scripts = bw_paths.module_scripts_dir(mod)
             self.assertTrue(skill.is_file(), f'模块 {mod} 缺少 SKILL.md')
+            self.assertTrue(skill.with_name('SKILL.en.md').is_file(), f'模块 {mod} 缺少 SKILL.en.md')
             self.assertTrue(scripts.is_dir(), f'模块 {mod} 缺少 scripts/ 目录')
+
+    def test_bilingual_skill_and_support_document_pairs(self):
+        for mod in (*bw_paths.CORE_MODULES, 'bw', 'bw-workpack'):
+            canonical = bw_paths.module_skill_path(mod)
+            english = canonical.with_name('SKILL.en.md')
+            canonical_text = canonical.read_text(encoding='utf-8')
+            english_text = english.read_text(encoding='utf-8')
+            self.assertIn('[English](SKILL.en.md)', canonical_text)
+            self.assertIn('For English, read and follow [SKILL.en.md](SKILL.en.md)', canonical_text)
+            self.assertIn('[中文](SKILL.md)', english_text)
+            canonical_name = next(line for line in canonical_text.splitlines() if line.startswith('name:'))
+            self.assertIn(canonical_name, english_text.split('---', 2)[1])
+
+        for folder in ('references', 'contracts'):
+            for canonical in (ROOT / 'assets').glob(f'*/{folder}/*.md'):
+                if canonical.name == 'terms.md' or canonical.stem.endswith('.en'):
+                    continue
+                english = canonical.with_name(f'{canonical.stem}.en.md')
+                self.assertTrue(english.is_file(), f'缺少英文支持文档: {english}')
+                self.assertIn(f']({english.name})', canonical.read_text(encoding='utf-8'))
+                self.assertIn(f'[中文]({canonical.name})', english.read_text(encoding='utf-8'))
 
     def test_pep517_zero_requires_and_metadata(self):
         self.assertEqual([], backend.get_requires_for_build_wheel())
@@ -72,8 +94,11 @@ class PackagingAndPathsTests(unittest.TestCase):
 
                 self.assertIn('boundwright/paths.py', names)
                 self.assertIn('boundwright/_bundled_assets/document-expression/templates/inspector-template.html', names)
+                self.assertIn('boundwright/_bundled_assets/bw-workpack/SKILL.md', names)
+                self.assertIn('boundwright/_bundled_assets/bw-workpack/SKILL.en.md', names)
                 for mod in bw_paths.CORE_MODULES:
                     self.assertIn(f'boundwright/_bundled_assets/{mod}/SKILL.md', names)
+                    self.assertIn(f'boundwright/_bundled_assets/{mod}/SKILL.en.md', names)
 
                 rec_name = next(n for n in names if n.endswith('.dist-info/RECORD'))
                 rec_text = zf.read(rec_name).decode('utf-8')
@@ -122,6 +147,9 @@ class PackagingAndPathsTests(unittest.TestCase):
                 'import json, sys\n'
                 f'sys.path = [{str(site_dir)!r}] + [p for p in sys.path if {str(ROOT)!r} not in p]\n'
                 'from boundwright import paths\n'
+                'from boundwright.installer import install_skills\n'
+                'from pathlib import Path\n'
+                'install_skills(workspace=Path.cwd(), configure_workpack=False)\n'
                 'tpl = paths.inspector_template_path()\n'
                 'mods = {m: paths.module_skill_path(m).is_file() for m in paths.CORE_MODULES}\n'
                 'print(json.dumps({\n'
@@ -145,6 +173,10 @@ class PackagingAndPathsTests(unittest.TestCase):
             self.assertTrue(payload['tplExists'])
             self.assertGreater(payload['tplBytes'], 1024)
             self.assertTrue(all(payload['mods'].values()), f"部分模块规程不可读: {payload['mods']}")
+            self.assertIn('--name', (ext_cwd / '.agents/skills/bw-workpack/SKILL.md').read_text(encoding='utf-8'))
+            workpack_en = (ext_cwd / '.agents/skills/bw-workpack/SKILL.en.md').read_text(encoding='utf-8')
+            self.assertIn('--name', workpack_en)
+            self.assertIn('## Command Binding (Portable Mode)', workpack_en)
 
     def test_sdist_and_editable_wheel_build(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -157,6 +189,10 @@ class PackagingAndPathsTests(unittest.TestCase):
                 self.assertTrue(any(m.endswith('/PKG-INFO') for m in members))
                 self.assertTrue(any(m.endswith('/pyproject.toml') for m in members))
                 self.assertTrue(any(m.endswith('/boundwright/paths.py') for m in members))
+                self.assertTrue(any(m.endswith('/README.en.md') for m in members))
+                self.assertTrue(any(m.endswith('/skills/bw/SKILL.en.md') for m in members))
+                self.assertTrue(any(m.endswith('/skills/bw-workpack/SKILL.md') for m in members))
+                self.assertTrue(any(m.endswith('/skills/bw-workpack/SKILL.en.md') for m in members))
                 self.assertTrue(
                     any(m.endswith('/assets/document-expression/templates/inspector-template.html') for m in members)
                 )

@@ -1,3 +1,5 @@
+中文 | [English](investigation.en.md)
+
 # 调查包契约 1.0
 
 所有 JSON 为 UTF-8。下表所有字段必填，除非注明可选；集合即使为空也保留。

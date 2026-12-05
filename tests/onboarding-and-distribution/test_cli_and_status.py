@@ -1,6 +1,8 @@
 """测试统一 CLI（bw / python3 -m boundwright）与工作区生命周期状态探针（workspace_status）。"""
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 import shutil
@@ -8,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -335,10 +338,7 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
     save_blueprint(ws, bw_dir / 'blueprint', bp_files, 0)
     ir_path = bw_dir / 'blueprint/snapshots/snapshot-00000001/statechart-ir.json'
 
-    import contextlib
-    import io
-
-    with contextlib.redirect_stdout(io.StringIO()):
+    with redirect_stdout(io.StringIO()):
         assert bw_cli.main(['plan', '--workspace', str(ws), '--ir', str(ir_path), '--investigation', str(inv_path)]) == 0
     # 绑定测试靶点并执行 record-run 产出绿灯回执
     h_snap = bw_dir / 'hardening/snapshots/snapshot-00000001/hardening-manifest.json'
@@ -355,11 +355,32 @@ def _build_mini_hardened_workspace(ws: Path) -> None:
     h_files, cmeta = load_hardening(ws, bw_dir / 'hardening')
     h_files['hardening-manifest.json'] = encode(manifest)
     save_hardening(ws, bw_dir / 'hardening', h_files, expected_revision=cmeta['revision'], check_workspace=False)
-    with contextlib.redirect_stdout(io.StringIO()):
+    with redirect_stdout(io.StringIO()):
         assert bw_cli.main(['record-run', '--workspace', str(ws), '--all-tiers']) == 0
 
 
 class CliAndWorkspaceStatusTests(unittest.TestCase):
+    def test_serve_browser_reports_launch_outcome_for_running_service(self):
+        url = 'http://127.0.0.1:8765'
+        service = {'status': 'running', 'pid': 123, 'url': url, 'reused': True}
+        for mode in ('--daemon', '--foreground'):
+            for launched in (True, False):
+                with self.subTest(mode=mode, launched=launched):
+                    stdout, stderr = io.StringIO(), io.StringIO()
+                    with (
+                        patch.object(bw_cli, 'probe_running_server', return_value=service),
+                        patch.object(bw_cli, 'ensure_daemon_server', return_value=service),
+                        patch.object(bw_cli.webbrowser, 'open', return_value=launched) as browser,
+                        redirect_stdout(stdout),
+                        redirect_stderr(stderr),
+                    ):
+                        result = bw_cli.main(['serve', mode, '--browser', '--json'])
+                    browser.assert_called_once_with(url)
+                    self.assertEqual(0, result)
+                    self.assertEqual({**service, 'openedInBrowser': launched}, json.loads(stdout.getvalue()))
+                    if not launched:
+                        self.assertIn(url, stderr.getvalue())
+
     def test_uninitialized_workspace_status_and_python_m_boundwright(self):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp).resolve()
@@ -566,6 +587,43 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
             txt = format_doctor_text(report)
             self.assertIn('工作包适配器: builtin', txt)
             self.assertIn('OpenSpec: 未安装', txt)
+
+    def test_doctor_onboarding_distinguishes_unavailable_cli_uninitialized_project_and_plugin_conflict(self):
+        import os
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            ws = base / 'repo'
+            ws.mkdir()
+            plugins = base / 'plugins'
+            target = plugins / 'boundwright'
+            target.mkdir(parents=True)
+            (target / 'plugin.json').write_text('{"user": true}', encoding='utf-8')
+            cli = base / 'openspec'
+            cli.write_text('#!/bin/sh\nexit 2\n', encoding='utf-8')
+            cli.chmod(0o700)
+
+            with (
+                mock.patch.dict(os.environ, {'BW_ANTIGRAVITY_PLUGINS_DIR': str(plugins)}),
+                mock.patch('boundwright.workpacks.openspec_cli_path', return_value=str(cli)),
+            ):
+                report = run_doctor(ws)
+                (ws / 'openspec').mkdir()
+                empty_report = run_doctor(ws)
+                (ws / 'openspec/changes').mkdir()
+                initialized_report = run_doctor(ws)
+
+            self.assertTrue(report['healthy'])
+            check = report['checks']['onboarding']
+            self.assertEqual('unavailable', check['openspecCli']['status'])
+            self.assertEqual('uninitialized', check['openspecProject']['status'])
+            self.assertEqual('conflict', check['plugin']['status'])
+            self.assertEqual('{"user": true}', (target / 'plugin.json').read_text(encoding='utf-8'))
+            self.assertEqual('uninitialized', empty_report['checks']['onboarding']['openspecProject']['status'])
+            self.assertEqual('ready', initialized_report['checks']['onboarding']['openspecProject']['status'])
+            self.assertEqual('builtin', initialized_report['checks']['workpackAdapter']['selected'])
+            self.assertFalse((ws / '.boundwright').exists())
 
     def test_workpack_cli_new_list_show_confirm_and_complete_lifecycle(self):
         import importlib.util

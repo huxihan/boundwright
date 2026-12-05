@@ -1,3 +1,5 @@
+中文 | [English](understanding.en.md)
+
 # 从模块划分到标准理解（单轨契约）
 
 输入由模块 2 的完整快照确定。`model_work.start(path, model_id)` 只登记模块与任务，九维 coverage 与四类病灶排查初始均为未分析；导入成功不是理解完成。旧来源未重验的状态必须保留。模型只接受 `contractVersion="1.0"`。

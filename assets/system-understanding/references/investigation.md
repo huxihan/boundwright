@@ -1,3 +1,5 @@
+中文 | [English](investigation.en.md)
+
 # 调查材料与定向补查
 
 只接收用户或宿主明确给出的 JSON 路径；格式校验器不读 roots。`receive(record, path, input_id)` 先用模块 1 原校验器检查正式 1.0 调查包，记录文件摘要、series/round/bundleId、目标、范围、原 result/seriesResult、限制、对象索引和对象有效性。partial 可用部分进入草案，不升级为理解认可。不兼容版本和无效包报错，不能解释为空实现。

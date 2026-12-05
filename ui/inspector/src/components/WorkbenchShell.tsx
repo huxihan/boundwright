@@ -66,6 +66,7 @@ interface WorkbenchShellProps {
   onSelectTab: (tab: WorkbenchTab) => void;
   onSyncBranch: () => void;
   onSelectWorkspace?: (workspacePath: string) => void;
+  notification?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -83,6 +84,7 @@ export function WorkbenchShell({
   onSelectTab,
   onSyncBranch,
   onSelectWorkspace,
+  notification,
   children,
 }: WorkbenchShellProps) {
   const runtimeBadgeLabel =
@@ -166,6 +168,8 @@ export function WorkbenchShell({
           </span>
         </div>
       </header>
+
+      {notification && <div className="bw-notification-anchor">{notification}</div>}
 
       <GitSyncBanner
         gitSync={gitSync}

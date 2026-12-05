@@ -1,3 +1,5 @@
+中文 | [English](README.en.md)
+
 <div align="center">
   <img src="assets/logo.svg" alt="boundwright logo" width="88" height="88" />
   <h1>boundwright</h1>
@@ -22,28 +24,6 @@
     <a href="#系统架构与设计文档索引">架构文档</a>
   </p>
 </div>
-
-<details>
-<summary>🌐 <strong>English Overview — Scale Fast with Vibe Coding, Without Losing Control</strong></summary>
-
-<br/>
-
-AI coding agents accelerate code generation by 10x, but without structural boundaries, **projects rapidly spiral out of human control as they scale**. Modules entangle across directories, documentation drifts from reality, unhandled edge cases silently slip into main, and weak-assertion tests create false confidence—trapping both fast-growing Vibe Coding projects and mature brownfield repositories in the **Cold-Start Paradox** (unsafe to let AI edit freely, yet too costly to pause for weeks of repo-wide refactoring).
-
-**boundwright** (*"Bound right before AI writes"*) is a **100% Python standard-library (`dependencies = []`) engineering governance toolkit** that keeps fast-moving AI development deterministic, auditable, and bounded across Claude Code, Cursor, Codex, Antigravity, Windsurf, and Cline:
-
-- **10-Minute Surgical Cold-Start (`bw quickstart --focus <dir>`)**: No repo-wide freeze. Scope into the single directory you need to evolve today; sibling modules are automatically sealed into **`L0` Default-Deny Black-Box Protected Zones** enforced by `PreToolUse` hooks and `git diff` gates.
-- **Honest Statecharts & Bounded Model Checking (`Mini-TLC`)**: Compiles code facts and business intent into hierarchical Statecharts, checking `State × Event` completeness, deadlocks, and shortest invariant counterexamples in milliseconds. Mismatches are flagged as `DRIFT`; unknown outcomes are explicitly drawn as `GAP`—never hallucinated into happy paths.
-- **4-Link Design Rationale Reconciliation (`/bw clarify`)**: Reconciles documentation claims (README/ADRs), source code, and structural inference across `Requirement → Approach → Design → Implementation` to surface stale docs, abandoned legacy remnants, and unanchored `ORPHAN_IMPL` code without mutating repo files during alignment.
-- **Dual-View Workbench & 4-Track Adaptive Workpacks (`SDD + TDD` & OpenSpec Bridge)**: Single-file offline `inspector.html` + local HTTP/SSE daemon (`bw serve`) + IDE MCP App side-pane (**System Blueprint** & **Evolution Workboard**). Routes changes by complexity across 4 deterministic tracks—*Standard Dual-Gate (`feature`/`fix`)*, *Single-Gate Escaped Defect Fast-Lane (`fix --escaped`)*, *Zero-Approval Cohesive Fast-Lane (`tune`/`refactor`, auto-escalating if public entrypoints are touched)*, and *Post-Hoc Hotfix / Hardening (`harden`/`fix --post-hoc`)*—with native non-bypassable **OpenSpec** integration.
-- **Anti-Slop, Anti-Fake-Green & `O(1)` Minimal Regression Routing (`bw route`)**: Polyglot AST/scope checks (Python, TS/JS, Go, Rust, Java/Kotlin, C#) block weak-assertion stubs (`assert True`, `is not None`), enforce Red-then-Green TDD receipts, run **Unslop** code hygiene checks, maintain dormant-until-triggered `regressionGuards`, and isolate **Adversarial Blind Audits** for high-risk cross-module changes.
-
-```sh
-pipx install git+https://github.com/huxihan/boundwright
-bw bootstrap --workspace /path/to/your-repo --auto-host --serve
-```
-
-</details>
 
 ---
 
@@ -86,11 +66,11 @@ AI 编程让功能交付速度成倍提升，但**生成代码的速度越快，
 
 底层引擎、实时操作台守护服务、stdio MCP Server、生命周期 Hooks 与 PEP 517 打包器 **100% 基于 Python >= 3.10 标准库（`dependencies = []`）**，无需 Node.js 运行时、无需外部数据库或云端账号。
 
-### 方式一：AI 一句话零门槛自举（推荐）
+### 方式一：让 Agent 安装并打开蓝图（推荐）
 
-在你的编码助手（**Claude Code / Cursor / Codex / Antigravity / Windsurf** 等）中打开任意存量或新建仓库，直接发送：
+在编码助手中打开要接入 Boundwright 的仓库，复制下面的提示词：
 
-> 请在当前仓库安装并自举 boundwright（若未安装先执行 `pipx install git+https://github.com/huxihan/boundwright` 或使用 `uvx --from git+https://github.com/huxihan/boundwright`），运行 `bw bootstrap --workspace . --auto-host --serve`，对当前核心业务目录完成单模块极速破冰并拉起交互式操作台。
+> 请为这个仓库安装 Boundwright。我授权你直接安装 CLI 和插件。按 `huxihan/boundwright` 的 README 中「插件安装与验证」执行，确认插件已安装并可用。仅在编码助手不支持 Boundwright 插件时，改为挂载工作区技能。安装和自举完成后，用 Boundwright 分析一个核心业务模块。蓝图保存成功后，运行 `bw serve --workspace . --json`，优先用内置浏览器自动打开返回的地址。内置浏览器不可用时，用 `bw serve --workspace . --browser --json` 调用系统默认浏览器。若实时服务启动失败，尝试用 `bw open --workspace . --browser --json` 打开离线蓝图。请报告安装结果和页面地址。安装或初始化 OpenSpec 前，先征得我的同意。
 
 ### 方式二：命令行三步实操
 
@@ -100,9 +80,22 @@ AI 编程让功能交付速度成倍提升，但**生成代码的速度越快，
 # 全局安装（同时提供短命令 bw 与全称命令 boundwright；亦可用 uvx 免安装即跑）
 pipx install git+https://github.com/huxihan/boundwright
 
-# 一键环境体检、自动向宿主挂载原生 Skill / MCP / Hooks 并启动本机实时操作台
+# 自举目标仓库、挂载工作区技能并启动本机实时操作台
 bw bootstrap --workspace /path/to/your-repo --auto-host --serve
 ```
+
+工作区安装和自举会检查 OpenSpec CLI、仓库初始化及原生插件。终端只会询问缺失的可选步骤，回车可跳过。首次配置时，OpenSpec 已就绪则选用 OpenSpec，否则使用内置模式。
+
+**插件安装与验证**
+
+先用上面的命令安装缺失的 `bw`，再在目标仓库运行 `bw doctor --workspace . --json` 查看 `checks.onboarding`。自动化自举使用 `bw bootstrap --workspace . --auto-host --json`，按安装方式加相应参数。
+
+Codex 和 Claude Code 的安装脚本都从 Boundwright 源码目录运行。优先复用已有检出，或将 Boundwright 仓库克隆到持久目录，例如 `~/.local/share/boundwright/source`。两种插件都提供 `bw`、`bw-workpack` 和 MCP 服务，依赖该源码目录和安装时使用的 Python 解释器。安装后回到目标仓库执行自举。
+
+- **Codex**：运行 [`python3 scripts/install_codex_plugin.py`](scripts/install_codex_plugin.py)，需要支持 `codex plugin add` 的 Codex CLI。用 `codex plugin list --marketplace boundwright-local --json` 确认插件已安装并启用。重新打开 Codex 后，可在新对话中调用插件。
+- **Claude Code**：运行 [`python3 scripts/install_claude_plugin.py`](scripts/install_claude_plugin.py)，脚本通过 Claude Code CLI 注册本地市场并安装用户级插件。用 `claude plugin list --json` 确认 `boundwright@boundwright-local` 的 `enabled` 为 `true`。在新会话中可调用 `/boundwright:bw` 或 `/boundwright:bw-workpack`。
+- **Antigravity**：体检检测到插件目录后，在自举命令中加入 `--install-plugin`，检查输出中的 `onboarding.actions.installPlugin.status` 是否为 `installed`。
+- **其他编码助手**：通过自举命令的 `--auto-host` 挂载可用的工作区技能，查看 `hostMounts` 报告挂载结果。
 
 #### 2. 零风险体验：3 分钟迷你存量靶场（`bw playground`）
 
@@ -124,7 +117,7 @@ cd /path/to/your-repo
 bw quickstart --focus src/orders
 ```
 
-随后向 AI 助手发送 `/bw` 按紧凑预算完成取证并生成操作台（可随时通过 `bw serve` 在线协同，或通过 `bw open --browser` / `bw export-html` 打开**单文件零外部网络请求**的离线 `inspector.html`）。模块定标硬化后，日常每次迭代均按波及半径秒级回归：
+随后在编码助手中调用 Boundwright 的 `bw` 技能。保存初始蓝图后，Agent 会优先用内置浏览器打开操作台并给出页面地址。也可随时运行 `bw serve --browser` 重开实时蓝图，或运行 `bw open --browser` 打开离线 `inspector.html`。模块定标硬化后，日常每次迭代均按波及半径秒级回归：
 
 ```sh
 bw route                                       # 按 git diff 波及半径计算最小必跑原生测试命令并拦截 L0 越界
@@ -168,7 +161,7 @@ flowchart LR
 遵循**零自证原则**（界面只展示面向决策的人话，隐藏机器主键与工具自证过程），`boundwright` 操作台（同源支持 `bw serve` 本地实时服务、IDE 侧栏 MCP App 与零外链离线 `inspector.html`）收敛为两个核心视图：
 
 - **全景蓝图（System Blueprint）**：默认首屏，「系统全景图 → 模块流转子图」逐层下钻，直观呈现模块**健康度**（正常 / 有偏差 / 待确认）与**固化度**（诚实区分**纯核单测已锁定** vs **跨模块契约或 I/O 壳层待实跑**），配合图文导读、四层简报与影响波及高亮，一键将架构风险或新需求转化为工作包。
-- **演进看板（Evolution Workboard）**：按轨道动态呈现工作包进度、可视化配置 **OpenSpec / 内置自由模式** 适配器，并同屏汇总红绿测试回执、性能指标趋势、代码净度与高危盲审结论。
+- **演进看板（Evolution Workboard）**：展示工作包进度、适配器和验证结果。创建时在项目的 Agent 对话中说「帮我创建一个工作包，修复订单重复提交」，或直接调用 `/bw-workpack 修复订单重复提交`。
 
 底层通过 **`L0–L3` 渐进硬化挡位**让治理投入与业务优先级精确匹配：
 - **`L0` 外围黑盒封禁（Black-Box Zone）**：暂不触碰的邻接模块，**零重构成本**直接封入 Default-Deny 禁写保护区；
@@ -225,7 +218,7 @@ flowchart LR
 
 | 类别 | 命令 | 核心作用 |
 | --- | --- | --- |
-| **自举与体检** | `bw bootstrap [--workspace .] [--auto-host] [--serve]` | 一键环境体检、登记工作区、选定工作包适配器、向宿主非破坏性签名挂载插件/技能并可选拉起服务 |
+| **自举与体检** | `bw bootstrap [--workspace .] [--auto-host] [--serve]` | 检测可选组件、登记工作区、挂载工作区技能并按需启动服务；用 `--install-plugin` 安装 Antigravity 原生插件 |
 | **自举与体检** | `bw doctor` / `bw status [--json]` | 检查 Python、沙箱 Git、模板与适配器健康度；精确判定工作区阶段、源码漂移与唯一推荐下一步 |
 | **破冰与靶场** | `bw playground --output <dir>` / `bw quickstart --focus <dir>` | 在空目录初始化迷你存量靶场（严格拒绝非空目录）；锁定单业务目录破冰并隔离外围为 `L0` 黑盒 |
 | **操作台与导出** | `bw serve [--daemon\|--stop\|--sync-branch]` | 启动或幂等复用本机 `127.0.0.1` 零依赖 HTTP+SSE 实时操作台服务，支持多工作区切换与分支同步 |

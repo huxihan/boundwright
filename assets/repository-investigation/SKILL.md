@@ -1,7 +1,11 @@
 ---
 name: repository-investigation
-description: 根据已授权的本地仓库和目标调查实际材料、技术画像、线索与未知，生成可追溯调查包，或根据前包进行定向补查。不负责最终模块划分、业务理解认可或正式文档生成。
+description: 根据已授权的本地仓库和目标调查实际材料、技术画像、线索与未知，生成可追溯调查包，或根据前包进行定向补查。不负责最终模块划分、业务理解认可或正式文档生成。Use when investigating an authorized local repository to produce a traceable investigation bundle of actual materials, technical profile, leads and unknowns, or when running targeted follow-up reads on a previous bundle.
 ---
+
+中文 | [English](SKILL.en.md)
+
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 # 仓库调查
 

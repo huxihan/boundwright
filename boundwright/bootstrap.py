@@ -19,14 +19,14 @@ import sys
 import uuid
 
 from .git_watcher import branch_slot_dir, probe_git_state
-from .installer import InstallerError, install_skills
+from .installer import InstallerError, configure_workspace_onboarding, install_skills
 from .server import (
     ServerError,
     capture_host_session_credentials,
     ensure_daemon_server,
     sync_current_branch_slot,
 )
-from .workpacks import WorkpackError, choose_workpack_adapter
+from .workpacks import WORKPACK_ADAPTERS
 from .workspace_status import locate_latest_blueprint, run_doctor
 
 
@@ -45,18 +45,6 @@ def resolve_boundwright_home(explicit_home: Path | str | None = None) -> Path:
     if env_home:
         return Path(env_home).expanduser().resolve()
     return (Path.home() / '.boundwright').resolve()
-
-
-def resolve_antigravity_plugins_dir(explicit_dir: Path | str | None = None) -> Path | None:
-    if explicit_dir is not None:
-        return Path(explicit_dir).expanduser().resolve()
-    env_dir = os.environ.get('BW_ANTIGRAVITY_PLUGINS_DIR')
-    if env_dir:
-        return Path(env_dir).expanduser().resolve()
-    ag_cfg_root = Path.home() / '.gemini/config'
-    if ag_cfg_root.is_dir() or os.environ.get('ANTIGRAVITY_LS_ADDRESS') or os.environ.get('ANTIGRAVITY_CLI_ALIAS'):
-        return (ag_cfg_root / 'plugins').resolve()
-    return None
 
 
 def workspaces_registry_path(explicit_home: Path | str | None = None) -> Path:
@@ -195,11 +183,19 @@ def run_bootstrap(
     output_fn=None,
     explicit_home: Path | str | None = None,
     explicit_ag_plugins_dir: Path | str | None = None,
+    install_openspec: bool = False,
+    init_openspec: bool = False,
+    install_plugin: bool = False,
 ) -> dict:
     """执行一键环境核验、多宿主非破坏性插件/技能挂载、工作区注册与按需服务拉起。"""
     ws = Path(workspace_root).expanduser().resolve()
     if not ws.is_dir():
         raise BootstrapError(f'目标工作区目录不存在: {ws}')
+    workpack_adapter = (workpack_adapter or 'auto').strip().lower()
+    if workpack_adapter not in ('auto', *WORKPACK_ADAPTERS):
+        raise BootstrapError(f'不支持的工作包适配器: {workpack_adapter}')
+    if install_plugin and not auto_host:
+        raise BootstrapError('--install-plugin 需要启用宿主探测，请去掉 --no-auto-host')
 
     host_mounts: list[dict] = []
     warnings: list[str] = []
@@ -233,17 +229,6 @@ def run_bootstrap(
         except OSError as exc:
             warnings.append(f'工作区技能目录受权限限制跳过: {exc}')
             host_mounts.append({'target': 'workspace-skills', 'status': 'skipped-sandbox', 'reason': str(exc)})
-
-        # 2) Antigravity 原生插件包挂载（~/.gemini/config/plugins/boundwright，包含 MCP App + Hooks + Skill）
-        ag_plugins = resolve_antigravity_plugins_dir(explicit_ag_plugins_dir)
-        if ag_plugins is not None:
-            ag_target = ag_plugins / 'boundwright'
-            try:
-                ag_install = install_skills(plugin_dir=ag_target, bind_local_checkout=True)
-                host_mounts.append({'target': 'antigravity-plugin', 'root': ag_install['targetRoot'], 'status': 'installed'})
-            except (InstallerError, OSError) as exc:
-                warnings.append(f'Antigravity 插件目录挂载跳过: {exc}')
-                host_mounts.append({'target': 'antigravity-plugin', 'root': str(ag_target), 'status': 'skipped', 'reason': str(exc)})
 
     self_bootstrap_info = None
     if is_self_checkout_workspace(ws) and (
@@ -287,15 +272,16 @@ def run_bootstrap(
             branch_sync_info = None
 
     try:
-        wp_choice = choose_workpack_adapter(
-            ws,
-            workpack_adapter,
-            interactive=interactive,
-            input_fn=input_fn,
-            output_fn=output_fn,
+        onboarding, wp_choice = configure_workspace_onboarding(
+            ws, workpack_adapter, interactive=interactive, input_fn=input_fn, output_fn=output_fn,
+            install_openspec=install_openspec, init_openspec=init_openspec, install_plugin=install_plugin,
+            auto_host=auto_host, explicit_ag_plugins_dir=explicit_ag_plugins_dir,
         )
-    except WorkpackError as exc:
+    except InstallerError as exc:
         raise BootstrapError(str(exc)) from exc
+    plugin = onboarding['actions']['installPlugin']
+    if auto_host and plugin.get('target'):
+        host_mounts.append(plugin)
     warnings.extend(wp_choice.get('warnings') or ())
 
     doctor = run_doctor(ws)
@@ -313,6 +299,7 @@ def run_bootstrap(
         'registryPath': str(workspaces_registry_path(explicit_home)),
         'hostMounts': host_mounts,
         'workpackAdapter': wp_choice,
+        'onboarding': onboarding,
         'selfBootstrap': self_bootstrap_info,
         'branchBaseline': branch_sync_info,
         'server': server_info,

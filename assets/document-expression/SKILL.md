@@ -1,7 +1,11 @@
 ---
 name: document-expression
-description: 将单轨标准理解模型表达为 L0 Feature & Boundary Map + L1/L2 Statechart 双轨蓝图（Markdown/Mermaid/静态 SVG 文本轨 + 单文件离线 inspector.html），附 Mini-TLC 模型检验、四态诊断、设计模式治理处方与受控变更施工包；不补造业务事实。
+description: 将单轨标准理解模型表达为 L0 Feature & Boundary Map + L1/L2 Statechart 双轨蓝图（Markdown/Mermaid/静态 SVG 文本轨 + 单文件离线 inspector.html），附 Mini-TLC 模型检验、四态诊断、设计模式治理处方与受控变更施工包；不补造业务事实。Express the single-track understanding model as L0/L1/L2 Statechart blueprints with Mini-TLC checking, four-state diagnostics, governance prescriptions and change packets; use when generating or validating blueprints — never invent business facts.
 ---
+
+中文 | [English](SKILL.en.md)
+
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 先恢复模块 3 模型（只接受 `contractVersion="1.0"`），读取蓝图配置与负责人已有治理决策。按 [文档表达契约](contracts/document-expression.md) 用 `expression_readiness.evaluate` 检查显式模块范围就绪；已有同范围确认直接复用。任务完成或冻结不自动批准全部内容。
 

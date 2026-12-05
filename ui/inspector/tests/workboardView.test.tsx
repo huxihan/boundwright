@@ -244,7 +244,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack fix-post-review' })}
         onSyncBranch={async () => {}}
@@ -313,22 +312,15 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
           canOpenWorkspaceFile: false,
           hostKind: 'offline-html',
         }}
-        initialCreatingOpen
-        initialNewKind="fix"
-        initialEscaped
-        initialNewTitle="修复退款并发尾差"
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: false, shortCommand: '/bw workpack fix-penny-escaped' })}
         onSyncBranch={async () => {}}
       />,
     );
 
-    assert.match(htmlSingleGate, /data-escaped-checkbox/);
     assert.match(htmlSingleGate, /真实场景漏测/);
-    assert.match(htmlSingleGate, /bw workpack new --title &quot;修复退款并发尾差&quot; --kind fix --escaped/);
     assert.match(htmlSingleGate, /data-fix-mode-badge[^>]*>真实场景漏测</);
     assert.match(htmlSingleGate, /确认复盘并开工/);
     assert.match(htmlSingleGate, /漏测复盘摘要/);
@@ -383,7 +375,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack fix-penny-escaped' })}
         onSyncBranch={async () => {}}
@@ -397,7 +388,7 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
     assert.doesNotMatch(htmlTriggered, /guard-posts-penny-tail|orders\/pricing\.py/);
   });
 
-  it('9.2 评估阶段聚焦全文与设计脉络并隐藏空白测试噪音、支持痛点与截图粘贴立项及离线图片降级', () => {
+  it('9.2 评估阶段聚焦全文与设计脉络并隐藏空白测试噪音、展示创建提示及离线附件降级', () => {
     const assessWp: Workpack = {
       contractVersion: '1.0',
       name: 'wp-ux-assess',
@@ -463,19 +454,18 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
           canOpenWorkspaceFile: true,
           hostKind: 'antigravity',
         }}
-        initialCreatingOpen
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack wp-ux-assess' })}
         onSyncBranch={async () => {}}
       />,
     );
 
-    // 1) 新建表单支持痛点输入与截图粘贴/选择
-    assert.match(htmlAssess, /data-pain-point-input/);
-    assert.match(htmlAssess, /data-attachment-picker/);
+    assert.match(htmlAssess, /data-workpack-create-guide/);
+    assert.match(htmlAssess, /<code[^>]*>\/bw-workpack<\/code>/);
+    assert.doesNotMatch(htmlAssess, /描述你想改什么/);
+    assert.doesNotMatch(htmlAssess, /data-new-workpack-form/);
     // 2) 评估阶段主焦点：呈现痛点原声、内联截图缩略图、超阈值截图路径降级、完整结构化评估正文与设计脉络符合性
     assert.match(htmlAssess, /点击确认范围前看不到完整评估正文/);
     assert.match(htmlAssess, /data:image\/png;base64,/);
@@ -574,7 +564,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack wp-core-fix' })}
         onSyncBranch={async () => {}}
@@ -606,7 +595,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack wp-follow-feat' })}
         onSyncBranch={async () => {}}
@@ -662,7 +650,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         openspecGuidanceSynced: true,
       },
       initialSddConfigOpen: true,
-      initialCreatingOpen: true,
     };
 
     const htmlEscapedAndSdd = renderToStaticMarkup(
@@ -677,7 +664,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         capabilities={{ mode: 'static', canLaunchConversation: false, canOpenWorkspaceFile: false, hostKind: 'offline' }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: false, shortCommand: '/bw workpack fix-escaped-3step' })}
         onSyncBranch={async () => {}}
@@ -689,9 +675,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
     assert.match(htmlEscapedAndSdd, /SDD：OpenSpec/);
     assert.match(htmlEscapedAndSdd, /data-sdd-configurator/);
     assert.match(htmlEscapedAndSdd, /bw workpack config/);
-    // 新建表单类型下拉包含性能调优与内聚重构
-    assert.match(htmlEscapedAndSdd, /value="tune"[^>]*>性能调优</);
-    assert.match(htmlEscapedAndSdd, /value="refactor"[^>]*>内聚重构</);
     // 三步进度条无 spec 空壳步
     assert.match(htmlEscapedAndSdd, /漏测复盘/);
     assert.match(htmlEscapedAndSdd, /复现与修复/);
@@ -747,7 +730,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack tune-feed-query' })}
         onSyncBranch={async () => {}}
@@ -837,7 +819,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack refactor-post-entry' })}
         onSyncBranch={async () => {}}
@@ -857,7 +838,6 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
         capabilities={{ mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'live' }}
         onSelectWorkpack={() => {}}
         onViewImpactInBlueprint={() => {}}
-        onCreateWorkpack={async () => ({})}
         onConfirmGate={async () => ({})}
         onLaunchWorkpack={async () => ({ launched: true, shortCommand: '/bw workpack feat-cross-mod-sync' })}
         onSyncBranch={async () => {}}

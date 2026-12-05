@@ -1,3 +1,5 @@
+中文 | [English](workflow.en.md)
+
 # 初查与持久调查入口
 
 先固定 request（见[契约](../contracts/investigation.md)）。当前根和授权明确时，缺省目标为系统全貌初查，记录 default 来源；已有授权继续使用。根或输出不明只停止依赖部分。outputRoot 必须已存在且逐级无链接，路径本身不构成授权。

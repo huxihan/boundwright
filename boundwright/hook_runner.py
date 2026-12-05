@@ -61,6 +61,7 @@ READ_ONLY_TOOL_NAMES = frozenset({
 })
 ALLOWED_ROOT_DOC_CONFIG_FILES = frozenset({
     'README.md',
+    'README.en.md',
     'LICENSE',
     'CHANGELOG.md',
     'CONTRIBUTING.md',
@@ -252,11 +253,11 @@ def _is_engineering_doc_or_config_path(rel_path: str, ws: Path | None = None) ->
         return True
     if any(norm == p.rstrip('/') or norm.startswith(p) for p in ALLOWED_NON_CODE_PREFIXES):
         return True
-    if norm == 'assets/bw/playground/PLAYGROUND.md':
+    if norm in ('assets/bw/playground/PLAYGROUND.md', 'assets/bw/playground/PLAYGROUND.en.md'):
         return True
     if re.fullmatch(r'assets/[^/]+\.svg', norm):
         return True
-    if re.fullmatch(r'assets/[^/]+/(?:SKILL\.md|contracts/.+|references/.+)', norm):
+    if re.fullmatch(r'assets/[^/]+/(?:SKILL(?:\.en)?\.md|contracts/.+|references/.+)', norm):
         return True
     if ws is not None and norm.endswith('.md'):
         try:

@@ -1,5 +1,7 @@
 # 脱敏诊断反馈契约（单轨 1.0）
 
+> **English**: For the English version, see [feedback.en.md](feedback.en.md).
+
 `issue-feedback` 模块作为横切五模块脚手架的可选开源共建支撑组件，保持五模块核心定标与硬化契约零污染，全部本地校验、分流、脱敏与回归导入脚本 **100% 基于 Python 3 标准库且运行于无网络标准沙箱内**。
 
 同意条款原文见 [terms.md](terms.md)，匿名最小拓扑复现包示例见 [minimal-repro.json](examples/minimal-repro.json)。

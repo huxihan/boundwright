@@ -239,11 +239,15 @@ def build_sdist(sdist_directory, config_settings=None) -> str:
         '_bw_build_backend.py',
         'LICENSE',
         'README.md',
+        'README.en.md',
         'plugin.json',
         'mcp_config.json',
         'hooks.json',
         'scripts/plugin_runner.py',
         'skills/bw/SKILL.md',
+        'skills/bw/SKILL.en.md',
+        'skills/bw-workpack/SKILL.md',
+        'skills/bw-workpack/SKILL.en.md',
     ]
     with tarfile.open(sdist_path, 'w:gz') as tf:
         pkg_info_bytes = _metadata_bytes(meta)

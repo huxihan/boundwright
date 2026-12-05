@@ -52,6 +52,7 @@ import { RuleFlowCanvas } from './RuleFlowCanvas';
 import { BriefPanel } from './BriefPanel';
 import { CollapsibleMatrix } from './CollapsibleMatrix';
 import { BlueprintGuide } from './BlueprintGuide';
+import type { BlueprintNoticeData } from './BlueprintNotice';
 import { RationaleStrip } from './RationaleStrip';
 import { EllipsisText } from './EllipsisText';
 
@@ -73,6 +74,7 @@ interface BlueprintViewProps {
   submittingClusterId: string | null;
   submittingQuickstart: boolean;
   confirmingRationaleId?: string | null;
+  onNotice: (notice: BlueprintNoticeData) => void;
   onChangeModule: (moduleId: string | null) => void;
   onChangeImpact: (origin: ImpactOrigin | null) => void;
   onOpenWorkpack: (name: string) => void;
@@ -112,6 +114,7 @@ export function BlueprintView({
   submittingClusterId,
   submittingQuickstart,
   confirmingRationaleId,
+  onNotice,
   onChangeModule,
   onChangeImpact,
   onOpenWorkpack,
@@ -723,6 +726,7 @@ export function BlueprintView({
           onOpenWorkpack={onOpenWorkpack}
           onConfirmRationale={onConfirmRationale}
           onLaunchRationale={onLaunchRationale}
+          onNotice={onNotice}
           onCreateCleanupWorkpack={(card: GuideModuleCardView) =>
             onCreateWorkpack({
               title: buildCleanupWorkpackTitle(card.moduleName, card.selfCheckDetails),
@@ -746,6 +750,7 @@ export function BlueprintView({
           onOpenWorkpack={onOpenWorkpack}
           onConfirmRationale={onConfirmRationale}
           onLaunchRationale={onLaunchRationale}
+          onNotice={onNotice}
           onCreateCleanupWorkpack={(modId, modName, summary, details) =>
             onCreateWorkpack({
               title: buildCleanupWorkpackTitle(modName, details),

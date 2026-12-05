@@ -36,6 +36,7 @@ class PlaygroundFixtureTests(unittest.TestCase):
             self.assertTrue(bool(res['initialCommit']))
             self.assertTrue((empty_target / '.git').is_dir())
             self.assertTrue((empty_target / 'PLAYGROUND.md').is_file())
+            self.assertTrue((empty_target / 'PLAYGROUND.en.md').is_file())
             self.assertTrue((empty_target / 'orders/service.py').is_file())
             self.assertTrue((empty_target / 'coupons/wallet.py').is_file())
             self.assertTrue((empty_target / 'shared/db.py').is_file())

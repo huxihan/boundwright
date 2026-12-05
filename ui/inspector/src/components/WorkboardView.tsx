@@ -11,10 +11,7 @@ import type {
   WorkpackAttachmentInput,
   WorkpackBenchmark,
   WorkpackBlindAudit,
-  WorkpackFixMode,
   WorkpackHygiene,
-  WorkpackKind,
-  WorkpackOrigin,
 } from '../types';
 import type { ConfigureSddInput, RuntimeCapabilities } from '../runtime/types';
 import { cleanModuleName } from '../i18n/humanize';
@@ -42,7 +39,6 @@ import {
   offlineArchiveCommand,
   offlineConfirmCommand,
   offlineContextCommand,
-  offlineCreateCommand,
   offlineSddConfigCommand,
   parseStructuredDoc,
   RED_BEFORE_GREEN_BLOCKER,
@@ -58,6 +54,7 @@ import {
 } from '../presentation/workpack';
 import { EllipsisText } from './EllipsisText';
 
+const WORKPACK_CREATION_PROMPT = '/bw-workpack';
 const MAX_PASTE_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENTS = 6;
 
@@ -278,17 +275,6 @@ export interface WorkboardViewProps {
   capabilities: RuntimeCapabilities;
   onSelectWorkpack: (name: string) => void;
   onViewImpactInBlueprint: (wp: Workpack) => void;
-  onCreateWorkpack: (input: {
-    title: string;
-    kind: WorkpackKind;
-    fixMode?: WorkpackFixMode | null;
-    origin: WorkpackOrigin;
-    painPoint?: string;
-    attachments?: WorkpackAttachmentInput[];
-    blockedBy?: string[];
-    supersedes?: string[];
-    archiveSuperseded?: boolean;
-  }) => Promise<{ workpack?: Workpack; readOnly?: boolean; command?: string; message?: string; error?: string }>;
   onUpdateWorkpackContext?: (
     name: string,
     input: {
@@ -340,10 +326,6 @@ export interface WorkboardViewProps {
   onSyncBranch: () => Promise<void>;
   onExportOfflineHtml?: () => Promise<string>;
   onOpenWorkspaceFile?: (relPath: string) => void;
-  initialCreatingOpen?: boolean;
-  initialNewKind?: WorkpackKind;
-  initialEscaped?: boolean;
-  initialNewTitle?: string;
   initialViewingStage?: InspectableStage;
   initialArchiveOpen?: boolean;
   initialSddConfigOpen?: boolean;
@@ -361,7 +343,6 @@ export function WorkboardView({
   capabilities,
   onSelectWorkpack,
   onViewImpactInBlueprint,
-  onCreateWorkpack,
   onUpdateWorkpackContext,
   onConfirmGate,
   onArchiveWorkpack,
@@ -370,10 +351,6 @@ export function WorkboardView({
   onSyncBranch,
   onExportOfflineHtml,
   onOpenWorkspaceFile,
-  initialCreatingOpen = false,
-  initialNewKind = 'feature',
-  initialEscaped = false,
-  initialNewTitle = '',
   initialViewingStage,
   initialArchiveOpen = false,
   initialSddConfigOpen = false,
@@ -388,16 +365,7 @@ export function WorkboardView({
   const [sddAutoSync, setSddAutoSync] = useState<boolean>(
     sddConfig?.autoSyncOpenspec ?? workpackAdapter?.autoSyncOpenspec ?? true,
   );
-  const [creatingOpen, setCreatingOpen] = useState(initialCreatingOpen);
-  const [newTitle, setNewTitle] = useState(initialNewTitle);
-  const [newKind, setNewKind] = useState<WorkpackKind>(initialNewKind);
-  const [newEscaped, setNewEscaped] = useState(initialNewKind === 'fix' ? initialEscaped : false);
-  const [newModules, setNewModules] = useState<string[]>([]);
-  const [newPainPoint, setNewPainPoint] = useState('');
-  const [newAttachments, setNewAttachments] = useState<WorkpackAttachmentInput[]>([]);
-  const [newBlockedBy, setNewBlockedBy] = useState<string>('');
-  const [newSupersedes, setNewSupersedes] = useState<string>('');
-  const [newArchiveSuperseded, setNewArchiveSuperseded] = useState(true);
+  const [creationCopyMessage, setCreationCopyMessage] = useState('');
 
   const [editPainPoint, setEditPainPoint] = useState('');
   const [editAttachments, setEditAttachments] = useState<WorkpackAttachmentInput[]>([]);
@@ -492,9 +460,6 @@ export function WorkboardView({
     return m ? cleanModuleName(m) : mid || '未命名模块';
   };
 
-  const newFixMode: WorkpackFixMode | undefined =
-    newKind === 'fix' && newEscaped ? 'escaped' : undefined;
-
   const appendImageFiles = async (
     files: File[],
     current: WorkpackAttachmentInput[],
@@ -533,69 +498,6 @@ export function WorkboardView({
     if (imgFiles.length > 0) {
       e.preventDefault();
       void appendImageFiles(imgFiles, current, setter);
-    }
-  };
-
-  const handleSubmitNew = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
-    const origin: WorkpackOrigin = {
-      moduleIds: newModules,
-      refs: [],
-      summary: newModules.length
-        ? `涉及模块：${newModules.map(moduleNameOf).join('、')}`
-        : '从演进看板直接立项',
-    };
-    const blockedBy = newBlockedBy ? [newBlockedBy] : undefined;
-    const supersedes = newSupersedes ? [newSupersedes] : undefined;
-    const painPoint = newPainPoint.trim() || undefined;
-    if (isReadOnly) {
-      const cmd = offlineCreateCommand({
-        title: newTitle.trim(),
-        kind: newKind,
-        fixMode: newFixMode,
-        origin,
-        painPoint,
-        blockedBy,
-        supersedes,
-        archiveSuperseded: Boolean(supersedes && newArchiveSuperseded),
-      });
-      copyTextSafe(cmd);
-      setNotice({
-        text: '当前为只读离线快照，请复制以下命令在工作区创建工作包：',
-        command: cmd,
-      });
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await onCreateWorkpack({
-        title: newTitle.trim(),
-        kind: newKind,
-        ...(newFixMode ? { fixMode: newFixMode } : {}),
-        origin,
-        ...(painPoint ? { painPoint } : {}),
-        ...(newAttachments.length > 0 ? { attachments: newAttachments } : {}),
-        ...(blockedBy ? { blockedBy } : {}),
-        ...(supersedes ? { supersedes, archiveSuperseded: newArchiveSuperseded } : {}),
-      });
-      if (res.error) {
-        setNotice({ text: res.error });
-      } else if (res.readOnly && res.command) {
-        setNotice({ text: res.message || '当前为只读离线快照：', command: res.command });
-      } else {
-        setCreatingOpen(false);
-        setNewTitle('');
-        setNewEscaped(false);
-        setNewModules([]);
-        setNewPainPoint('');
-        setNewAttachments([]);
-        setNewBlockedBy('');
-        setNewSupersedes('');
-        if (res.workpack) onSelectWorkpack(res.workpack.name);
-      }
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -809,10 +711,6 @@ export function WorkboardView({
     const cmd = continueCommand(wp.name);
     copyTextSafe(cmd);
     setNotice({ text: '✓ 已复制续推指令：', command: cmd });
-  };
-
-  const toggleNewModule = (mid: string) => {
-    setNewModules((prev) => (prev.includes(mid) ? prev.filter((x) => x !== mid) : [...prev, mid]));
   };
 
   const rawGate = selected ? confirmableGate(selected) : null;
@@ -1172,14 +1070,6 @@ export function WorkboardView({
               导出离线快照
             </button>
           )}
-          <button
-            type="button"
-            className="bw-btn is-primary"
-            data-action="new-workpack"
-            onClick={() => setCreatingOpen((v) => !v)}
-          >
-            {creatingOpen ? '收起新建' : '+ 新建工作包'}
-          </button>
         </div>
       </div>
 
@@ -1290,205 +1180,36 @@ export function WorkboardView({
         </section>
       )}
 
-      {creatingOpen && (
-        <form className="bw-create-workpack-card" onSubmit={handleSubmitNew} data-new-workpack-form>
-          <div className="bw-create-grid">
-            <label className="bw-field-label">
-              工作包标题
-              <input
-                type="text"
-                className="bw-input"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="例如：支持优惠券叠加计价"
-                required
-              />
-            </label>
-            <label className="bw-field-label">
-              工作包类型
-              <select
-                className="bw-select"
-                value={newKind}
-                onChange={(e) => {
-                  const next = e.target.value as WorkpackKind;
-                  setNewKind(next);
-                  if (next !== 'fix') setNewEscaped(false);
-                }}
-              >
-                <option value="feature">新功能</option>
-                <option value="fix">偏差修复</option>
-                <option value="harden">模块硬化</option>
-                <option value="tune">性能调优</option>
-                <option value="refactor">内聚重构</option>
-              </select>
-            </label>
-          </div>
-
-          {(newKind === 'tune' || newKind === 'refactor') && (
-            <p className="bw-muted-note bw-cohesive-hint" data-cohesive-hint>
-              单模块已硬化且无脉络冲突时自动进入内聚快车道（免前置审批直达施工，触碰公开交接入口时自动升挡保护）。
-            </p>
-          )}
-
-          {newKind === 'fix' && (
-            <label className="bw-escaped-check-row" data-escaped-option>
-              <input
-                type="checkbox"
-                data-escaped-checkbox
-                checked={newEscaped}
-                onChange={(e) => setNewEscaped(e.target.checked)}
-              />
-              <span>真实场景漏测（联调或线上暴露，复盘一次确认即可开工）</span>
-            </label>
-          )}
-
-          <label className="bw-field-label">
-            痛点 / 需求背景描述（可选，支持直接粘贴剪贴板截图）
-            <textarea
-              className="bw-textarea"
-              rows={3}
-              data-pain-point-input
-              value={newPainPoint}
-              onChange={(e) => setNewPainPoint(e.target.value)}
-              onPaste={(e) => handleClipboardPaste(e, newAttachments, setNewAttachments)}
-              placeholder="写下发现的具体问题、期望体验或复现步骤；可直接按 Ctrl/Cmd + V 粘贴现场截图，Agent 执行时将自动读取。"
-            />
-          </label>
-
-          <div className="bw-attachment-row">
-            <label className="bw-attachment-picker" data-attachment-picker>
-              <span>+ 选择或粘贴现场截图（PNG/JPG/WEBP，≤ 2 MiB）</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                multiple
-                className="bw-sr-only"
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
-                  void appendImageFiles(files, newAttachments, setNewAttachments);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-            {newAttachments.length > 0 && (
-              <div className="bw-pending-shots">
-                {newAttachments.map((att, idx) => (
-                  <span key={`${att.name}-${idx}`} className="bw-pending-shot-chip">
-                    {att.dataUrl && <img src={att.dataUrl} alt={att.name} className="bw-mini-shot" />}
-                    <span>{att.name}</span>
-                    <button
-                      type="button"
-                      className="bw-chip-remove"
-                      onClick={() =>
-                        setNewAttachments((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      aria-label={`移除截图 ${att.name}`}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {ir.modules.length > 0 && (
-            <div className="bw-module-pick-row">
-              <span className="bw-muted-note">关联模块（可选）：</span>
-              {ir.modules.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`bw-chip-toggle ${newModules.includes(m.id) ? 'is-selected' : ''}`}
-                  onClick={() => toggleNewModule(m.id)}
-                >
-                  {cleanModuleName(m)}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {activeList.length > 0 && (
-            <div className="bw-create-grid bw-relation-inputs">
-              <label className="bw-field-label">
-                前置依赖工作包（可选）
-                <select
-                  className="bw-select"
-                  value={newBlockedBy}
-                  onChange={(e) => setNewBlockedBy(e.target.value)}
-                >
-                  <option value="">无前置阻塞（可直接推进）</option>
-                  {activeList.map((w) => (
-                    <option key={w.name} value={w.name}>
-                      等待：{w.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="bw-field-label">
-                合并替代已有工作包（可选）
-                <select
-                  className="bw-select"
-                  value={newSupersedes}
-                  onChange={(e) => setNewSupersedes(e.target.value)}
-                >
-                  <option value="">不替代其他工作包</option>
-                  {activeList.map((w) => (
-                    <option key={w.name} value={w.name}>
-                      替代：{w.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )}
-
-          {newSupersedes && (
-            <label className="bw-escaped-check-row">
-              <input
-                type="checkbox"
-                checked={newArchiveSuperseded}
-                onChange={(e) => setNewArchiveSuperseded(e.target.checked)}
-              />
-              <span>立项同时将被替代的原工作包标记为「已并入」并移入归档</span>
-            </label>
-          )}
-
-          {isReadOnly && newTitle.trim() && (
-            <div className="bw-readonly-box" data-readonly-notice>
-              <p className="bw-muted-note">当前为只读离线快照，可在工作区执行以下命令创建工作包：</p>
-              <code className="bw-cmd-code" data-offline-command>
-                {offlineCreateCommand({
-                  title: newTitle.trim(),
-                  kind: newKind,
-                  fixMode: newFixMode,
-                  origin: { moduleIds: newModules, refs: [], summary: '' },
-                  painPoint: newPainPoint.trim() || undefined,
-                  blockedBy: newBlockedBy ? [newBlockedBy] : undefined,
-                  supersedes: newSupersedes ? [newSupersedes] : undefined,
-                  archiveSuperseded: Boolean(newSupersedes && newArchiveSuperseded),
-                })}
-              </code>
-            </div>
-          )}
-
-          <div className="bw-draft-form-actions">
-            <button type="submit" className="bw-btn is-primary" disabled={busy || !newTitle.trim()}>
-              {isReadOnly ? '复制创建命令' : busy ? '创建中…' : '确认立项'}
-            </button>
-            <button type="button" className="bw-btn" onClick={() => setCreatingOpen(false)}>
-              取消
-            </button>
-          </div>
-        </form>
-      )}
+      <section className="bw-workpack-create-guide" aria-label="创建工作包" data-workpack-create-guide>
+        <div>
+          <p className="bw-muted-note">
+            {isReadOnly ? '离线快照为只读。请在目标项目的 Agent 对话中创建工作包。' : '在当前项目的 Agent 对话中创建工作包。'}
+          </p>
+          <p className="bw-workpack-create-command">
+            发送 <code className="bw-cmd-code">{WORKPACK_CREATION_PROMPT}</code> 后，告诉 Agent 你想改什么。
+          </p>
+        </div>
+        <button
+          type="button"
+          className="bw-btn"
+          data-action="copy-workpack-create-prompt"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(WORKPACK_CREATION_PROMPT);
+              setCreationCopyMessage('已复制创建指令');
+            } catch {
+              setCreationCopyMessage('剪贴板不可用，可选中指令手动复制。');
+            }
+          }}
+        >
+          复制创建指令
+        </button>
+        {creationCopyMessage && <p className="bw-muted-note" role="status">{creationCopyMessage}</p>}
+      </section>
 
       {workpacks.length === 0 ? (
         <section className="bw-empty-workboard" id="workboard-empty">
           <strong>当前尚无立项的工作包</strong>
-          <p className="bw-muted-note">
-            我们不会自动凑数生成待办。你可以在「全景蓝图」点击任意模块或偏差连线转为工作包，或点击上方「+ 新建工作包」写下痛点与截图立项。
-          </p>
         </section>
       ) : (
         <div className="bw-workboard-layout">

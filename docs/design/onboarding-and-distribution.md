@@ -29,7 +29,7 @@
 | 诊断与上手 | `bw playground` | 在新建临时目录或指定空目录释放内置纯标准库迷你存量靶场并完成沙箱本地 Git 初始提交 |
 | 诊断与上手 | `bw quickstart` | 校验 `--focus <subpath>` 聚焦子目录，自动将其余兄弟业务目录切入 `scope.peripheral`，落盘紧凑预算调查配置 `.boundwright/quickstart/request.json` |
 | 诊断与上手 | `bw open` | 定位（或加 `--browser` 打开）最新快照的离线把关台 `inspector.html` 与 `index.md` |
-| 诊断与上手 | `bw bootstrap` | 一键执行环境健康自检、幂等登记 `~/.boundwright/workspaces.json`、自动探测宿主非破坏性安装原生插件/技能、通过 `--workpack-adapter auto\|openspec\|builtin` 选定并持久化工作包适配器，并可附带 `--serve` 启动或复用动态蓝图守护服务 |
+| 诊断与上手 | `bw bootstrap` | 执行环境自检、幂等登记工作区、挂载工作区技能、按确认结果安装可选组件，并支持 `--serve` 启动或复用蓝图服务 |
 | 协同与守护 | `bw serve` / `bw workpack` / `bw apply` / `bw export-html` | 启动本机 `127.0.0.1` 零依赖 HTTP+SSE 筑界操作台服务（`.boundwright/runtime/server.json` 存活幂等复用 + CSRF/Origin 防护）、全生命周期管理工作包（`list\|show\|new\|confirm\|complete`）、校验分支基准受控执行 `ACT-xxxx` 意图单、导出内嵌固化度与工作包快照的零外部请求单文件离线 HTML |
 | 原生宿主集成 | `bw mcp-serve` / `bw hook` | 提供纯标准库 stdio JSON-RPC MCP 工具集（含 `bw_create_workpack` / `bw_confirm_workpack`）与 `ui://boundwright/blueprint.html` Antigravity `aux_pane` 侧栏应用，以及 `PreToolUse`（`L0` 黑盒禁区 + 工作包门禁/激活意图单范围 + `hardening-manifest` Default-Deny 事前门禁）/`PostToolUse`/`Stop` 实时进度钩子 |
 | 安装与卸载 | `bw install` / `uninstall` | 面向工作区 `.agents/skills/`、全局 `~/.agents/skills/` 与原生插件目录执行带 `.bw-skill-manifest.json` 签名校验的非破坏性挂载与清理；工作区安装支持 `--workpack-adapter auto\|openspec\|builtin` |
@@ -40,7 +40,7 @@
 
 ### 2.3 非破坏性 `.agents/skills` 挂载与原生插件包
 
-- **可移植单入口默认策略**：`bw install --workspace <repo>` 默认仅在 `.agents/skills/bw/` 安装单一顶层入口（底层 6 模块规程自动转换为内嵌 `modules/<mod>/playbook.md` 且不含机器绝对路径，安全支持提交进团队 Git 仓库共享）；加 `--all-skills` 可展开全部独立模块技能目录，加 `--bind-local-checkout` 或 `--global` 则额外写入本机 Python 解释器回退命令。
+- **默认技能**：`bw install --workspace <repo>` 默认安装 `bw` 总控和 `bw-workpack` 创建技能。底层 6 模块规程内嵌在 `bw` 下，可用 `--all-skills` 展开为独立技能。`--bind-local-checkout` 或 `--global` 提供本机 Python 解释器回退命令。
 - **原生插件全家桶（Skill + MCP App + Hooks）**：仓库根与 `bw install --plugin-dir <dir>` 产物同步提供符合宿主严格 Schema 的 [plugin.json](../../plugin.json)、[mcp_config.json](../../mcp_config.json)、[hooks.json](../../hooks.json)、[skills/bw/SKILL.md](../../skills/bw/SKILL.md)、[scripts/plugin_runner.py](../../scripts/plugin_runner.py) 与方形图标 [assets/logo.svg](../../assets/logo.svg)。其中 [boundwright/hook_runner.py](../../boundwright/hook_runner.py) 的 `PreToolUse` 钩子对未纳管普通仓库保持 100% 零干扰放行，对已纳管工作区则执行双层事前写前门禁：（1）无条件阻断针对 `L0` 黑盒保护禁区（`protectedZones`）的越界写入；（2）当当前分支存在 `running` 态施工类 `ActionIntent` 或生效的 `hardening-manifest.json`（含零 `L0` 黑盒模块的全激活硬化仓）时，按 Default-Deny 校验授权模块 `ownedPaths` 与 `allowedNewFileGlobs` 白名单（放行 `.boundwright/` 运行态目录与标准工程文档配置），越界企图在落盘前即返回 `deny` 并追加 `hook.blocked` 实时事件。同时，本地 `.boundwright/branches/<slot>/` 按当前 Git 分支隔离模型、蓝图与硬化指针（[boundwright/git_watcher.py](../../boundwright/git_watcher.py)），配合结构化意图单存储（[boundwright/intent_store.py](../../boundwright/intent_store.py)）与守护服务（[boundwright/server.py](../../boundwright/server.py)），在切换分支时自动热切快照或触发分叉保护冻结，防止跨分支串线污染。
 - **托管签名防覆盖锁**：[boundwright/installer.py](../../boundwright/installer.py) 为每个托管目录写入 `.bw-skill-manifest.json`（记录 `managedBy: "boundwright"`、版本号与文件 SHA-256 映射）。若目标已存在无托管签名的同名自定义目录或用户已手改托管文件，安装器立即报错阻断；`bw uninstall` 仅移除验签通过的托管目录，完整保留第三方技能且在清空后自动回收空父目录。
 
@@ -61,7 +61,7 @@
   - **OpenSpec 适配器（`openspec`）**：承载于 `openspec/changes/<name>/`，立项时调用 `openspec new change <name>`（归档后自动兼容 `openspec/changes/archive/*-<name>/`），将 `proposal.md`、`specs/**/spec.md` + `design.md`、`tasks.md` 映射为评估、规格与任务清单；当 `autoSyncOpenspec` 开启（默认开启）时，`list_workpacks`、`bw status` 与 `bw serve` 自动幂等扫描 `openspec/changes/*`（含 `archive/`）将直接由 `/openspec-propose` 创建的变更纳管入看板，不覆盖已登记条目的门禁与实跑证据；同时支持通过 `bw workpack config --sync-guidance` 以 `# >>> boundwright-sdd-guidance >>>` 注释锚点向 `openspec/config.yaml` 非破坏性注入筑界托管协作规则；
   - **内置自由模式适配器（`builtin`）**：100% 零外部依赖，默认承载于 `.boundwright/workpacks/items/<name>/{brief.md, spec.md, tasks.md}`（不侵入业务源码树），支持通过 `bw workpack config --root <dir>` 改为仓库可见相对目录以便随 PR 审阅。
 - **确定性门禁、防绕过守卫与红绿实跑闭环**：对规格文档执行行尾空白与换行规范化后的 SHA-256 摘要比对，规格确认后自动生成绑定影响模块 `owned` 允许路径的 `ActionIntent` 作为写前钩子边界；当工作区存在未确认门禁的活跃工作包或未确认的 OpenSpec 变更时，[boundwright/hook_runner.py](../../boundwright/hook_runner.py) 的 `PreToolUse` 钩子自动阻断绕过门禁直接写入业务源码的行为并附带可执行微处方。红绿证据由 `bw record-run --workpack <name>` 追加至 `.boundwright/workpacks/runs.jsonl`，仅在最小回归通过、生成新蓝图快照且 `blueprint_diff` 零回退时归档进入 `done`。
-- **推荐但不强制依赖**：`bw install` 与 `bw bootstrap` 通过 `--workpack-adapter auto|openspec|builtin` 选择并持久化工作区配置——交互终端提示推荐 OpenSpec 及安装指引供用户选择，非交互环境按 `openspec/` 根目录与 CLI 可用性自动选定并在结构化输出中附带推荐说明，绝不自动联网安装任何第三方规格框架，也绝不因未安装 OpenSpec 阻断任何命令。
+- **可选组件**：`bw doctor --json` 通过 `checks.onboarding` 报告 OpenSpec CLI、仓库初始化及宿主插件状态。交互安装时，确认后才执行缺失的步骤。非交互安装通过 `--install-openspec`、`--init-openspec`、`--install-plugin` 分别确认操作，结果由 `onboarding.actions` 返回。`--auto-host` 控制宿主探测和工作区技能挂载。已有工作区适配器配置及显式 `--workpack-adapter` 选择继续生效，首次自动配置在 CLI 与仓库都就绪时选择 OpenSpec，其余情况下使用内置模式。
 
 ## 3. 本仓自举与验证覆盖
 

@@ -1,3 +1,5 @@
+中文 | [English](understanding-model.en.md)
+
 # 标准理解模型契约（单轨 1.0）
 
 `contractVersion` 必须为 `"1.0"`。校验器、存储加载器、知识导出与第四模块投影遇到任何其它版本（非 `1.0` 版本）或包含已移除字段（如 `originModel`、`state` 元素、`transitions` 关系）的输入，立即拒绝并报告不支持旧契约版本；不提供迁移器、降级分支或静默丢弃字段。

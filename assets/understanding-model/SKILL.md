@@ -1,7 +1,11 @@
 ---
 name: understanding-model
-description: 根据已确定的业务模块逐模块深化系统理解，生成单轨标准模型（一等公民分层状态机、代码归属三桶、四类业务架构病灶、可追溯断言与缺口）和纯 JSON 知识视图；不重新划分业务模块或直接生成读者蓝图。
+description: 根据已确定的业务模块逐模块深化系统理解，生成单轨标准模型（一等公民分层状态机、代码归属三桶、四类业务架构病灶、可追溯断言与缺口）和纯 JSON 知识视图；不重新划分业务模块或直接生成读者蓝图。Deepen system understanding module by module over already-confirmed business modules, producing the single-track standard model and a pure-JSON knowledge view; use when refining confirmed modules — never re-partition business modules or render reader-facing blueprints.
 ---
+
+中文 | [English](SKILL.en.md)
+
+> **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
 由当前 Agent 解释和校对语义；本地工具处理引用、任务、校验和保存。先读取显式模块 2 工作快照及授权输出位置，有既有模型则恢复。每个已定模块对应一个当前理解任务，候选边界继续交回模块 2；不按目录或文档页面建立业务模块。模型只接受 `contractVersion="1.0"`，遇到旧版输入直接报错，不做兼容或迁移。
 

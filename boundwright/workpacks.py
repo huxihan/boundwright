@@ -586,6 +586,7 @@ def choose_workpack_adapter(
     interactive: bool = False,
     input_fn=None,
     output_fn=None,
+    openspec_ready: bool | None = None,
 ) -> dict:
     """安装 / 自举时选定工作包适配器并持久化；绝不联网安装或阻断。
 
@@ -610,7 +611,9 @@ def choose_workpack_adapter(
         selected, source = status['selected'], 'existing'
     else:
         recommendation = openspec_recommendation(status)
-        default_choice = 'openspec' if (status['openspecAvailable'] and status['openspecRoot']) else 'builtin'
+        if openspec_ready is None:
+            openspec_ready = status['openspecAvailable'] and status['openspecRoot']
+        default_choice = 'openspec' if openspec_ready else 'builtin'
         if interactive:
             prompted = True
             say = output_fn or (lambda msg: print(msg, flush=True))

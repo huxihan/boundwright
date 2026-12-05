@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BlueprintDiff,
   GitSyncState,
@@ -29,6 +29,7 @@ import {
   type WorkbenchTab,
 } from './components/WorkbenchShell';
 import { BlueprintView } from './components/BlueprintView';
+import { BlueprintNotice, type BlueprintNoticeData } from './components/BlueprintNotice';
 import { WorkboardView } from './components/WorkboardView';
 import { ViewErrorBoundary } from './components/ViewErrorBoundary';
 
@@ -68,6 +69,14 @@ export function App({
   const [submittingClusterId, setSubmittingClusterId] = useState<string | null>(null);
   const [submittingQuickstart, setSubmittingQuickstart] = useState<boolean>(false);
   const [confirmingRationaleId, setConfirmingRationaleId] = useState<string | null>(null);
+  const [blueprintNotices, setBlueprintNotices] = useState<(BlueprintNoticeData & { id: number })[]>([]);
+  const nextNoticeId = useRef(0);
+  const blueprintNotice = blueprintNotices[0];
+
+  const showBlueprintNotice = (notice: BlueprintNoticeData) => {
+    const id = nextNoticeId.current++;
+    setBlueprintNotices((pending) => [...pending, { ...notice, id }]);
+  };
 
   // 默认首屏：全景蓝图的系统全景图
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('blueprint');
@@ -462,6 +471,13 @@ export function App({
       onSelectTab={(tab) => setActiveTab(tab)}
       onSyncBranch={handleSyncBranch}
       onSelectWorkspace={activeRuntime.switchWorkspace ? handleSelectWorkspace : undefined}
+      notification={blueprintNotice && (
+        <BlueprintNotice
+          key={blueprintNotice.id}
+          notice={blueprintNotice}
+          onDismiss={() => setBlueprintNotices((pending) => pending.slice(1))}
+        />
+      )}
     >
       {activeTab === 'blueprint' && (
         <ViewErrorBoundary
@@ -489,6 +505,7 @@ export function App({
             onClarifyOrphan={handleClarifyOrphan}
             onConfirmRationale={handleConfirmRationale}
             onLaunchRationale={handleLaunchRationale}
+            onNotice={showBlueprintNotice}
             onSubmitQuickstartScope={handleSubmitQuickstartScope}
             onOpenWorkspaceFile={(relPath) => {
               activeRuntime.openWorkspaceFile(relPath).catch(() => {});
@@ -518,7 +535,6 @@ export function App({
               setActiveModuleId(null);
               setActiveTab('blueprint');
             }}
-            onCreateWorkpack={handleCreateWorkpack}
             onUpdateWorkpackContext={handleUpdateWorkpackContext}
             onConfirmGate={handleConfirmGate}
             onArchiveWorkpack={handleArchiveWorkpack}

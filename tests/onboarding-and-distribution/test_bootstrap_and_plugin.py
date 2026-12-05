@@ -41,6 +41,11 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
         self.assertTrue((ROOT / 'mcp_config.json').is_file())
         self.assertTrue((ROOT / 'hooks.json').is_file())
         self.assertTrue((ROOT / 'skills/bw/SKILL.md').is_file())
+        self.assertTrue((ROOT / 'skills/bw/SKILL.en.md').is_file())
+        root_workpack_skill = ROOT / 'skills/bw-workpack/SKILL.md'
+        self.assertTrue(root_workpack_skill.with_name('SKILL.en.md').is_file())
+        self.assertIn('name: bw-workpack', root_workpack_skill.read_text(encoding='utf-8'))
+        self.assertTrue((root_workpack_skill.parent / '../../assets/bw-workpack/SKILL.md').is_file())
         self.assertTrue((ROOT / 'scripts/plugin_runner.py').is_file())
 
         hooks_cfg = json.loads((ROOT / 'hooks.json').read_text(encoding='utf-8'))
@@ -63,6 +68,8 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
                 'scripts/plugin_runner.py',
                 'assets/logo.svg',
                 'skills/bw/SKILL.md',
+                'skills/bw/SKILL.en.md',
+                'skills/bw-workpack/SKILL.en.md',
             ):
                 self.assertTrue((pdir / required).is_file(), f'缺失插件打包文件: {required}')
 
@@ -104,6 +111,11 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
                 r1 = run_bootstrap(ws1, auto_host=True, start_server=False)
                 self.assertEqual('bootstrapped', r1['status'])
                 self.assertTrue((ws1 / '.agents/skills/bw/SKILL.md').is_file())
+                self.assertTrue((ws1 / '.agents/skills/bw-workpack/SKILL.md').is_file())
+                self.assertEqual('pending-confirmation', r1['onboarding']['actions']['installPlugin']['status'])
+                self.assertFalse((ag_plugins / 'boundwright').exists())
+                code = bw_cli.main(['bootstrap', '--workspace', str(ws1), '--install-plugin', '--json'])
+                self.assertEqual(0, code)
                 self.assertTrue((ag_plugins / 'boundwright/plugin.json').is_file())
                 self.assertTrue((ag_plugins / 'boundwright/mcp_config.json').is_file())
                 self.assertTrue((ag_plugins / 'boundwright/hooks.json').is_file())
@@ -148,7 +160,7 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
                     },
                     clear=False,
                 ):
-                    res = run_bootstrap(ws, auto_host=True, start_server=False)
+                    res = run_bootstrap(ws, auto_host=True, start_server=False, install_plugin=True)
                     self.assertEqual('bootstrapped', res['status'])
                     self.assertTrue(res['healthy'])
 
@@ -156,7 +168,7 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
                     ws_mounts = [m for m in res['hostMounts'] if m['target'] == 'workspace-skills']
                     ag_mounts = [m for m in res['hostMounts'] if m['target'] == 'antigravity-plugin']
                     self.assertEqual('installed', ws_mounts[0]['status'])
-                    self.assertEqual('skipped', ag_mounts[0]['status'])
+                    self.assertEqual('failed', ag_mounts[0]['status'])
                     self.assertTrue(any('受沙箱权限限制' in w for w in res['warnings']))
 
                     # 第三方 openspec-* 技能毫发无损，且托管 /bw 技能安装就绪并支持二次幂等刷新

@@ -85,6 +85,9 @@ def _cmd_install(args: argparse.Namespace) -> int:
             bind_local_checkout=args.bind_local_checkout,
             workpack_adapter=args.workpack_adapter,
             interactive=_is_interactive_tty(args),
+            install_openspec=args.install_openspec,
+            init_openspec=args.init_openspec,
+            install_plugin=args.install_plugin,
         )
     except InstallerError as exc:
         print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -95,6 +98,11 @@ def _cmd_install(args: argparse.Namespace) -> int:
         print(f"已安装至 ({result['mode']}): {result['targetRoot']}")
         for item in result['installedSkills']:
             print(f'  + {item}')
+        optional = (result.get('onboarding') or {}).get('actions', {})
+        for key, label in (('installOpenSpec', 'OpenSpec CLI'), ('initOpenSpec', 'OpenSpec 工作区'), ('installPlugin', '原生插件')):
+            step = optional.get(key, {})
+            if step.get('status') in ('installed', 'initialized'):
+                print(f"  + {label}: {'已安装' if step['status'] == 'installed' else '已初始化'}")
         wp = result.get('workpackAdapter')
         if isinstance(wp, dict):
             print(f"  工作包适配器: {wp['selected']}")
@@ -178,6 +186,16 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _open_in_browser(url: str) -> bool:
+    try:
+        if webbrowser.open(url):
+            return True
+    except (webbrowser.Error, OSError):
+        pass
+    print(f'无法调用默认浏览器，请手动打开: {url}', file=sys.stderr)
+    return False
+
+
 def _cmd_open(args: argparse.Namespace) -> int:
     bdir = Path(args.blueprint_dir) if args.blueprint_dir else None
     info = locate_latest_blueprint(Path(args.workspace), explicit_dir=bdir)
@@ -195,7 +213,7 @@ def _cmd_open(args: argparse.Namespace) -> int:
 
     opened = False
     if args.browser and info.get('inspectorHtml'):
-        opened = bool(webbrowser.open(Path(info['inspectorHtml']).resolve().as_uri()))
+        opened = _open_in_browser(Path(info['inspectorHtml']).resolve().as_uri())
     payload = {'status': 'ok', 'openedInBrowser': opened, **info}
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -280,6 +298,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             if existing is not None:
                 pub = {k: v for k, v in existing.items() if k != 'csrfToken'}
                 out = {'status': 'running', 'reused': True, **pub}
+                if args.browser:
+                    out['openedInBrowser'] = _open_in_browser(out['url'])
                 if args.json:
                     print(json.dumps(out, ensure_ascii=False, indent=2))
                 else:
@@ -287,7 +307,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
                 return 0
             srv = BlueprintLiveServer(ws, port=args.port)
             if args.browser:
-                webbrowser.open(srv.url)
+                _open_in_browser(srv.url)
             if not args.json:
                 print(f'Boundwright 交互式蓝图服务已启动: {srv.url} (按 Ctrl+C 停止)', flush=True)
             srv.serve_forever()
@@ -295,7 +315,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
         res = ensure_daemon_server(ws, port=args.port)
         if args.browser:
-            webbrowser.open(res['url'])
+            res = {**res, 'openedInBrowser': _open_in_browser(res['url'])}
         if args.json:
             print(json.dumps(res, ensure_ascii=False, indent=2))
         else:
@@ -329,6 +349,9 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
             port=args.port,
             workpack_adapter=args.workpack_adapter,
             interactive=_is_interactive_tty(args),
+            install_openspec=args.install_openspec,
+            init_openspec=args.init_openspec,
+            install_plugin=args.install_plugin,
         )
     except BootstrapError as exc:
         print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
@@ -339,6 +362,11 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
         print(f"已完成一键自举绑定: {res['workspace']['path']} (分支: {res['workspace']['branch']})")
         for m in res['hostMounts']:
             print(f"  + [{m['target']}] {m['status']} {m.get('root', '')}".rstrip())
+        actions = res['onboarding']['actions']
+        if actions['installOpenSpec']['status'] == 'installed':
+            print('  + OpenSpec CLI: 已安装')
+        if actions['initOpenSpec']['status'] == 'initialized':
+            print('  + OpenSpec 工作区: 已初始化')
         wp = res.get('workpackAdapter')
         if isinstance(wp, dict):
             print(f"  + 工作包适配器: {wp['selected']}")
@@ -346,6 +374,8 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
                 print(f"    提示: {wp['recommendation']}")
         if res.get('server'):
             print(f"  + 交互式蓝图实时服务: {res['server']['url']}")
+        for warning in res['warnings']:
+            print(f'  告警: {warning}')
     return 0
 
 
@@ -830,7 +860,7 @@ def build_parser() -> argparse.ArgumentParser:
         '--auto-host',
         action=argparse.BooleanOptionalAction,
         default=True,
-        help='自动探测并非破坏性安装宿主插件与工作区技能（默认开启，可用 --no-auto-host 关闭）',
+        help='探测宿主并安装工作区技能。首次挂载原生插件需另外确认（默认开启）',
     )
     p_boot.add_argument(
         '--workpack-adapter',
@@ -842,6 +872,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_boot.add_argument('--port', type=int, default=0, help='指定后台蓝图服务端口（默认自动分配）')
     p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_boot.set_defaults(handler=_cmd_bootstrap)
+
+    for setup_parser in (p_inst, p_boot):
+        setup_parser.add_argument('--install-openspec', action='store_true', help='确认安装 OpenSpec CLI')
+        setup_parser.add_argument('--init-openspec', action='store_true', help='确认在目标仓库初始化 OpenSpec')
+        setup_parser.add_argument('--install-plugin', action='store_true', help='确认挂载受支持宿主的筑界原生插件')
 
     p_wp = sub.add_parser(
         'workpack',

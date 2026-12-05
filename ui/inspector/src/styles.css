@@ -9,7 +9,7 @@ body {
   margin: 0;
   padding: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: #f8fafc;
   color: #0f172a;
   font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
@@ -3520,43 +3520,38 @@ table.matrix-table {
   flex-wrap: wrap;
   gap: 8px;
 }
-.bw-create-workpack-card {
+.bw-workpack-create-guide {
   background: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: 16px;
+  padding: 12px 16px;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.bw-workpack-create-command {
+  margin: 4px 0 0;
+  color: #475569;
+  font-size: 12px;
+}
+.bw-workpack-create-command .bw-cmd-code {
+  display: inline;
+  padding: 2px 4px;
+  background: #f1f5f9;
+  color: #1e293b;
+  user-select: text;
+}
+.bw-workpack-create-guide [role='status'] {
+  flex-basis: 100%;
+  margin: 0;
 }
 .bw-create-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
 }
-.bw-module-pick-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.bw-chip-toggle {
-  appearance: none;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.bw-chip-toggle.is-selected {
-  border-color: #0f766e;
-  background: #ccfbf1;
-  color: #115e59;
-  font-weight: 600;
-}
-
 .bw-empty-workboard {
   background: #ffffff;
   border: 1px dashed #cbd5e1;
@@ -4383,11 +4378,23 @@ table.matrix-table {
   overflow-wrap: anywhere;
 }
 
+.bw-notification-anchor {
+  position: sticky;
+  inset-block-start: 4px;
+  z-index: 100;
+  height: 0;
+}
+
 .bw-guide-notice {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(36rem, calc(100% - 32px));
+  max-height: min(60dvh, 24rem);
+  overflow: auto;
+  box-sizing: border-box;
   gap: 8px;
   padding: 8px 12px;
   border-radius: 8px;
@@ -4395,16 +4402,25 @@ table.matrix-table {
   border: 1px solid #99f6e4;
   color: #115e59;
   font-size: 12.5px;
-  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .bw-guide-notice-cmd {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   min-width: 0;
   max-width: 100%;
+}
+
+.bw-guide-notice-cmd .bw-cmd-code {
+  flex: 1;
+  min-width: 0;
+}
+
+.bw-guide-notice-cmd .bw-mini-btn {
+  flex: none;
 }
 
 .bw-guide-stem {
@@ -5106,15 +5122,6 @@ table.matrix-table {
   background: #f0fdf4;
   border-color: #bbf7d0;
   color: #166534;
-}
-
-.bw-cohesive-hint {
-  margin: 6px 0 0;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
-  color: #115e59;
 }
 
 .bw-escalation-banner {

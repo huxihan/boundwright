@@ -1,3 +1,5 @@
+中文 | [English](technical-profile.en.md)
+
 # 基础技术画像
 
 对每个 rootId / project 主动记录 environment、dependency、selection、middleware 四面。先检查组成项目声明、workspace、清单、锁文件、版本配置、CI/容器、ADR、导入/装配。每面给 investigated/not-found/not-investigated/not-applicable、实际所查范围、依据与原因。根级清单不能代替子项目调查；预算遗漏必须记 partial。只有规划文档则限定范围记 not-found，不能推断 Python 工具语言就是被调查业务栈。

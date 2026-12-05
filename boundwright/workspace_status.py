@@ -703,11 +703,15 @@ def run_doctor(workspace_root: Path | str = '.') -> dict:
         'globalSkill': global_skill,
     }
 
-    from .workpacks import adapter_status, openspec_cli_path, openspec_recommendation
+    from .installer import probe_onboarding
+    from .workpacks import adapter_status, openspec_recommendation
 
-    optional: dict[str, dict] = {}
-    for tool_name in ('gh', 'node', 'openspec'):
-        tpath = openspec_cli_path() if tool_name == 'openspec' else shutil.which(tool_name)
+    onboarding = probe_onboarding(ws)
+    checks['onboarding'] = onboarding
+    cli = onboarding['openspecCli']
+    optional: dict[str, dict] = {'openspec': {'status': cli['status'], 'version': cli.get('version', '')}}
+    for tool_name in ('gh', 'node'):
+        tpath = shutil.which(tool_name)
         if not tpath:
             optional[tool_name] = {'status': 'missing'}
         else:
@@ -720,6 +724,12 @@ def run_doctor(workspace_root: Path | str = '.') -> dict:
     checks['optionalTools'] = optional
 
     wp_st = adapter_status(ws)
+    local_project_ready = onboarding['openspecProject']['status'] == 'ready'
+    if not wp_st['configured']:
+        wp_st['selected'] = 'openspec' if cli['status'] == 'available' and local_project_ready else 'builtin'
+    recommendation = None
+    if cli['status'] != 'unavailable' and not onboarding['openspecProject'].get('reason'):
+        recommendation = openspec_recommendation(wp_st)
     checks['workpackAdapter'] = {
         'required': False,
         'status': 'ok',
@@ -730,7 +740,7 @@ def run_doctor(workspace_root: Path | str = '.') -> dict:
         'openspecRoot': wp_st['openspecRoot'],
         'openspecVersion': optional['openspec'].get('version', ''),
         'builtinRoot': wp_st['builtinRoot'],
-        'recommendation': openspec_recommendation(wp_st),
+        'recommendation': recommendation,
     }
 
     healthy = (
@@ -750,11 +760,21 @@ def run_doctor(workspace_root: Path | str = '.') -> dict:
 def format_doctor_text(report: dict) -> str:
     c = report['checks']
     wp = c.get('workpackAdapter') or {}
-    os_desc = (
-        f"可用 ({wp.get('openspecVersion') or 'CLI'})"
-        if wp.get('openspecAvailable')
-        else '未安装（可选）'
-    )
+    onboarding = c['onboarding']
+    cli_status = onboarding['openspecCli']['status']
+    os_desc = {
+        'available': f"可用 ({wp.get('openspecVersion') or 'CLI'})",
+        'missing': '未安装（可选）',
+        'unavailable': '命令不可用（可选）',
+    }[cli_status]
+    project_status = {
+        'ready': '已初始化', 'uninitialized': '未初始化',
+        'external-store': '使用外部 store', 'unavailable': '无法读取', 'unverified': '配置待验证',
+    }[onboarding['openspecProject']['status']]
+    plugin_status = {
+        'missing': '待安装', 'installed': '已安装', 'conflict': '目标冲突',
+        'unsupported': '未检测到受支持宿主', 'busy': '其他进程在安装',
+    }[onboarding['plugin']['status']]
     lines = [
         f"Boundwright v{report['bwVersion']} 环境自检 ({'健康 ✓' if report['healthy'] else '存在异常 ✗'})",
         f"- Python 运行时: [{c['python']['status']}] {c['python'].get('version')} ({c['python'].get('executable')})",
@@ -763,6 +783,7 @@ def format_doctor_text(report: dict) -> str:
         f"- 工作区技能 (.agents/skills/bw): {c['skillsMount']['workspaceSkill']['status']}",
         f"- 全局技能 (~/.agents/skills/bw): {c['skillsMount']['globalSkill']['status']}",
         f"- 工作包适配器: {wp.get('selected', 'builtin')}（来源={wp.get('source', 'auto')}）| OpenSpec: {os_desc}",
+        f'- OpenSpec 工作区: {project_status} | 筑界原生插件: {plugin_status}',
         f"- 可选工具: gh={c['optionalTools']['gh']['status']}, node={c['optionalTools']['node']['status']}",
     ]
     return '\n'.join(lines)

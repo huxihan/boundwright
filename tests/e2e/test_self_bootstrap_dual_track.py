@@ -35,21 +35,25 @@ class SelfBootstrapDualTrackSmokeTests(unittest.TestCase):
         'sanitized-feedback-pipeline',
     }
 
+    @staticmethod
+    def _current_snapshot(name):
+        store = ROOT / '.boundwright/self-bootstrap' / name
+        current = json.loads((store / 'CURRENT.json').read_text(encoding='utf-8'))
+        return store / current['directory']
+
     @classmethod
     def setUpClass(cls):
-        model_file = ROOT / '.boundwright/self-bootstrap/model/snapshots/snapshot-00000001/model.json'
-        bp_file = ROOT / '.boundwright/self-bootstrap/blueprint/snapshots/snapshot-00000001/inspector.html'
-        needs_build = not (model_file.is_file() and bp_file.is_file())
-        if not needs_build:
-            try:
-                m_data = json.loads(model_file.read_text(encoding='utf-8'))
-                sm_ids = {sm['id'] for sm in m_data.get('stateMachines', ())}
-                needs_build = sm_ids != cls.EXPECTED_MACHINES or m_data.get('contractVersion') != '1.0'
-            except Exception:
-                needs_build = True
+        try:
+            model_file = cls._current_snapshot('model') / 'model.json'
+            bp_file = cls._current_snapshot('blueprint') / 'inspector.html'
+            m_data = json.loads(model_file.read_text(encoding='utf-8'))
+            sm_ids = {sm['id'] for sm in m_data.get('stateMachines', ())}
+            needs_build = not bp_file.is_file() or sm_ids != cls.EXPECTED_MACHINES or m_data.get('contractVersion') != '1.0'
+        except (OSError, ValueError, KeyError, TypeError):
+            needs_build = True
         if needs_build:
             proc = subprocess.run(
-                [sys.executable, 'assets/repo-hardening/scripts/build_self_bootstrap.py', '--skip-run'],
+                [sys.executable, 'assets/repo-hardening/scripts/build_self_bootstrap.py', '--skip-run', '--no-mount-skill'],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
@@ -58,8 +62,8 @@ class SelfBootstrapDualTrackSmokeTests(unittest.TestCase):
                 raise RuntimeError(proc.stderr or proc.stdout)
 
     def test_self_bootstrap_dual_track_smoke(self):
-        model_snap = ROOT / '.boundwright/self-bootstrap/model/snapshots/snapshot-00000001'
-        bp_snap = ROOT / '.boundwright/self-bootstrap/blueprint/snapshots/snapshot-00000001'
+        model_snap = self._current_snapshot('model')
+        bp_snap = self._current_snapshot('blueprint')
         self.assertTrue((model_snap / 'model.json').is_file(), '缺少本仓自举 model.json')
         self.assertTrue((bp_snap / 'inspector.html').is_file(), '缺少本仓自举 inspector.html')
 

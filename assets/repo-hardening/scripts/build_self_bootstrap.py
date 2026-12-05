@@ -188,6 +188,7 @@ MODULE_OWNERSHIP = {
             'ui/inspector/src/runtime/StaticHtmlAdapter.ts',
             'ui/inspector/src/runtime/LiveServiceAdapter.ts',
             'ui/inspector/src/runtime/McpAppAdapter.ts',
+            'tests/e2e/render_check.cjs',
         ],
         public=[
             'ui/inspector/vite.config.ts',
@@ -205,6 +206,7 @@ MODULE_OWNERSHIP = {
             'assets/repo-hardening/scripts/regression_router.py',
             'assets/repo-hardening/scripts/build_self_bootstrap.py',
             'assets/repo-hardening/SKILL.md',
+            'assets/repo-hardening/SKILL.en.md',
         ],
         public=[
             'assets/repo-hardening/scripts/hardening_cli.py',
@@ -240,8 +242,16 @@ MODULE_OWNERSHIP = {
             'assets/bw/playground/shared/__init__.py',
             'assets/bw/playground/shared/db.py',
             'docs/design/onboarding-and-distribution.md',
+            'README.md',
+            'README.en.md',
             'assets/bw/SKILL.md',
+            'assets/bw/SKILL.en.md',
+            'assets/bw-workpack/SKILL.md',
+            'assets/bw-workpack/SKILL.en.md',
             'skills/bw/SKILL.md',
+            'skills/bw/SKILL.en.md',
+            'skills/bw-workpack/SKILL.md',
+            'skills/bw-workpack/SKILL.en.md',
         ],
         public=[
             '_bw_build_backend.py',
@@ -287,12 +297,22 @@ UI_CONFIG_FILES = (
     'ui/inspector/tsconfig.test.json',
     'ui/inspector/vite.config.ts',
 )
-CONTROLLED_DESIGN_DOCS = (
+EXPLICIT_CONTROLLED_FILES = (
+    'README.md',
+    'README.en.md',
     'docs/design/document-expression.md',
     'docs/design/onboarding-and-distribution.md',
     'assets/bw/SKILL.md',
+    'assets/bw/SKILL.en.md',
+    'assets/bw-workpack/SKILL.md',
+    'assets/bw-workpack/SKILL.en.md',
     'skills/bw/SKILL.md',
+    'skills/bw/SKILL.en.md',
+    'skills/bw-workpack/SKILL.md',
+    'skills/bw-workpack/SKILL.en.md',
     'assets/repo-hardening/SKILL.md',
+    'assets/repo-hardening/SKILL.en.md',
+    'tests/e2e/render_check.cjs',
 )
 UI_SOURCE_SUFFIXES = ('.ts', '.tsx', '.js', '.jsx', '.css')
 BLIND_SCAN_EXCLUDED_PARTS = frozenset({
@@ -342,7 +362,7 @@ def verify_repo_blind_scan_coverage(workspace: Path = ROOT, *, ownership: dict |
                 continue
             if p.suffix.lower() in UI_SOURCE_SUFFIXES:
                 disk_code_files.add(p.relative_to(ws).as_posix())
-    for rel_cfg in (*UI_CONFIG_FILES, *CONTROLLED_DESIGN_DOCS):
+    for rel_cfg in (*UI_CONFIG_FILES, *EXPLICIT_CONTROLLED_FILES):
         if (ws / rel_cfg).is_file():
             disk_code_files.add(rel_cfg)
 
@@ -364,7 +384,7 @@ def verify_repo_blind_scan_coverage(workspace: Path = ROOT, *, ownership: dict |
         p
         for p in declared_owned
         if (p not in disk_code_files or not (ws / p).is_file())
-        and not (p in CONTROLLED_DESIGN_DOCS and not (ws / p).is_file())
+        and not (p in EXPLICIT_CONTROLLED_FILES and not (ws / p).is_file())
     )
 
     tests_root = ws / 'tests'
@@ -529,17 +549,19 @@ def build_investigation_bundle(workspace: Path) -> dict:
     all_controlled = [
         p
         for p in sorted({p for cfg in MODULE_OWNERSHIP.values() for p in cfg['owned']})
-        if p not in CONTROLLED_DESIGN_DOCS or (workspace / p).is_file()
+        if p not in EXPLICIT_CONTROLLED_FILES or (workspace / p).is_file()
     ]
     extra_configs = [
         rel
         for rel in (
             'README.md',
+            'README.en.md',
             'pyproject.toml',
             'plugin.json',
             'mcp_config.json',
             'hooks.json',
             'skills/bw/SKILL.md',
+            'skills/bw/SKILL.en.md',
         )
         if (workspace / rel).is_file()
     ]
@@ -737,7 +759,7 @@ def build_self_model(out_dir: Path, inv_bundle: dict):
     )
     has_doc_expr_obs = any(o['id'] == 'obs-doc-expr-ui' for o in inv_bundle.get('observations', ()))
     present_paths = {m['path'] for m in inv_bundle.get('materials', ()) if m.get('path')}
-    owned_for = lambda cfg: [p for p in cfg['owned'] if p not in CONTROLLED_DESIGN_DOCS or p in present_paths]
+    owned_for = lambda cfg: [p for p in cfg['owned'] if p not in EXPLICIT_CONTROLLED_FILES or p in present_paths]
     inv_src = dict(
         id='inv-bw-code', kind='investigation', actor='模块 1 本仓自举调查包', date=STAMP, scope=scope,
         statement='本仓模块 Python 脚本与 ui/inspector TypeScript 源码全文读取核对。',

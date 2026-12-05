@@ -9,24 +9,14 @@ import {
 } from '../presentation/guide';
 import { LayerDetailsBlock, SelfCheckDetailsBlock } from './BlueprintGuide';
 import { EllipsisText } from './EllipsisText';
-
-function copyTextSafe(text: string): boolean {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-      return true;
-    }
-  } catch {
-    // 忽略离线剪贴板限制
-  }
-  return false;
-}
+import type { BlueprintNoticeData } from './BlueprintNotice';
 
 export interface RationaleStripProps {
   strip: ModuleRationaleStripView;
   runtimeMode: RuntimeMode;
   workpacks?: Workpack[];
   confirmingTargetId?: string | null;
+  onNotice?: (notice: BlueprintNoticeData) => void;
   onOpenWorkpack?: (name: string) => void;
   onConfirmRationale?: (
     targetId: string,
@@ -56,27 +46,21 @@ export function RationaleStrip({
   runtimeMode,
   workpacks,
   confirmingTargetId,
+  onNotice,
   onOpenWorkpack,
   onConfirmRationale,
   onLaunchRationale,
   onCreateCleanupWorkpack,
 }: RationaleStripProps) {
-  const [notice, setNotice] = useState<{
-    text: string;
-    command?: string;
-    readOnly?: boolean;
-  } | null>(null);
-  const [copied, setCopied] = useState(false);
   const [creatingCleanup, setCreatingCleanup] = useState(false);
 
   const isStatic = runtimeMode === 'static';
 
   const triggerAlign = async () => {
-    setCopied(false);
     const fallbackCmd = formatClarifyCommand([strip.moduleId]);
     if (isStatic || !onLaunchRationale) {
       const res = onLaunchRationale ? await onLaunchRationale([strip.moduleId]) : null;
-      setNotice({
+      onNotice?.({
         text: res?.message || '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
         command: res?.shortCommand || fallbackCmd,
         readOnly: true,
@@ -85,11 +69,11 @@ export function RationaleStrip({
     }
     const res = await onLaunchRationale([strip.moduleId]);
     if (res.launched) {
-      setNotice({
+      onNotice?.({
         text: res.message || `已在宿主拉起「${strip.moduleName}」设计脉络对齐会话`,
       });
     } else {
-      setNotice({
+      onNotice?.({
         text: res.message || '请复制以下对齐指令粘贴到 Agent 会话执行：',
         command: res.shortCommand || fallbackCmd,
         readOnly: res.readOnly,
@@ -105,13 +89,12 @@ export function RationaleStrip({
     if (!onConfirmRationale) return;
     const res = await onConfirmRationale(targetId, strip.moduleId);
     if (res && res.error) {
-      setNotice({ text: res.error });
+      onNotice?.({ text: res.error });
     }
   };
 
   const triggerCleanup = async () => {
     if (!onCreateCleanupWorkpack || !strip.implementation?.selfCheckPrompt) return;
-    setCopied(false);
     setCreatingCleanup(true);
     try {
       const res = await onCreateCleanupWorkpack(
@@ -121,15 +104,15 @@ export function RationaleStrip({
         strip.implementation.details,
       );
       if (res.error) {
-        setNotice({ text: res.error });
+        onNotice?.({ text: res.error });
       } else if (res.readOnly && res.command) {
-        setNotice({
+        onNotice?.({
           text: res.message || '当前为只读离线快照，请复制以下命令创建清理工作包：',
           command: res.command,
           readOnly: true,
         });
       } else {
-        setNotice({
+        onNotice?.({
           text: `已为「${strip.moduleName}」创建清理工作包，可在演进看板继续推进。`,
         });
       }
@@ -187,39 +170,6 @@ export function RationaleStrip({
         <div className="bw-strip-readonly-bar" data-rationale-readonly-hint>
           <span>只读快照 · 本模块存在待确认或缺失脉络，复制指令到会话即可对齐：</span>
           <code data-rationale-command>{strip.clarifyCommand}</code>
-        </div>
-      )}
-
-      {notice && (
-        <div
-          className="bw-guide-notice"
-          data-rationale-notice
-          data-rationale-readonly={notice.readOnly ? 'true' : undefined}
-          role="status"
-        >
-          <span>{notice.text}</span>
-          <div className="bw-guide-notice-cmd">
-            {notice.command && (
-              <>
-                <code className="bw-cmd-code" data-rationale-command>
-                  {notice.command}
-                </code>
-                <button
-                  type="button"
-                  className="bw-mini-btn is-primary"
-                  onClick={() => {
-                    copyTextSafe(notice.command!);
-                    setCopied(true);
-                  }}
-                >
-                  {copied ? '✓ 已复制' : '复制指令'}
-                </button>
-              </>
-            )}
-            <button type="button" className="bw-mini-btn" onClick={() => setNotice(null)}>
-              收起
-            </button>
-          </div>
         </div>
       )}
 
