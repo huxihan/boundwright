@@ -262,6 +262,12 @@ The whole pipeline uses an **atomic snapshot commit protocol** (`CURRENT.json` +
 
 ## Contributor Verification and Local Self-Check
 
+When adding, moving, or deleting source files, update `MODULE_OWNERSHIP` in `assets/repo-hardening/scripts/build_self_bootstrap.py`. When adding a test suite directory, update `SUITES` in `tests/run_all.py`. Run the first CI check before submitting changes.
+
+```sh
+python3 assets/repo-hardening/scripts/build_self_bootstrap.py --check-ownership
+```
+
 After cloning this repository, you can run the full deterministic regression with one command — no third-party Python dependencies required (covering all 9 test suites, offline `.whl` packaging and install smoke tests, example contract builds, this repo's self-bootstrap gate verification, and a repo-wide Markdown link check):
 
 ```sh

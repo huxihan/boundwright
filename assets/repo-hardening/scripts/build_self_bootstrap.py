@@ -162,6 +162,7 @@ MODULE_OWNERSHIP = {
             'ui/inspector/src/styles.css',
             'ui/inspector/src/types.ts',
             'ui/inspector/src/components/BlueprintGuide.tsx',
+            'ui/inspector/src/components/BlueprintNotice.tsx',
             'ui/inspector/src/components/BlueprintView.tsx',
             'ui/inspector/src/components/BriefPanel.tsx',
             'ui/inspector/src/components/CollapsibleMatrix.tsx',
@@ -233,6 +234,8 @@ MODULE_OWNERSHIP = {
             'boundwright/bootstrap.py',
             'boundwright/mcp_server.py',
             'boundwright/hook_runner.py',
+            'scripts/install_claude_plugin.py',
+            'scripts/install_codex_plugin.py',
             'scripts/plugin_runner.py',
             'assets/bw/playground/coupons/__init__.py',
             'assets/bw/playground/coupons/wallet.py',
@@ -266,6 +269,8 @@ MODULE_OWNERSHIP = {
             'boundwright/server.py',
             'boundwright/mcp_server.py',
             'boundwright/hook_runner.py',
+            'scripts/install_claude_plugin.py',
+            'scripts/install_codex_plugin.py',
             'scripts/plugin_runner.py',
         ],
     ),
@@ -2004,11 +2009,21 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', default=str(ROOT))
-    parser.add_argument('--skip-run', action='store_true', help='仅生成蓝图与硬化快照，不触发实跑回执采集')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--skip-run', action='store_true', help='仅生成蓝图与硬化快照，不触发实跑回执采集')
+    mode.add_argument('--check-ownership', action='store_true', help='仅检查源码归属与测试套件登记')
     parser.add_argument('--no-mount-skill', action='store_true', help='跳过工作区 .agents/skills/bw 幂等自举挂载')
     args = parser.parse_args()
+    workspace = Path(args.workspace).resolve()
+    if args.check_ownership:
+        try:
+            report = verify_repo_blind_scan_coverage(workspace)
+        except RuntimeError as exc:
+            raise SystemExit(str(exc)) from exc
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return
     res = build_all(
-        Path(args.workspace).resolve(),
+        workspace,
         run_tests=not args.skip_run,
         mount_skill=not args.no_mount_skill,
     )

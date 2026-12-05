@@ -262,6 +262,12 @@ flowchart LR
 
 ## 贡献者验证与本地自检
 
+新增、移动或删除源码时，同步更新 `assets/repo-hardening/scripts/build_self_bootstrap.py` 中的 `MODULE_OWNERSHIP`。新增测试套件目录时，更新 `tests/run_all.py` 中的 `SUITES`。提交前可在本地运行与 CI 相同的检查。
+
+```sh
+python3 assets/repo-hardening/scripts/build_self_bootstrap.py --check-ownership
+```
+
 克隆本仓库后，无需安装任何第三方 Python 依赖即可一键运行全量确定性回归（涵盖全部 9 组测试套件、离线 `.whl` 打包安装冒烟、示例契约构建、本仓自举门禁核验及全仓 Markdown 链接检查）：
 
 ```sh

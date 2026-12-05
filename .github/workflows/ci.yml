@@ -21,6 +21,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check source ownership and test suite registration
+        run: python3 assets/repo-hardening/scripts/build_self_bootstrap.py --check-ownership
+
       - name: Run unit suites, contract builds, on-demand self-bootstrap hardening verify, and link checks
         run: |
           python3 tests/run_all.py --contracts --links
