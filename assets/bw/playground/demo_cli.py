@@ -49,7 +49,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
-        print('=== Boundwright（筑界）迷你存量靶场复现报告 ===')
+        print('=== Boundwright迷你存量靶场复现报告 ===')
         print(f"1. 用券下单应付金额 (分): {summary['createdPayableCents']}")
         print(
             '2. [DRIFT + 散装布尔矛盾态] 已发货订单被取消 (is_shipped & is_cancelled 同为 True): '

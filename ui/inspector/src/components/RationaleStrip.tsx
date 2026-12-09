@@ -10,6 +10,7 @@ import {
 import { LayerDetailsBlock, SelfCheckDetailsBlock } from './BlueprintGuide';
 import { EllipsisText } from './EllipsisText';
 import type { BlueprintNoticeData } from './BlueprintNotice';
+import { useI18n } from '../i18n/locale';
 
 export interface RationaleStripProps {
   strip: ModuleRationaleStripView;
@@ -52,6 +53,7 @@ export function RationaleStrip({
   onLaunchRationale,
   onCreateCleanupWorkpack,
 }: RationaleStripProps) {
+  const { tx: t } = useI18n();
   const [creatingCleanup, setCreatingCleanup] = useState(false);
 
   const isStatic = runtimeMode === 'static';
@@ -61,7 +63,7 @@ export function RationaleStrip({
     if (isStatic || !onLaunchRationale) {
       const res = onLaunchRationale ? await onLaunchRationale([strip.moduleId]) : null;
       onNotice?.({
-        text: res?.message || '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
+        text: res?.message || t('当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：', 'Read-only offline snapshot. Copy the alignment command into your Agent conversation:'),
         command: res?.shortCommand || fallbackCmd,
         readOnly: true,
       });
@@ -70,11 +72,11 @@ export function RationaleStrip({
     const res = await onLaunchRationale([strip.moduleId]);
     if (res.launched) {
       onNotice?.({
-        text: res.message || `已在宿主拉起「${strip.moduleName}」设计脉络对齐会话`,
+        text: res.message || t(`已在宿主拉起「${strip.moduleName}」设计脉络对齐会话`, `Started design rationale alignment session for "${strip.moduleName}"`),
       });
     } else {
       onNotice?.({
-        text: res.message || '请复制以下对齐指令粘贴到 Agent 会话执行：',
+        text: res.message || t('请复制以下对齐指令粘贴到 Agent 会话执行：', 'Copy this alignment command into your Agent conversation:'),
         command: res.shortCommand || fallbackCmd,
         readOnly: res.readOnly,
       });
@@ -107,13 +109,13 @@ export function RationaleStrip({
         onNotice?.({ text: res.error });
       } else if (res.readOnly && res.command) {
         onNotice?.({
-          text: res.message || '当前为只读离线快照，请复制以下命令创建清理工作包：',
+          text: res.message || t('当前为只读离线快照，请复制以下命令创建清理工作包：', 'Read-only offline snapshot. Copy this command to create a cleanup workpack:'),
           command: res.command,
           readOnly: true,
         });
       } else {
         onNotice?.({
-          text: `已为「${strip.moduleName}」创建清理工作包，可在演进看板继续推进。`,
+          text: t(`已为「${strip.moduleName}」创建清理工作包，可在演进看板继续推进。`, `Created cleanup workpack for "${strip.moduleName}". Continue in Evolution Workboard.`),
         });
       }
     } finally {
@@ -126,19 +128,22 @@ export function RationaleStrip({
       <section
         className="bw-rationale-strip is-empty"
         id="rationale-strip"
-        aria-label="模块四环设计脉络"
+        aria-label={t('模块四环设计脉络', 'Module 4-link design rationale')}
       >
         <div className="bw-guide-empty-bar" data-strip-empty>
           <div className="bw-guide-empty-copy">
             <strong>{strip.emptyPrompt}</strong>
             <span className="bw-muted-note">
-              尚未记录本模块的需求、方案与设计脉络，可交由 AI 补全并与负责人确认。
+              {t(
+                '尚未记录本模块的需求、方案与设计脉络，可交由 AI 补全并与负责人确认。',
+                'Requirement, approach, and design rationale are not yet recorded for this module. Ask AI to draft and confirm with the owner.',
+              )}
             </span>
           </div>
           <div className="bw-guide-bar-actions">
             {isStatic && (
               <span className="bw-guide-readonly-pill" data-rationale-readonly-hint>
-                只读快照 · <code data-rationale-command>{strip.clarifyCommand}</code>
+                {t('只读快照', 'Read-only snapshot')} · <code data-rationale-command>{strip.clarifyCommand}</code>
               </span>
             )}
             <button
@@ -147,7 +152,7 @@ export function RationaleStrip({
               data-rationale-align={strip.moduleId}
               onClick={triggerAlign}
             >
-              补全脉络
+              {t('补全脉络', 'Complete rationale')}
             </button>
           </div>
         </div>
@@ -165,10 +170,10 @@ export function RationaleStrip({
   );
 
   return (
-    <section className="bw-rationale-strip" id="rationale-strip" aria-label="模块四环设计脉络">
+    <section className="bw-rationale-strip" id="rationale-strip" aria-label={t('模块四环设计脉络', 'Module 4-link design rationale')}>
       {isStatic && anyRingPending && (
         <div className="bw-strip-readonly-bar" data-rationale-readonly-hint>
-          <span>只读快照 · 本模块存在待确认或缺失脉络，复制指令到会话即可对齐：</span>
+          <span>{t('只读快照 · 本模块存在待确认或缺失脉络，复制指令到会话即可对齐：', 'Read-only snapshot · Pending or missing rationale in this module — copy command to align:')}</span>
           <code data-rationale-command>{strip.clarifyCommand}</code>
         </div>
       )}
@@ -198,7 +203,7 @@ export function RationaleStrip({
                   layer.status === 'missing'
                     ? layer.missingReason
                     : layer.conflict
-                      ? `文档：${layer.conflict.doc} ／ 代码：${layer.conflict.code}`
+                      ? t(`文档：${layer.conflict.doc} ／ 代码：${layer.conflict.code}`, `Docs: ${layer.conflict.doc} / Code: ${layer.conflict.code}`)
                       : layer.statement
                 }
               />
@@ -215,7 +220,7 @@ export function RationaleStrip({
                       disabled={confirmingTargetId === layer.targetId}
                       onClick={() => triggerConfirm(layer.targetId!)}
                     >
-                      {confirmingTargetId === layer.targetId ? '确认中…' : '确认无误'}
+                      {confirmingTargetId === layer.targetId ? t('确认中…', 'Confirming…') : t('确认无误', 'Confirm')}
                     </button>
                   )}
                   {layer.canAlignWithAi && (
@@ -256,7 +261,7 @@ export function RationaleStrip({
                   data-open-cleanup-workpack={existingCleanup.name}
                   onClick={() => onOpenWorkpack(existingCleanup.name)}
                 >
-                  查看清理工作包 →
+                  {t('查看清理工作包 →', 'Open cleanup workpack →')}
                 </button>
               </div>
             ) : (
@@ -270,7 +275,7 @@ export function RationaleStrip({
                     disabled={creatingCleanup}
                     onClick={triggerCleanup}
                   >
-                    {creatingCleanup ? '创建中…' : '创建清理工作包'}
+                    {creatingCleanup ? t('创建中…', 'Creating…') : t('创建清理工作包', 'Create cleanup workpack')}
                   </button>
                 </div>
               )

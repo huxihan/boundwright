@@ -14,6 +14,7 @@ import {
 } from '../presentation/guide';
 import { EllipsisText } from './EllipsisText';
 import type { BlueprintNoticeData } from './BlueprintNotice';
+import { useI18n } from '../i18n/locale';
 
 function MiniFlowArrow() {
   return (
@@ -42,20 +43,21 @@ function StemFlowArrow() {
 }
 
 function NeighborMiniSvg({ neighbors }: { neighbors: GuideNeighborDiagram }) {
+  const { tx: t } = useI18n();
   const allUp = neighbors.allUpstreamNames || neighbors.upstreamNames;
   const allDown = neighbors.allDownstreamNames || neighbors.downstreamNames;
   const hasUp = allUp.length > 0;
   const hasDown = allDown.length > 0;
-  const upText = hasUp ? allUp.join(' · ') : '入口起点';
+  const upText = hasUp ? allUp.join(' · ') : t('入口起点', 'Entry');
   const selfText = neighbors.selfName;
-  const downText = hasDown ? allDown.join(' · ') : '终端输出';
+  const downText = hasDown ? allDown.join(' · ') : t('终端输出', 'Output');
 
   return (
     <div
       className="bw-guide-neighbor-flow"
       data-guide-neighbor-svg
       role="group"
-      aria-label={`上下游交接：${upText} 到 ${selfText} 到 ${downText}`}
+      aria-label={t(`上下游交接：${upText} 到 ${selfText} 到 ${downText}`, `Handoff flow: ${upText} to ${selfText} to ${downText}`)}
     >
       <div className={`bw-neighbor-pill ${hasUp ? 'is-side' : 'is-placeholder'}`}>
         <EllipsisText text={upText} className="bw-neighbor-label" />
@@ -81,6 +83,7 @@ function StemStagesSvg({
   activeStageId: string | null;
   onToggleStage?: (stage: GuideStageView) => void;
 }) {
+  const { tx: t } = useI18n();
   if (stages.length === 0) return null;
 
   return (
@@ -89,7 +92,7 @@ function StemStagesSvg({
         className="bw-guide-stem-flow"
         data-guide-stem-svg
         role="group"
-        aria-label="主干阶段流向"
+        aria-label={t('主干阶段流向', 'Main stage flow')}
       >
         {stages.map((st, idx) => {
           const isActive = activeStageId === st.id;
@@ -134,6 +137,7 @@ function StemStagesSvg({
 }
 
 export function LayerDetailsBlock({ layer }: { layer: GuideLayerView }) {
+  const { tx: t } = useI18n();
   const hasDetails =
     Boolean(layer.basis) ||
     layer.sourceLabels.length > 0 ||
@@ -144,20 +148,20 @@ export function LayerDetailsBlock({ layer }: { layer: GuideLayerView }) {
 
   return (
     <details className="bw-guide-details" data-guide-basis>
-      <summary>查看依据</summary>
+      <summary>{t('查看依据', 'View evidence')}</summary>
       <div className="bw-guide-details-body">
         {layer.sourceLabels.length > 0 && (
-          <div className="bw-guide-detail-line">来源：{layer.sourceLabels.join('、')}</div>
+          <div className="bw-guide-detail-line">{t(`来源：${layer.sourceLabels.join('、')}`, `Sources: ${layer.sourceLabels.join(', ')}`)}</div>
         )}
         {layer.confirmedBy && (
-          <div className="bw-guide-detail-line">确认记录：{layer.confirmedBy}</div>
+          <div className="bw-guide-detail-line">{t(`确认记录：${layer.confirmedBy}`, `Confirmed by: ${layer.confirmedBy}`)}</div>
         )}
-        {layer.basis && <div className="bw-guide-detail-line">推演与摘录：{layer.basis}</div>}
+        {layer.basis && <div className="bw-guide-detail-line">{t(`推演与摘录：${layer.basis}`, `Inference & excerpt: ${layer.basis}`)}</div>}
         {layer.conflict && (
           <div className="bw-guide-conflict-box">
             <div>
-              <strong>文档声称：</strong>
-              {layer.conflict.doc || '未摘录'}
+              <strong>{t('文档声称：', 'Docs claim: ')}</strong>
+              {layer.conflict.doc || t('未摘录', 'Not excerpted')}
               {layer.conflict.docPaths.length > 0 && (
                 <div className="bw-guide-path-row">
                   {layer.conflict.docPaths.map((p) => (
@@ -167,8 +171,8 @@ export function LayerDetailsBlock({ layer }: { layer: GuideLayerView }) {
               )}
             </div>
             <div>
-              <strong>代码实现：</strong>
-              {layer.conflict.code || '未摘录'}
+              <strong>{t('代码实现：', 'Code behavior: ')}</strong>
+              {layer.conflict.code || t('未摘录', 'Not excerpted')}
               {layer.conflict.codePaths.length > 0 && (
                 <div className="bw-guide-path-row">
                   {layer.conflict.codePaths.map((p) => (
@@ -192,6 +196,7 @@ export function LayerDetailsBlock({ layer }: { layer: GuideLayerView }) {
 }
 
 export function SelfCheckDetailsBlock({ details }: { details: GuideSelfCheckDetails }) {
+  const { tx: t } = useI18n();
   const hasAny =
     details.residues.length > 0 ||
     details.staleDocs.length > 0 ||
@@ -200,12 +205,12 @@ export function SelfCheckDetailsBlock({ details }: { details: GuideSelfCheckDeta
 
   return (
     <details className="bw-guide-details" data-guide-selfcheck-details>
-      <summary>自查明细</summary>
+      <summary>{t('自查明细', 'Self-check details')}</summary>
       <div className="bw-guide-details-body">
         {details.staleDocs.map((d, idx) => (
           <div key={`stale-${idx}`} className="bw-guide-detail-line">
-            <strong>过期文档：</strong>
-            {d.statement || d.reason || '已判定过期并隔离'}
+            <strong>{t('过期文档：', 'Stale doc: ')}</strong>
+            {d.statement || d.reason || t('已判定过期并隔离', 'Marked stale and quarantined')}
             {d.paths.length > 0 && (
               <div className="bw-guide-path-row">
                 {d.paths.map((p) => (
@@ -217,7 +222,7 @@ export function SelfCheckDetailsBlock({ details }: { details: GuideSelfCheckDeta
         ))}
         {details.residues.map((r, idx) => (
           <div key={`res-${idx}`} className="bw-guide-detail-line">
-            <strong>旧方案残留：</strong>
+            <strong>{t('旧方案残留：', 'Legacy residue: ')}</strong>
             {r.name}
             {r.paths.length > 0 && (
               <div className="bw-guide-path-row">
@@ -230,7 +235,7 @@ export function SelfCheckDetailsBlock({ details }: { details: GuideSelfCheckDeta
         ))}
         {details.designDrift.map((dr, idx) => (
           <div key={`drift-${idx}`} className="bw-guide-detail-line">
-            <strong>偏离已确认设计：</strong>
+            <strong>{t('偏离已确认设计：', 'Design drift: ')}</strong>
             {dr.reason}
           </div>
         ))}
@@ -283,6 +288,7 @@ export function BlueprintGuide({
   onLaunchRationale,
   onCreateCleanupWorkpack,
 }: BlueprintGuideProps) {
+  const { tx: t } = useI18n();
   const [creatingCleanupMod, setCreatingCleanupMod] = useState<string | null>(null);
 
   const isStatic = runtimeMode === 'static';
@@ -296,7 +302,7 @@ export function BlueprintGuide({
     if (isStatic || !onLaunchRationale) {
       const res = onLaunchRationale ? await onLaunchRationale(moduleIds) : null;
       onNotice?.({
-        text: res?.message || '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
+        text: res?.message || t('当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：', 'Read-only offline snapshot. Copy the alignment command into your Agent conversation:'),
         command: res?.shortCommand || fallbackCmd,
         readOnly: true,
       });
@@ -305,11 +311,11 @@ export function BlueprintGuide({
     const res = await onLaunchRationale(moduleIds);
     if (res.launched) {
       onNotice?.({
-        text: res.message || `已在宿主拉起设计脉络对齐会话（${res.shortCommand}）`,
+        text: res.message || t(`已在宿主拉起设计脉络对齐会话（${res.shortCommand}）`, `Started design rationale alignment session (${res.shortCommand})`),
       });
     } else {
       onNotice?.({
-        text: res.message || '请复制以下对齐指令粘贴到 Agent 会话执行：',
+        text: res.message || t('请复制以下对齐指令粘贴到 Agent 会话执行：', 'Copy this alignment command into your Agent conversation:'),
         command: res.shortCommand || fallbackCmd,
         readOnly: res.readOnly,
       });
@@ -337,13 +343,13 @@ export function BlueprintGuide({
         onNotice?.({ text: res.error });
       } else if (res.readOnly && res.command) {
         onNotice?.({
-          text: res.message || '当前为只读离线快照，请复制以下命令创建清理工作包：',
+          text: res.message || t('当前为只读离线快照，请复制以下命令创建清理工作包：', 'Read-only offline snapshot. Copy this command to create a cleanup workpack:'),
           command: res.command,
           readOnly: true,
         });
       } else {
         onNotice?.({
-          text: `已为「${card.moduleName}」创建清理工作包，可在演进看板继续推进。`,
+          text: t(`已为「${card.moduleName}」创建清理工作包，可在演进看板继续推进。`, `Created cleanup workpack for "${card.moduleName}". Continue in Evolution Workboard.`),
         });
       }
     } finally {
@@ -356,19 +362,22 @@ export function BlueprintGuide({
       <section
         className="bw-guide-panel is-empty"
         id="blueprint-guide"
-        aria-label="设计脉络图文导读"
+        aria-label={t('设计脉络图文导读', 'Design Rationale Guide')}
       >
         <div className="bw-guide-empty-bar" data-guide-empty>
           <div className="bw-guide-empty-copy">
             <strong>{guide.emptyPrompt}</strong>
             <span className="bw-muted-note">
-              当前快照尚未生成「需求 → 方案 → 设计 → 实现」脉络，可交由 AI 梳理并与负责人对齐。
+              {t(
+                '当前快照尚未生成「需求 → 方案 → 设计 → 实现」脉络，可交由 AI 梳理并与负责人对齐。',
+                'This snapshot does not yet have a "Requirement → Approach → Design → Implementation" rationale chain. Ask AI to draft and align with the owner.',
+              )}
             </span>
           </div>
           <div className="bw-guide-bar-actions">
             {isStatic && (
               <span className="bw-guide-readonly-pill" data-rationale-readonly-hint>
-                只读快照 · <code data-rationale-command>{guide.clarifyCommand}</code>
+                {t('只读快照', 'Read-only snapshot')} · <code data-rationale-command>{guide.clarifyCommand}</code>
               </span>
             )}
             <button
@@ -377,7 +386,7 @@ export function BlueprintGuide({
               data-rationale-align="project-empty"
               onClick={() => triggerAlign([])}
             >
-              补全脉络
+              {t('补全脉络', 'Complete rationale')}
             </button>
           </div>
         </div>
@@ -385,18 +394,16 @@ export function BlueprintGuide({
     );
   }
 
-  const projectPendingLayers = (
-    [
-      guide.problem ? { label: '核心问题', layer: guide.problem } : null,
-      guide.approach ? { label: '整体方案', layer: guide.approach } : null,
-      guide.projectDesign ? { label: '总体约束', layer: guide.projectDesign } : null,
-    ] as const
-  ).filter((item): item is { label: '核心问题' | '整体方案' | '总体约束'; layer: GuideLayerView } =>
+  const projectPendingLayers = [
+    guide.problem ? { label: t('核心问题', 'Core Problem'), layer: guide.problem } : null,
+    guide.approach ? { label: t('整体方案', 'Overall Approach'), layer: guide.approach } : null,
+    guide.projectDesign ? { label: t('总体约束', 'System Constraints'), layer: guide.projectDesign } : null,
+  ].filter((item): item is { label: string; layer: GuideLayerView } =>
     Boolean(item && item.layer.isPending),
   );
 
   return (
-    <section className="bw-guide-panel" id="blueprint-guide" aria-label="设计脉络图文导读">
+    <section className="bw-guide-panel" id="blueprint-guide" aria-label={t('设计脉络图文导读', 'Design Rationale Guide')}>
       {/* 1) 待确认汇总条（无待确认时不显示） */}
       {guide.pendingBanner && (
         <div className="bw-guide-pending-bar" data-guide-pending-bar>
@@ -407,7 +414,7 @@ export function BlueprintGuide({
           <div className="bw-guide-bar-actions">
             {isStatic && (
               <span className="bw-guide-readonly-pill" data-rationale-readonly-hint>
-                只读快照 · 对齐指令{' '}
+                {t('只读快照 · 对齐指令', 'Read-only snapshot · Align command')}{' '}
                 <code data-rationale-command>{guide.pendingBanner.shortCommand}</code>
               </span>
             )}
@@ -427,7 +434,7 @@ export function BlueprintGuide({
       <div className="bw-guide-stem" data-guide-stem>
         <div className="bw-guide-stem-head">
           <div>
-            <span className="bw-guide-kicker">设计脉络导读</span>
+            <span className="bw-guide-kicker">{t('设计脉络导读', 'Design Rationale Guide')}</span>
             <p className="bw-guide-headline" data-guide-headline>
               {guide.headline}
             </p>
@@ -442,7 +449,7 @@ export function BlueprintGuide({
                 if (st) onToggleStage?.(st);
               }}
             >
-              取消阶段高亮
+              {t('取消阶段高亮', 'Clear Stage Highlight')}
             </button>
           )}
         </div>
@@ -459,7 +466,7 @@ export function BlueprintGuide({
                 </span>
                 <span className="bw-guide-project-text">
                   {layer.conflict
-                    ? `文档：${layer.conflict.doc} ／ 代码：${layer.conflict.code}`
+                    ? t(`文档：${layer.conflict.doc} ／ 代码：${layer.conflict.code}`, `Docs: ${layer.conflict.doc} / Code: ${layer.conflict.code}`)
                     : layer.statement}
                 </span>
                 <div className="bw-guide-inline-btns">
@@ -471,7 +478,7 @@ export function BlueprintGuide({
                       disabled={confirmingTargetId === layer.targetId}
                       onClick={() => triggerConfirm(layer.targetId!)}
                     >
-                      {confirmingTargetId === layer.targetId ? '确认中…' : '确认无误'}
+                      {confirmingTargetId === layer.targetId ? t('确认中…', 'Confirming…') : t('确认无误', 'Confirm')}
                     </button>
                   )}
                   {layer.canAlignWithAi && (
@@ -515,7 +522,7 @@ export function BlueprintGuide({
             const whatText =
               card.whatItSolves.statement || card.whatItSolves.missingReason || '';
             const whyText = card.whyDesigned.conflict
-              ? `文档：${card.whyDesigned.conflict.doc} ／ 代码：${card.whyDesigned.conflict.code}`
+              ? t(`文档：${card.whyDesigned.conflict.doc} ／ 代码：${card.whyDesigned.conflict.code}`, `Docs: ${card.whyDesigned.conflict.doc} / Code: ${card.whyDesigned.conflict.code}`)
               : card.whyDesigned.statement || card.whyDesigned.missingReason || '';
 
             return (
@@ -543,7 +550,7 @@ export function BlueprintGuide({
                     data-guide-enter-module={card.moduleId}
                     onClick={() => onEnterModule(card.moduleId)}
                   >
-                    进入子图 →
+                    {t('进入子图 →', 'Inspect Flow →')}
                   </button>
                 </div>
 
@@ -551,7 +558,7 @@ export function BlueprintGuide({
 
                 <div className="bw-guide-card-rows">
                   <div className="bw-guide-row">
-                    <span className="bw-guide-row-label">解决什么</span>
+                    <span className="bw-guide-row-label">{t('解决什么', 'What it solves')}</span>
                     <EllipsisText
                       as="span"
                       lines={2}
@@ -562,7 +569,7 @@ export function BlueprintGuide({
 
                   <div className="bw-guide-row">
                     <div className="bw-guide-row-head">
-                      <span className="bw-guide-row-label">为什么这么设计</span>
+                      <span className="bw-guide-row-label">{t('为什么这么设计', 'Why designed this way')}</span>
                       <span
                         className={`bw-rationale-badge status-${card.whyDesigned.status}`}
                         data-rationale-status={card.whyDesigned.status}
@@ -595,7 +602,7 @@ export function BlueprintGuide({
                           data-open-cleanup-workpack={existingCleanup.name}
                           onClick={() => onOpenWorkpack(existingCleanup.name)}
                         >
-                          查看清理工作包 →
+                          {t('查看清理工作包 →', 'Open cleanup workpack →')}
                         </button>
                       ) : (
                         hasCleanableItems &&
@@ -607,7 +614,7 @@ export function BlueprintGuide({
                             disabled={creatingCleanupMod === card.moduleId}
                             onClick={() => triggerCleanupWorkpack(card)}
                           >
-                            {creatingCleanupMod === card.moduleId ? '创建中…' : '创建清理工作包'}
+                            {creatingCleanupMod === card.moduleId ? t('创建中…', 'Creating…') : t('创建清理工作包', 'Create cleanup workpack')}
                           </button>
                         )
                       )}
@@ -626,7 +633,7 @@ export function BlueprintGuide({
                         disabled={confirmingTargetId === actionLayer.targetId}
                         onClick={() => triggerConfirm(actionLayer.targetId!, card.moduleId)}
                       >
-                        {confirmingTargetId === actionLayer.targetId ? '确认中…' : '确认无误'}
+                        {confirmingTargetId === actionLayer.targetId ? t('确认中…', 'Confirming…') : t('确认无误', 'Confirm')}
                       </button>
                     )}
                     {actionLayer.canAlignWithAi && (

@@ -127,11 +127,20 @@ def validate(files):
                     errors.append(fb + ': 状态图静态兜底残缺（缺少完备性矩阵表或迁移契约卡）')
 
         declared = set(pages) | set(assets) | set(REQUIRED_JSON)
+        peers = None
+        if 'peers.json' in files or 'peers' in manifest:
+            declared.add('peers.json')
+            if 'peers.json' not in files:
+                errors.append('peers.json: manifest 已声明跨仓对端配置但文件缺失')
+            elif manifest.get('peers') != dict(path='peers.json', digest=digest(files['peers.json'])):
+                errors.append('manifest: peers.json 摘要不匹配')
+            else:
+                peers = json.loads(files['peers.json'])
         if set(files) != declared:
             errors.append('包包含未登记文件或缺少声明文件')
         if not errors:
             from expression_package import generate
-            expected = generate(model, config, readiness, decisions)
+            expected = generate(model, config, readiness, decisions, peers=peers)
             if files != expected:
                 diff_names = sorted(k for k in set(files) ^ set(expected)) or sorted(
                     k for k in files if files[k] != expected[k]

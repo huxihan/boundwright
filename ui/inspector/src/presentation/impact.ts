@@ -4,6 +4,7 @@
  */
 import type { IrStateMachine, StatechartIR, Workpack } from '../types';
 import { cleanModuleName, splitDisplayTitle } from '../i18n/humanize';
+import { tx } from '../i18n/locale';
 import { boundaryTouchesModule } from './health';
 import { workpackModuleIds } from './workpack';
 
@@ -42,7 +43,7 @@ export function impactOriginFromState(ir: StatechartIR, machineId: string, state
     moduleId,
     machineId,
     stateId,
-    label: st ? splitDisplayTitle(st.name).primary : '待查明去向',
+    label: st ? splitDisplayTitle(st.name).primary : tx('待查明去向', 'Unknown outcome'),
   };
 }
 

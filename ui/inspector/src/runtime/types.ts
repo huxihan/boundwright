@@ -24,10 +24,21 @@ export interface RuntimeCapabilities {
   hostKind: string;
 }
 
+export type WorkspaceKind = 'single' | 'group';
+
 export interface WorkspaceSummary {
   path: string;
   name: string;
+  alias?: string | null;
   branch?: string | null;
+  groupId?: string | null;
+  groupName?: string | null;
+  inCurrentGroup?: boolean;
+  role?: string | null;
+  workspaceKind?: WorkspaceKind;
+  isGroupRoot?: boolean;
+  memberCount?: number;
+  parentGroupPath?: string | null;
 }
 
 export interface RuntimeStateBundle {
@@ -212,7 +223,11 @@ export interface BlueprintRuntime {
   readonly mode: RuntimeMode;
   connect(): Promise<RuntimeStateBundle>;
   subscribe(listener: (event: RuntimeStreamEvent) => void): () => void;
-  switchWorkspace?(workspacePath: string): Promise<RuntimeStateBundle | null>;
+  switchWorkspace?(
+    workspacePath: string,
+    opts?: { moduleId?: string | null },
+  ): Promise<RuntimeStateBundle | null>;
+  syncFocusModule?(moduleId: string | null): void;
   saveDecisions(
     decisions: Array<{
       moduleId: string;

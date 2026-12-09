@@ -25,6 +25,7 @@ from governance_planner import (
 from statechart_checker import (
     ALIGNMENT_STATUSES,
     IMPL_ROLES,
+    build_external_boundaries,
     build_ir,
     build_rationale,
     build_understanding,
@@ -37,6 +38,7 @@ __all__ = [
     'IMPL_ROLES',
     'allowed_new_file_globs',
     'blueprint_diff',
+    'build_external_boundaries',
     'build_ir',
     'build_rationale',
     'build_test_targets',

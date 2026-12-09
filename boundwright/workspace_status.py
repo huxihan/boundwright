@@ -24,6 +24,7 @@ from .paths import (
 
 STAGE_LABELS = {
     'uninitialized': '未初始化（uninitialized）',
+    'multi-repo-parent': '多仓协同父目录（multi-repo-parent）',
     'quickstart-ready': '单模块破冰已就绪（quickstart-ready）',
     'investigated': '已完成仓库取证（investigated）',
     'understanding-draft': '系统理解校对中（understanding-draft）',
@@ -557,6 +558,37 @@ def inspect_workspace_status(
             },
         }
 
+    from .federation_kernel import FederationError, is_multi_repo_parent
+
+    try:
+        multi_parent, child_repos = is_multi_repo_parent(ws)
+    except FederationError:
+        multi_parent, child_repos = False, []
+    if multi_parent:
+        names = ', '.join(c['repo'] for c in child_repos)
+        return {
+            'workspace': str(ws),
+            'stage': 'multi-repo-parent',
+            'stageLabel': STAGE_LABELS['multi-repo-parent'],
+            'activeModuleCount': 0,
+            'activeModules': [],
+            'blackBoxModuleCount': 0,
+            'blackBoxModules': [],
+            'hasSourceDrift': False,
+            'driftedPaths': [],
+            'driftedModules': [],
+            'pendingModules': [],
+            'hasStaleGovernance': False,
+            'staleModules': [],
+            'childGitRepos': child_repos,
+            'recommendedNext': {
+                'action': 'bootstrap-group',
+                'summary': f'检测到当前非 Git 父目录下包含 {len(child_repos)} 个独立 Git 子仓库（{names}）：推荐以项目组模式批量独立挂载，保留各子仓独立分支槽与最小回归。',
+                'command': 'bw bootstrap --group --workspace .',
+                'agentPrompt': '运行 bw bootstrap --group --workspace . 初始化多仓项目组并逐子仓独立挂载',
+            },
+        }
+
     return {
         'workspace': str(ws),
         'stage': 'uninitialized',
@@ -609,6 +641,9 @@ def format_status_text(report: dict) -> str:
         lines.append(f"待验证模块: {', '.join(report['pendingModules'])}")
     if report.get('hasStaleGovernance'):
         lines.append(f"治理摘要过期: {', '.join(report.get('staleModules') or [])}")
+    if report.get('childGitRepos'):
+        repo_desc = ', '.join(f"{c['repo']} ({c['relPath']})" for c in report['childGitRepos'])
+        lines.append(f'识别子仓库: {repo_desc}')
 
     rec = report['recommendedNext']
     lines.append(f"推荐下一步: {rec['summary']}")
@@ -783,7 +818,7 @@ def format_doctor_text(report: dict) -> str:
         f"- 工作区技能 (.agents/skills/bw): {c['skillsMount']['workspaceSkill']['status']}",
         f"- 全局技能 (~/.agents/skills/bw): {c['skillsMount']['globalSkill']['status']}",
         f"- 工作包适配器: {wp.get('selected', 'builtin')}（来源={wp.get('source', 'auto')}）| OpenSpec: {os_desc}",
-        f'- OpenSpec 工作区: {project_status} | 筑界原生插件: {plugin_status}',
+        f'- OpenSpec 工作区: {project_status} | Boundwright原生插件: {plugin_status}',
         f"- 可选工具: gh={c['optionalTools']['gh']['status']}, node={c['optionalTools']['node']['status']}",
     ]
     return '\n'.join(lines)

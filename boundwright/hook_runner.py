@@ -20,6 +20,8 @@ import posixpath
 import re
 import sys
 
+from .bootstrap import load_registered_workspaces, resolve_boundwright_home
+from .federation_kernel import FederationError, load_peers_config, resolve_workspace_group
 from .git_watcher import (
     _extract_scope_from_artifacts,
     _matches_path_or_prefix,
@@ -121,20 +123,33 @@ HOOK_MICRO_PRESCRIPTIONS: dict[str, str] = {
         '2. 请仅在受控模块 `ownedPaths` 内编辑，或按允许新建模式（如 `*_kernel.*` / `*_sprout.*`）新增纯核文件；\n'
         '3. 若需引入全新业务模块，请先通过 `/bw` 将其纳入理解模型、蓝图与硬化清单。'
     ),
+    'cross-workspace-boundary': (
+        '【纠偏处方】\n'
+        '1. 单次编码会话的写权限严格限制在当前绑定工作区仓库内，严禁跨目录直接修改关联仓库（{peer_repo}）的文件；\n'
+        '2. 允许只读查阅对端仓库契约与源码，本仓侧请通过 `.boundwright/peers.json` 契约边界与防腐适配器解耦对接；\n'
+        '3. 若确需修改对端仓库实现，请切换到目标仓库工作区并在对端工作包门禁下独立施工。'
+    ),
 }
 
 
-def format_hook_prescription(layer: str, *, workpack: str | None = None, intent_id: str | None = None) -> str:
+def format_hook_prescription(
+    layer: str,
+    *,
+    workpack: str | None = None,
+    intent_id: str | None = None,
+    peer_repo: str | None = None,
+) -> str:
     tpl = HOOK_MICRO_PRESCRIPTIONS.get(layer)
     if not tpl:
         return ''
     wp = workpack or '<workpack-name>'
+    peer = peer_repo or '<peer-repo>'
     confirm_cmd = (
         f'`bw workpack confirm {workpack} --gate spec --workspace .`'
         if workpack
         else (f'`bw apply {intent_id} --complete --workspace .`' if intent_id else '`bw workpack list --workspace .`')
     )
-    return '\n' + tpl.format(workpack=wp, confirm_cmd=confirm_cmd)
+    return '\n' + tpl.format(workpack=wp, confirm_cmd=confirm_cmd, peer_repo=peer)
 
 
 def _extract_workspace(hook_input: dict, explicit_ws: str | None = None) -> Path:
@@ -162,24 +177,29 @@ def _extract_tool_info(hook_input: dict) -> tuple[str, dict]:
     return name, args
 
 
-def _extract_candidate_rel_paths(ws: Path, tool_args: dict) -> list[str]:
-    rels: list[str] = []
+def _extract_raw_candidate_paths(tool_args: dict) -> list[str]:
     raw_candidates: list[str] = []
     for key in PATH_ARG_KEYS:
         val = tool_args.get(key)
         if isinstance(val, str) and val.strip():
             raw_candidates.append(val.strip())
     edits = tool_args.get('edits') or tool_args.get('files')
-    if isinstance(edits, list):
-        for item in edits:
-            if isinstance(item, dict):
-                for key in PATH_ARG_KEYS:
-                    v = item.get(key)
-                    if isinstance(v, str) and v.strip():
-                        raw_candidates.append(v.strip())
+    if not isinstance(edits, list):
+        return raw_candidates
+    for item in edits:
+        if not isinstance(item, dict):
+            continue
+        for key in PATH_ARG_KEYS:
+            v = item.get(key)
+            if isinstance(v, str) and v.strip():
+                raw_candidates.append(v.strip())
+    return raw_candidates
 
-    for raw in raw_candidates:
-        p = Path(raw)
+
+def _extract_candidate_rel_paths(ws: Path, tool_args: dict) -> list[str]:
+    rels: list[str] = []
+    for raw in _extract_raw_candidate_paths(tool_args):
+        p = Path(raw).expanduser()
         resolved = p.resolve() if p.is_absolute() else (ws / p).resolve()
         try:
             rel = resolved.relative_to(ws).as_posix()
@@ -188,6 +208,121 @@ def _extract_candidate_rel_paths(ws: Path, tool_args: dict) -> list[str]:
         if rel and not rel.startswith('.boundwright/'):
             rels.append(rel)
     return sorted(set(rels))
+
+
+def _is_distinct_project_workspace_root(cand: Path, current_ws: Path, bw_home: Path) -> bool:
+    if cand == current_ws or current_ws.is_relative_to(cand) or cand.is_relative_to(current_ws):
+        return False
+    bw_dir = cand / '.boundwright'
+    if not bw_dir.is_dir():
+        return False
+    try:
+        resolved_bw = bw_dir.resolve()
+        if resolved_bw == bw_home or resolved_bw == (Path.home().resolve() / '.boundwright'):
+            return False
+    except OSError:
+        return False
+    return any(
+        (cand / marker).exists()
+        for marker in ('.git', '.boundwright/branches', '.boundwright/intents', '.boundwright/workpacks', '.boundwright/hardening')
+    )
+
+
+def _detect_cross_workspace_write_targets(ws: Path, tool_args: dict) -> list[dict]:
+    raw_candidates = _extract_raw_candidate_paths(tool_args)
+    if not raw_candidates:
+        return []
+    bw_home = resolve_boundwright_home().resolve()
+    peer_roots: list[tuple[Path, str]] = []
+    seen_roots: set[Path] = {ws}
+
+    try:
+        grp = resolve_workspace_group(ws)
+    except FederationError:
+        grp = None
+    if grp is not None:
+        for m in grp.get('members') or ():
+            m_raw = m.get('path')
+            if not isinstance(m_raw, str) or not m_raw.strip():
+                continue
+            try:
+                m_ws = Path(m_raw).resolve()
+            except OSError:
+                continue
+            if m_ws in seen_roots or ws.is_relative_to(m_ws) or m_ws.is_relative_to(ws):
+                continue
+            seen_roots.add(m_ws)
+            peer_roots.append((m_ws, str(m.get('repo') or m_ws.name)))
+
+    for item in load_registered_workspaces():
+        r_raw = item.get('path')
+        if not isinstance(r_raw, str) or not r_raw.strip():
+            continue
+        try:
+            r_ws = Path(r_raw).expanduser().resolve()
+        except OSError:
+            continue
+        if r_ws in seen_roots or ws.is_relative_to(r_ws) or r_ws.is_relative_to(ws):
+            continue
+        seen_roots.add(r_ws)
+        peer_roots.append((r_ws, str(item.get('alias') or item.get('name') or r_ws.name)))
+
+    try:
+        peers_cfg = load_peers_config(ws)
+    except FederationError:
+        peers_cfg = {'repoMap': {}}
+    for map_alias, map_rel in (peers_cfg.get('repoMap') or {}).items():
+        try:
+            mapped_ws = (ws / map_rel).resolve()
+        except OSError:
+            continue
+        if mapped_ws in seen_roots or ws.is_relative_to(mapped_ws) or mapped_ws.is_relative_to(ws):
+            continue
+        seen_roots.add(mapped_ws)
+        peer_roots.append((mapped_ws, str(map_alias)))
+
+    violations: list[dict] = []
+    seen_targets: set[str] = set()
+    for raw in raw_candidates:
+        try:
+            p = Path(raw).expanduser()
+            resolved_target = p.resolve() if p.is_absolute() else (ws / p).resolve()
+        except OSError:
+            continue
+        if resolved_target == ws or resolved_target.is_relative_to(ws):
+            continue
+
+        matched_root: Path | None = None
+        matched_label: str | None = None
+        for p_root, p_label in peer_roots:
+            if resolved_target == p_root or resolved_target.is_relative_to(p_root):
+                matched_root = p_root
+                matched_label = p_label
+                break
+
+        if matched_root is None:
+            for anc in (resolved_target, *resolved_target.parents):
+                if _is_distinct_project_workspace_root(anc, ws, bw_home):
+                    matched_root = anc
+                    matched_label = anc.name
+                    break
+
+        if matched_root is not None and matched_label is not None:
+            rel_in_peer = (
+                resolved_target.relative_to(matched_root).as_posix()
+                if resolved_target != matched_root
+                else '.'
+            )
+            display_target = f'{matched_label}/{rel_in_peer}' if rel_in_peer != '.' else matched_label
+            if display_target not in seen_targets:
+                seen_targets.add(display_target)
+                violations.append({
+                    'peerRepo': matched_label,
+                    'peerWorkspace': str(matched_root),
+                    'targetPath': str(resolved_target),
+                    'displayTarget': display_target,
+                })
+    return violations
 
 
 def _is_boundwright_managed_workspace(ws: Path) -> bool:
@@ -324,7 +459,35 @@ def evaluate_hook_event(
     rel_paths = _extract_candidate_rel_paths(ws, tool_args)
 
     if event_name == 'PreToolUse':
-        if not rel_paths or tool_name in READ_ONLY_TOOL_NAMES:
+        if tool_name in READ_ONLY_TOOL_NAMES:
+            return {'decision': 'allow'}
+
+        cross_ws_targets = _detect_cross_workspace_write_targets(ws, tool_args)
+        if cross_ws_targets:
+            peer_repos = sorted({v['peerRepo'] for v in cross_ws_targets})
+            display_targets = [v['displayTarget'] for v in cross_ws_targets]
+            peer_desc = ', '.join(peer_repos)
+            reason = (
+                f"Boundwright 跨仓写边界隔离门禁拦截：当前会话绑定于工作区 `{ws.name}`，"
+                f"禁止越界写入关联仓库 `{peer_desc}` 的文件 {', '.join(display_targets)}。"
+                + format_hook_prescription('cross-workspace-boundary', peer_repo=peer_desc)
+            )
+            append_live_event(
+                ws,
+                'hook.blocked',
+                paths=display_targets,
+                step='pre-tool-cross-workspace-blocked',
+                status='blocked',
+                summary=f'拦截跨仓写入关联仓库 {peer_desc}：{", ".join(display_targets)}',
+                extra={
+                    'toolName': tool_name,
+                    'layer': 'cross-workspace-boundary',
+                    'peerRepos': peer_repos,
+                },
+            )
+            return {'decision': 'deny', 'reason': reason}
+
+        if not rel_paths:
             return {'decision': 'allow'}
 
         try:

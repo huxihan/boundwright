@@ -16,10 +16,13 @@ from typing import BinaryIO
 
 from . import __version__
 from .bootstrap import (
+    BootstrapError,
     list_available_workspaces,
     load_registered_workspaces,
+    register_workspace,
     resolve_default_workspace,
 )
+from .federation_kernel import FederationError, is_multi_repo_parent
 from .git_watcher import evaluate_git_and_workspace_sync
 from .intent_store import (
     BaselineMismatchError,
@@ -69,7 +72,7 @@ def build_mcp_state_bundle(
     explicit_home: Path | str | None = None,
 ) -> dict:
     ws = workspace_root.resolve()
-    payload, bp_info = load_current_blueprint_payload(ws)
+    payload, bp_info = load_current_blueprint_payload(ws, explicit_home=explicit_home)
     git_sync = evaluate_git_and_workspace_sync(ws)
     return {
         'workspace': str(ws),
@@ -390,7 +393,7 @@ def get_mcp_tools_manifest() -> list[dict]:
         {
             'name': 'bw_configure_workpack',
             'title': '查看或更新工作区 SDD 配置与 OpenSpec 双向同步',
-            'description': '切换工作区 SDD 适配器（openspec / builtin）、配置内置承载目录、触发存量 openspec/changes/* 自动纳管或同步 openspec/config.yaml 筑界协作指引。',
+            'description': '切换工作区 SDD 适配器（openspec / builtin）、配置内置承载目录、触发存量 openspec/changes/* 自动纳管或同步 openspec/config.yaml Boundwright协作指引。',
             'inputSchema': {
                 'type': 'object',
                 'properties': {
@@ -504,7 +507,7 @@ class BoundwrightMcpDispatcher:
                             {
                                 'uri': BLUEPRINT_RESOURCE_URI,
                                 'name': 'Boundwright Interactive Blueprint',
-                                'description': 'Boundwright（筑界）需求↔实现双向投影、Statechart 检验与协同执行面板',
+                                'description': 'Boundwright需求↔实现双向投影、Statechart 检验与协同执行面板',
                                 'mimeType': MCP_APP_MIME_TYPE,
                             }
                         ]
@@ -568,6 +571,23 @@ class BoundwrightMcpDispatcher:
             self._last_active_workspace = ws
 
         if name in ('open_blueprint', 'bw_get_state'):
+            # 当用户打开一个新的多子仓父目录时，自动将其登记到本机 workspaces.json（不向父目录写入 .boundwright/），
+            # 确保随后切入任意子仓时仍保留仓库组归属与仓库组全景入口。
+            try:
+                is_mp, _ = is_multi_repo_parent(ws)
+            except FederationError:
+                is_mp = False
+            if is_mp:
+                try:
+                    existing_paths = {
+                        Path(item['path']).expanduser().resolve()
+                        for item in load_registered_workspaces(self._explicit_home)
+                        if isinstance(item.get('path'), str)
+                    }
+                    if ws not in existing_paths:
+                        register_workspace(ws, explicit_home=self._explicit_home)
+                except (BootstrapError, OSError):
+                    pass
             bundle = build_mcp_state_bundle(ws, explicit_home=self._explicit_home)
             bp = locate_latest_blueprint(ws)
             summary = (

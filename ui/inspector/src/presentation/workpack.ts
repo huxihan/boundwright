@@ -13,35 +13,36 @@ import type {
   WorkpackTrack,
 } from '../types';
 import { humanText, stripSelfProof, unwrapBackticksSafe } from './copy';
+import { isEn, tx } from '../i18n/locale';
 
 export const STAGE_ORDER: Array<Exclude<WorkpackStage, 'done'>> = ['assess', 'spec', 'build', 'verify'];
 
 export const STAGE_LABEL: Record<WorkpackStage, string> = {
-  assess: '影响评估',
-  spec: '规格设计',
-  build: '测试与施工',
-  verify: '固化验收',
-  done: '已完成',
+  get assess() { return tx('影响评估', 'Impact Assessment'); },
+  get spec() { return tx('规格设计', 'Spec Design'); },
+  get build() { return tx('测试与施工', 'Test & Build'); },
+  get verify() { return tx('固化验收', 'Harden & Verify'); },
+  get done() { return tx('已完成', 'Done'); },
 };
 
 export const KIND_LABEL: Record<WorkpackKind, string> = {
-  feature: '新功能',
-  fix: '偏差修复',
-  harden: '模块硬化',
-  tune: '性能调优',
-  refactor: '内聚重构',
+  get feature() { return tx('新功能', 'Feature'); },
+  get fix() { return tx('偏差修复', 'Bug / Drift Fix'); },
+  get harden() { return tx('模块硬化', 'Hardening'); },
+  get tune() { return tx('性能调优', 'Tuning'); },
+  get refactor() { return tx('内聚重构', 'Refactor'); },
 };
 
 export const TRACK_LABEL: Record<WorkpackTrack, string> = {
-  standard: '标准双门禁',
-  escaped: '漏测单门禁',
-  cohesive: '内聚快车道',
-  solidify: '防线追认',
+  get standard() { return tx('标准双门禁', 'Standard Dual-Gate'); },
+  get escaped() { return tx('漏测单门禁', 'Escaped Single-Gate'); },
+  get cohesive() { return tx('内聚快车道', 'Cohesive Fast-Track'); },
+  get solidify() { return tx('防线追认', 'Retroactive Solidify'); },
 };
 
 export const FIX_MODE_BADGE_LABEL: Record<Exclude<WorkpackFixMode, 'standard'>, string> = {
-  escaped: '真实场景漏测',
-  'post-hoc': '热修补录',
+  get escaped() { return tx('真实场景漏测', 'Escaped Defect'); },
+  get 'post-hoc'() { return tx('热修补录', 'Post-Hoc Hotfix'); },
 };
 
 export const SINGLE_GATE_ACTION_LABEL = '确认复盘并开工';
@@ -49,9 +50,9 @@ export const ESCALATED_SPEC_ACTION_LABEL = '升挡确认规格';
 export const RED_BEFORE_GREEN_BLOCKER = '缺少先失败后通过的测试实跑证据';
 
 export const ARCHIVE_RESOLUTION_LABEL: Record<WorkpackResolution, string> = {
-  completed: '已完成',
-  superseded: '已并入',
-  cancelled: '已关闭',
+  get completed() { return tx('已完成', 'Completed'); },
+  get superseded() { return tx('已并入', 'Superseded'); },
+  get cancelled() { return tx('已关闭', 'Cancelled'); },
 };
 
 export type InspectableStage = Exclude<WorkpackStage, 'done'>;
@@ -136,7 +137,7 @@ export function triggeredGuardsOf(wp: Workpack): HumanTriggeredGuard[] {
     seen.add(dedupKey);
     out.push({
       key: dedupKey,
-      scenario: scenario || '历史边界场景',
+      scenario: scenario || tx('历史边界场景', 'Historical edge case'),
       reason,
     });
   }
@@ -325,7 +326,10 @@ export function defaultViewingStage(wp: Workpack): InspectableStage {
 }
 
 export function expandScopeCommand(wp: Pick<Workpack, 'name'>): string {
-  return `/bw workpack ${wp.name} 请在当前工作包原地增补影响范围（严禁新建工作包裂变），修订评估与规格文档后停下等待重新确认门禁`;
+  return tx(
+    `/bw workpack ${wp.name} 请在当前工作包原地增补影响范围（严禁新建工作包裂变），修订评估与规格文档后停下等待重新确认门禁`,
+    `/bw workpack ${wp.name} Expand impact scope in-place within this workpack (do not fork a new one), update assess & spec docs, then pause for gate re-confirmation.`,
+  );
 }
 
 export function activeWorkpacks(workpacks: Workpack[] | null | undefined): Workpack[] {
@@ -352,43 +356,45 @@ export function stageStatusText(wp: Workpack): string {
     case 'assess':
       if (wp.fixMode === 'escaped') {
         if (gateState(wp, 'scope') === 'stale' || gateState(wp, 'spec') === 'stale') {
-          return '漏测复盘已修改，需重新确认';
+          return tx('漏测复盘已修改，需重新确认', 'Escaped-defect review edited — re-confirmation required');
         }
-        if (wp.docs && !wp.docs.assess) return '等待撰写漏测复盘';
-        return '漏测复盘待确认';
+        if (wp.docs && !wp.docs.assess) return tx('等待撰写漏测复盘', 'Awaiting escaped-defect review');
+        return tx('漏测复盘待确认', 'Escaped-defect review pending confirmation');
       }
-      if (gateState(wp, 'scope') === 'stale') return '影响评估已修改，需重新确认';
-      if (wp.docs && !wp.docs.assess) return '等待撰写影响评估';
-      return '范围待确认';
+      if (gateState(wp, 'scope') === 'stale') return tx('影响评估已修改，需重新确认', 'Impact assessment edited — re-confirmation required');
+      if (wp.docs && !wp.docs.assess) return tx('等待撰写影响评估', 'Awaiting impact assessment');
+      return tx('范围待确认', 'Scope pending confirmation');
     case 'spec':
       if (wp.escalatedToSpec) {
-        if (gateState(wp, 'spec') === 'stale') return '升挡规格已修改，需重新确认';
-        if (wp.docs && !wp.docs.spec) return '已升挡挂起，等待补写接口规格';
-        return '已升挡，规格待确认';
+        if (gateState(wp, 'spec') === 'stale') return tx('升挡规格已修改，需重新确认', 'Escalated spec edited — re-confirmation required');
+        if (wp.docs && !wp.docs.spec) return tx('已升挡挂起，等待补写接口规格', 'Escalated & paused — awaiting interface spec');
+        return tx('已升挡，规格待确认', 'Escalated — spec pending confirmation');
       }
-      if (gateState(wp, 'spec') === 'stale') return '规格已修改，需重新确认';
-      if (wp.docs && !wp.docs.spec) return '等待撰写规格';
-      return '规格待确认';
+      if (gateState(wp, 'spec') === 'stale') return tx('规格已修改，需重新确认', 'Spec edited — re-confirmation required');
+      if (wp.docs && !wp.docs.spec) return tx('等待撰写规格', 'Awaiting spec');
+      return tx('规格待确认', 'Spec pending confirmation');
     case 'build': {
       const { tasksDone, tasksTotal } = wp.progress || { tasksDone: 0, tasksTotal: 0 };
-      if (wp.boundary?.baselineChanged) return '基准已变化，施工已暂停';
-      if (triggeredGuardsOf(wp).length > 0) return '实跑触发历史回归防线，请先排查';
+      if (wp.boundary?.baselineChanged) return tx('基准已变化，施工已暂停', 'Baseline changed — build paused');
+      if (triggeredGuardsOf(wp).length > 0) return tx('实跑触发历史回归防线，请先排查', 'Regression guard triggered — investigate first');
       if (tasksTotal > 0 && tasksDone >= tasksTotal) {
-        if ((wp.evidence?.green || []).length === 0) return '缺少测试实跑证据';
-        if ((wp.evidence?.failingTestIds || []).length > 0) return '有测试最近一次实跑未通过';
-        if (missingRedBeforeGreen(wp)) return RED_BEFORE_GREEN_BLOCKER;
+        if ((wp.evidence?.green || []).length === 0) return tx('缺少测试实跑证据', 'Missing passing test run evidence');
+        if ((wp.evidence?.failingTestIds || []).length > 0) return tx('有测试最近一次实跑未通过', 'Some tests failed on the latest run');
+        if (missingRedBeforeGreen(wp)) return tx(RED_BEFORE_GREEN_BLOCKER, 'Missing Red-before-Green test run evidence');
       }
-      return tasksTotal > 0 ? `任务 ${tasksDone}/${tasksTotal}` : '等待拆解测试与任务';
+      return tasksTotal > 0
+        ? tx(`任务 ${tasksDone}/${tasksTotal}`, `Tasks ${tasksDone}/${tasksTotal}`)
+        : tx('等待拆解测试与任务', 'Awaiting test & task breakdown');
     }
     case 'verify':
-      if (wp.resultDiff?.hasRegression) return '快照出现回退，暂不归档';
-      if (wp.evidence?.regression === 'failed') return '最小回归未通过';
-      if (wp.blindAudit?.required && wp.blindAudit.status === 'blocked') return '独立盲审阻断，待补测修复';
-      if (wp.blindAudit?.required && wp.blindAudit.status !== 'passed') return '等待独立盲审核验';
-      return '等待固化验收';
+      if (wp.resultDiff?.hasRegression) return tx('快照出现回退，暂不归档', 'Snapshot regression detected — archive blocked');
+      if (wp.evidence?.regression === 'failed') return tx('最小回归未通过', 'Minimal regression failed');
+      if (wp.blindAudit?.required && wp.blindAudit.status === 'blocked') return tx('独立盲审阻断，待补测修复', 'Blind audit blocked — fixes required');
+      if (wp.blindAudit?.required && wp.blindAudit.status !== 'passed') return tx('等待独立盲审核验', 'Awaiting independent blind audit');
+      return tx('等待固化验收', 'Awaiting final verification');
     case 'done':
     default:
-      return '已归档';
+      return tx('已归档', 'Archived');
   }
 }
 
@@ -410,16 +416,16 @@ export function confirmableGate(wp: Workpack): 'scope' | 'spec' | null {
 }
 
 export const GATE_ACTION_LABEL: Record<'scope' | 'spec', string> = {
-  scope: '确认范围',
-  spec: '确认规格',
+  get scope() { return tx('确认范围', 'Confirm Scope'); },
+  get spec() { return tx('确认规格', 'Confirm Spec'); },
 };
 
 export function gateActionLabel(
   wp: Pick<Workpack, 'kind' | 'fixMode' | 'escalatedToSpec'>,
   gate: 'scope' | 'spec',
 ): string {
-  if (gate === 'scope' && isSingleGateWorkpack(wp)) return SINGLE_GATE_ACTION_LABEL;
-  if (gate === 'spec' && wp.escalatedToSpec) return ESCALATED_SPEC_ACTION_LABEL;
+  if (gate === 'scope' && isSingleGateWorkpack(wp)) return tx(SINGLE_GATE_ACTION_LABEL, 'Confirm Review & Start');
+  if (gate === 'spec' && wp.escalatedToSpec) return tx(ESCALATED_SPEC_ACTION_LABEL, 'Confirm Escalated Spec');
   return GATE_ACTION_LABEL[gate];
 }
 
@@ -427,44 +433,44 @@ function trackStepDefs(wp: Workpack): Array<{ stage: Exclude<WorkpackStage, 'don
   const track = deriveWorkpackTrack(wp);
   if (track === 'escaped') {
     return [
-      { stage: 'assess', label: '漏测复盘' },
-      { stage: 'build', label: '复现与修复' },
-      { stage: 'verify', label: '防线入账' },
+      { stage: 'assess', label: tx('漏测复盘', 'Defect Review') },
+      { stage: 'build', label: tx('复现与修复', 'Repro & Fix') },
+      { stage: 'verify', label: tx('防线入账', 'Lock Guard') },
     ];
   }
   if (track === 'cohesive') {
     return [
-      { stage: 'build', label: '受控自动演进' },
-      { stage: 'verify', label: '净度与回归核验' },
+      { stage: 'build', label: tx('受控自动演进', 'Bounded Evolution') },
+      { stage: 'verify', label: tx('净度与回归核验', 'Hygiene & Regression') },
     ];
   }
   if ((wp.kind === 'tune' || wp.kind === 'refactor') && wp.escalatedToSpec) {
     return [
-      { stage: 'spec', label: '升挡规格确认' },
-      { stage: 'build', label: '受控自动演进' },
-      { stage: 'verify', label: '净度与回归核验' },
+      { stage: 'spec', label: tx('升挡规格确认', 'Escalated Spec') },
+      { stage: 'build', label: tx('受控自动演进', 'Bounded Evolution') },
+      { stage: 'verify', label: tx('净度与回归核验', 'Hygiene & Regression') },
     ];
   }
   if (track === 'solidify') {
     if (wp.kind === 'fix' && wp.fixMode === 'post-hoc') {
       return [
-        { stage: 'assess', label: '热修说明' },
-        { stage: 'build', label: '补测与入账' },
-        { stage: 'verify', label: '防线入账' },
+        { stage: 'assess', label: tx('热修说明', 'Hotfix Summary') },
+        { stage: 'build', label: tx('补测与入账', 'Backfill Tests') },
+        { stage: 'verify', label: tx('防线入账', 'Lock Guard') },
       ];
     }
     if (wp.stage === 'spec' || wp.docs?.spec || wp.gates?.spec) {
       return [
-        { stage: 'assess', label: '硬化评估' },
-        { stage: 'spec', label: '防线规格' },
-        { stage: 'build', label: '强断言补测' },
-        { stage: 'verify', label: '防线固化' },
+        { stage: 'assess', label: tx('硬化评估', 'Hardening Assess') },
+        { stage: 'spec', label: tx('防线规格', 'Guard Spec') },
+        { stage: 'build', label: tx('强断言补测', 'Strong Tests') },
+        { stage: 'verify', label: tx('防线固化', 'Lock Guards') },
       ];
     }
     return [
-      { stage: 'assess', label: '硬化评估' },
-      { stage: 'build', label: '强断言补测' },
-      { stage: 'verify', label: '防线固化' },
+      { stage: 'assess', label: tx('硬化评估', 'Hardening Assess') },
+      { stage: 'build', label: tx('强断言补测', 'Strong Tests') },
+      { stage: 'verify', label: tx('防线固化', 'Lock Guards') },
     ];
   }
   return STAGE_ORDER.map((stage) => ({ stage, label: STAGE_LABEL[stage] }));
@@ -487,11 +493,15 @@ export function stageSteps(
 export function evidenceText(wp: Workpack): string {
   const red = (wp.evidence?.red || []).length;
   const green = (wp.evidence?.green || []).length;
-  if (red === 0 && green === 0) return '尚无测试实跑记录';
+  if (red === 0 && green === 0) return tx('尚无测试实跑记录', 'No test runs recorded yet');
   if (!requiresRedBeforeGreen(wp) && red === 0) {
-    return `通过 ${green} 次实跑测试`;
+    return isEn()
+      ? `${green} passing test ${green === 1 ? 'run' : 'runs'}`
+      : `通过 ${green} 次实跑测试`;
   }
-  return `先失败 ${red} 次 · 后通过 ${green} 次`;
+  return isEn()
+    ? `${red} red → ${green} green runs`
+    : `先失败 ${red} 次 · 后通过 ${green} 次`;
 }
 
 export function continueCommand(name: string): string {

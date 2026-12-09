@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { GitSyncState, IrModule } from '../types';
 import type { RuntimeMode } from '../runtime/types';
 import { cleanModuleName } from '../i18n/humanize';
+import { tx, useI18n } from '../i18n/locale';
 
 interface GitSyncBannerProps {
   gitSync: GitSyncState | null;
@@ -15,11 +16,31 @@ const MODE_META: Record<
   GitSyncState['mode'],
   { badge: string; tone: 'ok' | 'info' | 'warn' | 'danger'; desc: string }
 > = {
-  clean: { badge: '分支已同步', tone: 'ok', desc: '当前分支代码与蓝图保持一致' },
-  'switched-clean': { badge: '已跟随切分支', tone: 'info', desc: '已切换到当前分支对应的蓝图快照' },
-  dirty: { badge: '工作区待同步', tone: 'warn', desc: '检测到本地代码改动，建议完成后刷新蓝图快照' },
-  diverged: { badge: '分支基准已变化', tone: 'danger', desc: '当前分支提交已偏离蓝图基准，请先同步后再推进施工' },
-  'protected-violation': { badge: '保护边界告警', tone: 'danger', desc: '检测到触碰黑盒保护边界的改动，请先核查恢复' },
+  clean: {
+    get badge() { return tx('分支已同步', 'Branch Synced'); },
+    tone: 'ok',
+    get desc() { return tx('当前分支代码与蓝图保持一致', 'Current branch code matches the blueprint.'); },
+  },
+  'switched-clean': {
+    get badge() { return tx('已跟随切分支', 'Branch Switched'); },
+    tone: 'info',
+    get desc() { return tx('已切换到当前分支对应的蓝图快照', 'Switched to the blueprint snapshot for this branch.'); },
+  },
+  dirty: {
+    get badge() { return tx('工作区待同步', 'Workspace Dirty'); },
+    tone: 'warn',
+    get desc() { return tx('检测到本地代码改动，建议完成后刷新蓝图快照', 'Local changes detected; refresh the blueprint snapshot once ready.'); },
+  },
+  diverged: {
+    get badge() { return tx('分支基准已变化', 'Baseline Diverged'); },
+    tone: 'danger',
+    get desc() { return tx('当前分支提交已偏离蓝图基准，请先同步后再推进施工', 'Branch commits diverged from blueprint baseline — sync before continuing.'); },
+  },
+  'protected-violation': {
+    get badge() { return tx('保护边界告警', 'Protected Zone Alert'); },
+    tone: 'danger',
+    get desc() { return tx('检测到触碰黑盒保护边界的改动，请先核查恢复', 'Edits touched a black-box protected zone — review and revert first.'); },
+  },
 };
 
 export function GitSyncBanner({
@@ -29,6 +50,7 @@ export function GitSyncBanner({
   syncing,
   onSyncBranch,
 }: GitSyncBannerProps) {
+  const { tx: t } = useI18n();
   const [copiedCmd, setCopiedCmd] = useState(false);
 
   if (runtimeMode === 'static' || !gitSync || gitSync.mode === 'clean') {
@@ -70,13 +92,13 @@ export function GitSyncBanner({
         <span className="bw-git-msg">{meta.desc}</span>
 
         {modNames.length > 0 && (
-          <span className="bw-git-drift-tags">涉及模块：{modNames.join('、')}</span>
+          <span className="bw-git-drift-tags">{t(`涉及模块：${modNames.join('、')}`, `Affected modules: ${modNames.join(', ')}`)}</span>
         )}
       </div>
 
       <div className="bw-git-banner-actions">
         {gitSync.freezeActions && (
-          <span className="bw-freeze-pill">施工已暂停</span>
+          <span className="bw-freeze-pill">{t('施工已暂停', 'Build paused')}</span>
         )}
 
         {(gitSync.mode === 'diverged' || gitSync.mode === 'dirty') && (
@@ -87,7 +109,7 @@ export function GitSyncBanner({
             disabled={syncing}
             onClick={onSyncBranch}
           >
-            {syncing ? '同步中…' : '同步当前分支蓝图'}
+            {syncing ? t('同步中…', 'Syncing…') : t('同步当前分支蓝图', 'Sync Branch Blueprint')}
           </button>
         )}
 
@@ -97,7 +119,7 @@ export function GitSyncBanner({
           onClick={handleCopySyncCmd}
           title={gitSync.syncCommand}
         >
-          {copiedCmd ? '✓ 已复制命令' : '复制同步命令'}
+          {copiedCmd ? t('✓ 已复制命令', '✓ Command copied') : t('复制同步命令', 'Copy sync command')}
         </button>
       </div>
     </div>

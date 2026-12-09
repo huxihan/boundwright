@@ -7,6 +7,7 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 import type { InspectorPayload, SddConfig, Workpack, WorkpackAdapterInfo } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
+import { tx } from '../i18n/locale';
 import { continueCommand } from '../presentation/workpack';
 import type {
   ArchiveWorkpackInput,
@@ -405,15 +406,15 @@ export class McpAppAdapter implements BlueprintRuntime {
 
   async submitIntent(input: CreateIntentInput): Promise<CreateIntentResult> {
     if (!this.app) {
-      throw new Error('MCP App 尚未连接宿主');
+      throw new Error(tx('MCP App 尚未连接宿主', 'MCP App is not connected to host'));
     }
     const res = await this.app.callServerTool({
       name: 'bw_create_intent',
       arguments: this.withWorkspace(input as unknown as Record<string, unknown>),
     });
-    const parsed = extractToolJson<CreateIntentResult>(res);
-    if (!parsed || !parsed.intent) {
-      throw new Error('创建意图单失败');
+    const parsed = extractToolJson<CreateIntentResult & { error?: string }>(res);
+    if (res.isError || !parsed || !parsed.intent) {
+      throw new Error(parsed?.error || tx('创建意图单失败', 'Failed to create intent'));
     }
     if (input.launchSession) {
       const launched = await this.launchSession(parsed.intent.intentId);
@@ -438,7 +439,10 @@ export class McpAppAdapter implements BlueprintRuntime {
         launched: false,
         mode: this.app ? 'global-surface-copy' : 'disconnected',
         fallbackCommand,
-        message: '当前视图无关联对话，请复制短指令到对应项目对话窗执行。',
+        message: tx(
+          '当前视图无关联对话，请复制短指令到对应项目对话窗执行。',
+          'No linked conversation in this view. Copy the short command into your project conversation.',
+        ),
       };
     }
     const text = promptText || fallbackCommand;
@@ -456,27 +460,33 @@ export class McpAppAdapter implements BlueprintRuntime {
           launched: false,
           mode: 'host-rejected',
           fallbackCommand,
-          message: '宿主拒绝自动发起对话，请复制短指令发送给代理。',
+          message: tx(
+            '宿主拒绝自动发起对话，请复制短指令发送给代理。',
+            'Host declined auto-launching a conversation. Copy the command and send it to your agent.',
+          ),
         };
       }
       return {
         launched: true,
         mode: 'mcp-app-new-conversation',
-        message: '已在宿主拉起新会话',
+        message: tx('已在宿主拉起新会话', 'Started a new host conversation'),
       };
     } catch {
       return {
         launched: false,
         mode: 'host-rejected',
         fallbackCommand,
-        message: '当前视图不支持自动发起对话，请复制短指令发送给代理。',
+        message: tx(
+          '当前视图不支持自动发起对话，请复制短指令发送给代理。',
+          'This view does not support auto-launching conversations. Copy the command and send it to your agent.',
+        ),
       };
     }
   }
 
   async createWorkpack(input: CreateWorkpackInput): Promise<CreateWorkpackResult> {
     if (!this.app) {
-      throw new Error('MCP App 尚未连接宿主');
+      throw new Error(tx('MCP App 尚未连接宿主', 'MCP App is not connected to host'));
     }
     const res = await this.app.callServerTool({
       name: 'bw_create_workpack',
@@ -489,7 +499,7 @@ export class McpAppAdapter implements BlueprintRuntime {
       error?: string;
     }>(res);
     if (!parsed || !parsed.workpack) {
-      throw new Error(parsed?.error || '创建工作包失败');
+      throw new Error(parsed?.error || tx('创建工作包失败', 'Failed to create workpack'));
     }
     if (Array.isArray(parsed.workpacks)) {
       this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
@@ -506,7 +516,7 @@ export class McpAppAdapter implements BlueprintRuntime {
     input: UpdateWorkpackContextInput,
   ): Promise<UpdateWorkpackContextResult> {
     if (!this.app) {
-      throw new Error('MCP App 尚未连接宿主');
+      throw new Error(tx('MCP App 尚未连接宿主', 'MCP App is not connected to host'));
     }
     const res = await this.app.callServerTool({
       name: 'bw_update_workpack',
@@ -519,7 +529,7 @@ export class McpAppAdapter implements BlueprintRuntime {
       error?: string;
     }>(res);
     if (!parsed || !parsed.workpack) {
-      throw new Error(parsed?.error || '更新工作包上下文失败');
+      throw new Error(parsed?.error || tx('更新工作包上下文失败', 'Failed to update workpack context'));
     }
     if (Array.isArray(parsed.workpacks)) {
       this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
@@ -533,7 +543,7 @@ export class McpAppAdapter implements BlueprintRuntime {
 
   async confirmWorkpack(name: string, gate: 'scope' | 'spec', by?: string): Promise<ConfirmWorkpackResult> {
     if (!this.app) {
-      throw new Error('MCP App 尚未连接宿主');
+      throw new Error(tx('MCP App 尚未连接宿主', 'MCP App is not connected to host'));
     }
     const res = await this.app.callServerTool({
       name: 'bw_confirm_workpack',
@@ -541,14 +551,14 @@ export class McpAppAdapter implements BlueprintRuntime {
     });
     const parsed = extractToolJson<{ status?: string; workpack?: Workpack; error?: string }>(res);
     if (!parsed || !parsed.workpack) {
-      throw new Error(parsed?.error || '确认门禁失败');
+      throw new Error(parsed?.error || tx('确认门禁失败', 'Failed to confirm gate'));
     }
     return { status: parsed.status || 'ok', workpack: parsed.workpack };
   }
 
   async archiveWorkpack(name: string, input: ArchiveWorkpackInput): Promise<ArchiveWorkpackResult> {
     if (!this.app) {
-      throw new Error('MCP App 尚未连接宿主');
+      throw new Error(tx('MCP App 尚未连接宿主', 'MCP App is not connected to host'));
     }
     const res = await this.app.callServerTool({
       name: 'bw_archive_workpack',
@@ -563,7 +573,7 @@ export class McpAppAdapter implements BlueprintRuntime {
       error?: string;
     }>(res);
     if (!parsed || !parsed.workpack) {
-      throw new Error(parsed?.error || '归档工作包失败');
+      throw new Error(parsed?.error || tx('归档工作包失败', 'Failed to archive workpack'));
     }
     if (Array.isArray(parsed.workpacks)) {
       this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
@@ -579,7 +589,7 @@ export class McpAppAdapter implements BlueprintRuntime {
 
   async configureSdd(input: ConfigureSddInput): Promise<ConfigureSddResult> {
     if (!this.app) {
-      throw new Error('MCP App 尚未连接宿主');
+      throw new Error(tx('MCP App 尚未连接宿主', 'MCP App is not connected to host'));
     }
     const res = await this.app.callServerTool({
       name: 'bw_configure_workpack',
@@ -594,7 +604,7 @@ export class McpAppAdapter implements BlueprintRuntime {
       error?: string;
     }>(res);
     if (!parsed || parsed.error) {
-      throw new Error(parsed?.error || '更新 SDD 配置失败');
+      throw new Error(parsed?.error || tx('更新 SDD 配置失败', 'Failed to update SDD configuration'));
     }
     if (Array.isArray(parsed.workpacks)) {
       this.lastWorkpacksKey = fingerprintWorkpacks(parsed.workpacks);
@@ -615,7 +625,10 @@ export class McpAppAdapter implements BlueprintRuntime {
         launched: false,
         channel: this.app ? 'global-surface-copy' : 'disconnected',
         shortCommand,
-        reason: '当前为全局视图，请复制续推指令到对应项目对话窗继续推进',
+        reason: tx(
+          '当前为全局视图，请复制续推指令到对应项目对话窗继续推进',
+          'Global view: copy the continue command into your project conversation.',
+        ),
       };
     }
     const msgParams = {
@@ -632,7 +645,10 @@ export class McpAppAdapter implements BlueprintRuntime {
           launched: false,
           channel: 'host-rejected',
           shortCommand,
-          reason: '宿主暂不支持自动拉起会话，请复制续推指令到对话窗继续推进',
+          reason: tx(
+            '宿主暂不支持自动拉起会话，请复制续推指令到对话窗继续推进',
+            'Host does not support auto-launching conversations. Copy the continue command to proceed.',
+          ),
         };
       }
       return {
@@ -645,7 +661,10 @@ export class McpAppAdapter implements BlueprintRuntime {
         launched: false,
         channel: 'host-rejected',
         shortCommand,
-        reason: '当前视图暂不支持自动拉起会话，请复制续推指令到对话窗继续推进',
+        reason: tx(
+          '当前视图暂不支持自动拉起会话，请复制续推指令到对话窗继续推进',
+          'This view does not support auto-launching conversations. Copy the continue command to proceed.',
+        ),
       };
     }
   }
@@ -657,7 +676,10 @@ export class McpAppAdapter implements BlueprintRuntime {
         launched: false,
         channel: this.app ? 'global-surface-copy' : 'disconnected',
         shortCommand,
-        reason: '当前为全局视图，请复制对齐指令到对应项目对话窗执行',
+        reason: tx(
+          '当前为全局视图，请复制对齐指令到对应项目对话窗执行',
+          'Global view: copy the alignment command into your project conversation.',
+        ),
       };
     }
     const msgParams = {
@@ -674,7 +696,10 @@ export class McpAppAdapter implements BlueprintRuntime {
           launched: false,
           channel: 'host-rejected',
           shortCommand,
-          reason: '宿主暂不支持自动拉起会话，请复制对齐指令到对话窗执行',
+          reason: tx(
+            '宿主暂不支持自动拉起会话，请复制对齐指令到对话窗执行',
+            'Host does not support auto-launching conversations. Copy the alignment command to proceed.',
+          ),
         };
       }
       return {
@@ -687,7 +712,10 @@ export class McpAppAdapter implements BlueprintRuntime {
         launched: false,
         channel: 'host-rejected',
         shortCommand,
-        reason: '当前视图暂不支持自动拉起会话，请复制对齐指令到对话窗执行',
+        reason: tx(
+          '当前视图暂不支持自动拉起会话，请复制对齐指令到对话窗执行',
+          'This view does not support auto-launching conversations. Copy the alignment command to proceed.',
+        ),
       };
     }
   }
@@ -706,7 +734,7 @@ export class McpAppAdapter implements BlueprintRuntime {
     outputPath?: string,
   ): Promise<{ status: string; outputPath?: string; message?: string }> {
     if (!this.app) {
-      return { status: 'disconnected', message: 'MCP App 未连接' };
+      return { status: 'disconnected', message: tx('MCP App 未连接', 'MCP App disconnected') };
     }
     const res = await this.app.callServerTool({
       name: 'bw_export_html',
@@ -716,7 +744,9 @@ export class McpAppAdapter implements BlueprintRuntime {
     return {
       status: parsed?.status || 'exported',
       outputPath: parsed?.outputPath,
-      message: parsed?.outputPath ? `已导出离线蓝图：${parsed.outputPath}` : '已完成离线蓝图导出',
+      message: parsed?.outputPath
+        ? tx(`已导出离线蓝图：${parsed.outputPath}`, `Exported offline blueprint: ${parsed.outputPath}`)
+        : tx('已完成离线蓝图导出', 'Offline blueprint export complete'),
     };
   }
 

@@ -9,7 +9,9 @@ import {
   WorkbenchShell,
   formatWorkspaceOptionLabel,
   resolveProjectTitle,
+  resolveWorkspaceKind,
 } from '../src/components/WorkbenchShell';
+import { BlueprintView } from '../src/components/BlueprintView';
 import { BriefPanel } from '../src/components/BriefPanel';
 import { WorkboardView } from '../src/components/WorkboardView';
 import { buildBrief } from '../src/presentation/brief';
@@ -59,7 +61,7 @@ describe('7.1 & 7.4 WorkbenchShell 双视图导航与 BriefPanel 四层简报渲
 
     // 项目标题解析：优先展示项目名称而非冗长蓝图文档副标题；未初始化时回退工作区目录名
     assert.equal(
-      resolveProjectTitle('Boundwright', '/Users/dev/boundwright', undefined, 'Boundwright（筑界）自举架构与核心状态协议蓝图'),
+      resolveProjectTitle('Boundwright', '/Users/dev/boundwright', undefined, 'Boundwright自举架构与核心状态协议蓝图'),
       'Boundwright',
     );
     assert.equal(
@@ -67,12 +69,13 @@ describe('7.1 & 7.4 WorkbenchShell 双视图导航与 BriefPanel 四层简报渲
       'order-service',
     );
 
-    // 多项目切换器：仅在 mcp-app 且已登记项目 > 1 时展示，同名目录自动补充父目录区分，不干扰顶层视图 data-workspace
+    // 多项目切换器：点击项目名触发自定义下拉列表（而非标题+独立 select），带图标与单仓/仓库组类型标签
     const workspaces = [
-      { path: '/Users/dev/team-a/api', name: 'api', branch: 'main' },
-      { path: '/Users/dev/team-b/api', name: 'api', branch: 'dev' },
+      { path: '/Users/dev/team-a/api', name: 'api', branch: 'main', workspaceKind: 'single' as const },
+      { path: '/Users/dev/team-b/api', name: 'api', branch: 'dev', workspaceKind: 'single' as const },
     ];
     assert.equal(formatWorkspaceOptionLabel(workspaces[0], workspaces), 'api（team-a）');
+    assert.equal(resolveWorkspaceKind(workspaces[0]), 'single');
     const htmlMulti = renderToStaticMarkup(
       <WorkbenchShell
         title="api"
@@ -84,6 +87,7 @@ describe('7.1 & 7.4 WorkbenchShell 双视图导航与 BriefPanel 四层简报渲
         syncingBranch={false}
         currentWorkspace="/Users/dev/team-a/api"
         workspaces={workspaces}
+        defaultSwitcherOpen
         onSelectTab={() => {}}
         onSyncBranch={() => {}}
         onSelectWorkspace={() => {}}
@@ -91,8 +95,13 @@ describe('7.1 & 7.4 WorkbenchShell 双视图导航与 BriefPanel 四层简报渲
         <div />
       </WorkbenchShell>,
     );
-    assert.match(htmlMulti, /data-project-title[^>]*>api</);
+    assert.doesNotMatch(htmlMulti, /<select[^>]*data-project-switcher/);
+    assert.doesNotMatch(htmlMulti, /bw-brand-dot/);
+    assert.match(htmlMulti, /data-brand-icon="single"/);
     assert.match(htmlMulti, /data-project-switcher/);
+    assert.match(htmlMulti, /data-project-title[^>]*>api</);
+    assert.match(htmlMulti, /data-workspace-kind="single"[^>]*>单仓</);
+    assert.match(htmlMulti, /data-project-switcher-menu/);
     assert.match(htmlMulti, /api（team-a）/);
     assert.match(htmlMulti, /api（team-b）/);
   });
@@ -848,5 +857,339 @@ describe('8.2 WorkboardView 分组、四阶段门禁、红绿证据与真实 blu
     assert.match(htmlVerify, /data-blind-audit-card/);
     assert.match(htmlVerify, /独立盲审通过/);
     assert.match(htmlVerify, /帖子撤回后饮食卡片引用同步失效降级/);
+  });
+
+  it('WorkbenchShell 在 live 与 mcp-app 模式下均支持按当前项目组与全局已注册项目分组切换，BriefPanel 展示跨仓契约与未检出降级', () => {
+    const groupedWorkspaces = [
+      {
+        path: '/suite/acme-web',
+        name: 'acme-web',
+        alias: 'acme-web',
+        branch: 'main',
+        groupId: 'acme',
+        groupName: 'Acme 电商组',
+        inCurrentGroup: true,
+      },
+      {
+        path: '/suite/acme-api',
+        name: 'acme-api',
+        alias: 'acme-api',
+        branch: 'feat/orders',
+        groupId: 'acme',
+        groupName: 'Acme 电商组',
+        inCurrentGroup: true,
+      },
+      {
+        path: '/other/blog-cli',
+        name: 'blog-cli',
+        branch: 'main',
+        inCurrentGroup: false,
+      },
+    ];
+
+    const liveSwitcherHtml = renderToStaticMarkup(
+      <WorkbenchShell
+        title="acme-web"
+        activeTab="blueprint"
+        activeWorkpackCount={0}
+        runtimeMode="live"
+        gitSync={null}
+        modules={ir.modules}
+        syncingBranch={false}
+        currentWorkspace="/suite/acme-web"
+        workspaces={groupedWorkspaces as never}
+        defaultSwitcherOpen
+        onSelectTab={() => {}}
+        onSyncBranch={() => {}}
+        onSelectWorkspace={() => {}}
+      >
+        <div />
+      </WorkbenchShell>,
+    );
+    assert.match(liveSwitcherHtml, /data-project-switcher/);
+    assert.match(liveSwitcherHtml, /data-brand-icon="group"/);
+    assert.match(liveSwitcherHtml, /data-workspace-kind="group"[^>]*>仓库组</);
+    assert.match(liveSwitcherHtml, /data-switcher-group="当前仓库组 · Acme 电商组"/);
+    assert.match(liveSwitcherHtml, /data-switcher-group="其他已注册项目"/);
+    assert.match(liveSwitcherHtml, /acme-api/);
+    assert.match(liveSwitcherHtml, /feat\/orders/);
+    assert.match(liveSwitcherHtml, /blog-cli/);
+    assert.match(liveSwitcherHtml, /data-workspace-kind="single"/);
+
+    const modBrief = buildBrief(
+      {
+        ir,
+        workbench: {
+          federation: {
+            contractVersion: '1.0',
+            repo: 'acme-web',
+            publishedContracts: [
+              {
+                contractId: 'posts.feed.v1',
+                moduleId: 'posts',
+                kind: 'http-api',
+                title: '帖子流公开查询接口',
+              },
+            ],
+            peerLinks: [
+              {
+                linkId: 'peer-posts-api',
+                localModuleId: 'posts',
+                direction: 'consumes',
+                title: '调用内容审核微服务',
+                peerRef: { repo: 'acme-api', moduleId: 'audit', contractId: 'audit.check.v1' },
+                status: 'RESOLVED',
+                targetWorkspacePath: '/suite/acme-api',
+                targetBranch: 'feat/orders',
+              },
+              {
+                linkId: 'peer-posts-missing',
+                localModuleId: 'posts',
+                direction: 'consumes',
+                title: '调用归档冷存服务',
+                peerRef: { repo: 'cold-archive', moduleId: 'vault' },
+                status: 'UNRESOLVED_PEER',
+                targetWorkspacePath: null,
+              },
+            ],
+            consumedByPeers: [
+              {
+                linkId: 'peer-admin-posts',
+                repo: 'acme-admin',
+                workspacePath: '/suite/acme-admin',
+                callerModuleId: 'moderation-panel',
+                targetModuleId: 'posts',
+                contractId: 'posts.feed.v1',
+                title: '运营后台抽检动态流',
+              },
+            ],
+          },
+        } as never,
+        workpacks: [],
+      },
+      { kind: 'module', moduleId: 'posts' },
+    );
+
+    const briefHtml = renderToStaticMarkup(
+      <BriefPanel
+        brief={modBrief}
+        runtimeMode="live"
+        federation={
+          {
+            contractVersion: '1.0',
+            repo: 'acme-web',
+            publishedContracts: [
+              {
+                contractId: 'posts.feed.v1',
+                moduleId: 'posts',
+                kind: 'http-api',
+                title: '帖子流公开查询接口',
+              },
+            ],
+            peerLinks: [
+              {
+                linkId: 'peer-posts-api',
+                localModuleId: 'posts',
+                direction: 'consumes',
+                title: '调用内容审核微服务',
+                peerRef: { repo: 'acme-api', moduleId: 'audit', contractId: 'audit.check.v1' },
+                status: 'RESOLVED',
+                targetWorkspacePath: '/suite/acme-api',
+                targetBranch: 'feat/orders',
+              },
+              {
+                linkId: 'peer-posts-missing',
+                localModuleId: 'posts',
+                direction: 'consumes',
+                title: '调用归档冷存服务',
+                peerRef: { repo: 'cold-archive', moduleId: 'vault' },
+                status: 'UNRESOLVED_PEER',
+                targetWorkspacePath: null,
+              },
+            ],
+            consumedByPeers: [
+              {
+                linkId: 'peer-admin-posts',
+                repo: 'acme-admin',
+                workspacePath: '/suite/acme-admin',
+                callerModuleId: 'moderation-panel',
+                targetModuleId: 'posts',
+                contractId: 'posts.feed.v1',
+                title: '运营后台抽检动态流',
+              },
+            ],
+          } as never
+        }
+        onNavigatePeer={() => {}}
+        onClose={() => {}}
+        onCreateWorkpack={async () => ({})}
+      />,
+    );
+    assert.match(briefHtml, /data-brief-federation/);
+    assert.match(briefHtml, /acme-api:audit#audit\.check\.v1/);
+    assert.match(briefHtml, /本地未检出/);
+    assert.match(briefHtml, /acme-admin:moderation-panel/);
+  });
+
+  it('未初始化仓库在全景页展示清晰扫描引导，进入候选模块后隐藏顶部重复横幅并提供直接扫描按钮而非误标黑盒保护', () => {
+    const bootstrapIr: StatechartIR = {
+      ...ir,
+      model: { modelId: 'uninitialized-bootstrap', contractVersion: '1.0', revision: 0, digest: '0'.repeat(64) },
+      project: { id: 'pengcook', name: 'pengcook' },
+      scope: '当前仓库尚未生成蓝图快照：请选择 1 个候选模块开始扫描生成首份蓝图。',
+      readyModuleIds: [],
+      modules: [
+        {
+          id: 'pengcook-ai',
+          ref: 'pengcook-ai@0',
+          name: 'pengcook-ai',
+          purpose: '候选业务目录 `pengcook-ai/`',
+          boundary: '待初始化扫描确认边界',
+          status: 'candidate',
+          ready: false,
+          stateMachineIds: [],
+          ownership: { owned: [], entangledDrift: [], sharedInfraReverse: [] },
+          smells: [],
+          risk: { DRIFT: 0, GAP: 0, UNHANDLED_GAP: 0, counterexamples: 0, deadlocks: 0, unreachable: 0, smells: 0 },
+        },
+        {
+          id: 'pengcook-api',
+          ref: 'pengcook-api@0',
+          name: 'pengcook-api',
+          purpose: '候选业务目录 `pengcook-api/`',
+          boundary: '待初始化扫描确认边界',
+          status: 'candidate',
+          ready: false,
+          stateMachineIds: [],
+          ownership: { owned: [], entangledDrift: [], sharedInfraReverse: [] },
+          smells: [],
+          risk: { DRIFT: 0, GAP: 0, UNHANDLED_GAP: 0, counterexamples: 0, deadlocks: 0, unreachable: 0, smells: 0 },
+        },
+      ],
+      boundaries: [],
+      stateMachines: [],
+    };
+
+    const panoramaHtml = renderToStaticMarkup(
+      <BlueprintView
+        ir={bootstrapIr}
+        workpacks={[]}
+        runtimeMode="mcp-app"
+        canOpenFile={true}
+        activeModuleId={null}
+        impactOrigin={null}
+        submittingClusterId={null}
+        submittingQuickstart={false}
+        onNotice={() => {}}
+        onChangeModule={() => {}}
+        onChangeImpact={() => {}}
+        onOpenWorkpack={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onClarifyOrphan={async () => {}}
+        onSubmitQuickstartScope={async () => {}}
+        onOpenWorkspaceFile={() => {}}
+      />,
+    );
+    assert.match(panoramaHtml, /id="quickstart-banner"/);
+    assert.match(panoramaHtml, /尚未生成蓝图 · 选择范围批量生成/);
+    assert.match(panoramaHtml, /data-scope-chip="pengcook-ai"/);
+    assert.match(panoramaHtml, /data-scope-chip="pengcook-api"/);
+    assert.match(panoramaHtml, /全仓批量生成蓝图（2 个模块）/);
+    assert.doesNotMatch(panoramaHtml, /开始极速破冰/);
+
+    const groupOverviewHtml = renderToStaticMarkup(
+      <BlueprintView
+        ir={{
+          ...bootstrapIr,
+          model: { modelId: 'group-overview:pengcook', contractVersion: '1.0', revision: 2, digest: '0'.repeat(64) },
+          readyModuleIds: ['pengcook-ai', 'pengcook-api'],
+        }}
+        workbench={{
+          groupOverview: {
+            groupId: 'pengcook',
+            groupName: 'pengcook',
+            rootDir: '/suite/pengcook',
+            totalRepos: 2,
+            mappedRepos: 2,
+            unmappedRepos: 0,
+            repos: [
+              {
+                id: 'pengcook-ai',
+                name: 'pengcook-ai',
+                relPath: './pengcook-ai',
+                path: '/suite/pengcook/pengcook-ai',
+                branch: 'main',
+                hasBlueprint: true,
+                blueprintRevision: 2,
+                moduleCount: 3,
+                readyModuleCount: 3,
+                driftCount: 0,
+                pendingCount: 0,
+                summary: 'AI 菜谱推理服务',
+              },
+              {
+                id: 'pengcook-api',
+                name: 'pengcook-api',
+                relPath: './pengcook-api',
+                path: '/suite/pengcook/pengcook-api',
+                branch: 'main',
+                hasBlueprint: true,
+                blueprintRevision: 1,
+                moduleCount: 4,
+                readyModuleCount: 4,
+                driftCount: 0,
+                pendingCount: 0,
+                summary: '后端主接口',
+              },
+            ],
+          },
+        }}
+        workpacks={[]}
+        runtimeMode="mcp-app"
+        canOpenFile={true}
+        activeModuleId={null}
+        impactOrigin={null}
+        submittingClusterId={null}
+        submittingQuickstart={false}
+        onNotice={() => {}}
+        onChangeModule={() => {}}
+        onChangeImpact={() => {}}
+        onOpenWorkpack={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onClarifyOrphan={async () => {}}
+        onSubmitQuickstartScope={async () => {}}
+        onOpenWorkspaceFile={() => {}}
+      />,
+    );
+    assert.match(groupOverviewHtml, /data-group-overview-banner/);
+    assert.match(groupOverviewHtml, /已自动聚合全部 2\/2 个子仓蓝图/);
+    assert.doesNotMatch(groupOverviewHtml, /id="quickstart-banner"/);
+
+    const moduleHtml = renderToStaticMarkup(
+      <BlueprintView
+        ir={bootstrapIr}
+        workpacks={[]}
+        runtimeMode="mcp-app"
+        canOpenFile={true}
+        activeModuleId="pengcook-api"
+        impactOrigin={null}
+        submittingClusterId={null}
+        submittingQuickstart={false}
+        onNotice={() => {}}
+        onChangeModule={() => {}}
+        onChangeImpact={() => {}}
+        onOpenWorkpack={() => {}}
+        onCreateWorkpack={async () => ({})}
+        onClarifyOrphan={async () => {}}
+        onSubmitQuickstartScope={async () => {}}
+        onOpenWorkspaceFile={() => {}}
+      />,
+    );
+    assert.doesNotMatch(moduleHtml, /id="quickstart-banner"/);
+    assert.doesNotMatch(moduleHtml, /该模块当前处于黑盒保护边界/);
+    assert.match(moduleHtml, /待建图/);
+    assert.match(moduleHtml, /pengcook-api · 尚未建图/);
+    assert.match(moduleHtml, /data-action="quickstart-active-module"/);
+    assert.match(moduleHtml, /扫描「pengcook-api」并生成蓝图/);
   });
 });

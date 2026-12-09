@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from boundwright import cli as bw_cli  # noqa: E402
-from boundwright.bootstrap import load_registered_workspaces, run_bootstrap  # noqa: E402
+from boundwright.bootstrap import BootstrapError, load_registered_workspaces, register_workspace, run_bootstrap  # noqa: E402
 from boundwright.installer import install_skills, uninstall_skills  # noqa: E402
 from boundwright.playground import initialize_playground  # noqa: E402
 from boundwright.workspace_status import run_doctor  # noqa: E402
@@ -263,6 +263,48 @@ class BootstrapAndPluginBundleTests(unittest.TestCase):
             self.assertIn('OpenSpec', r_os['workpackAdapter']['recommendation'])
             cfg_os = json.loads((ws_with_os / '.boundwright/config.json').read_text(encoding='utf-8'))
             self.assertEqual('openspec', cfg_os['workpack']['adapter'])
+
+    def test_multi_repo_parent_blocks_plain_bootstrap_and_bootstraps_children_with_group_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            suite = base / 'acme-platform'
+            web_ws = suite / 'acme-web'
+            api_ws = suite / 'acme-api'
+            initialize_playground(output=web_ws)
+            initialize_playground(output=api_ws)
+
+            with mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False):
+                with self.assertRaises(BootstrapError) as ctx:
+                    run_bootstrap(suite, auto_host=False, start_server=False, explicit_home=bw_home)
+                self.assertIn('--group', str(ctx.exception))
+                self.assertFalse((suite / '.boundwright').exists())
+
+                res = run_bootstrap(
+                    suite,
+                    auto_host=False,
+                    start_server=False,
+                    group_mode=True,
+                    group_id='acme-platform',
+                    group_name='Acme 平台组',
+                    explicit_home=bw_home,
+                )
+                self.assertEqual('bootstrapped-group', res['status'])
+                self.assertTrue((suite / '.boundwright-group.json').is_file())
+                self.assertFalse((suite / '.boundwright').exists())
+                self.assertEqual(2, len(res['members']))
+
+                # 再次对单个已编组子仓执行 register_workspace 不丢失 groupId / alias
+                reg_after = register_workspace(web_ws, explicit_home=bw_home)
+                self.assertEqual('acme-platform', reg_after.get('groupId'))
+                self.assertEqual('acme-web', reg_after.get('alias'))
+
+                # bootstrap --group 自动将项目组根目录纳入注册表且不污染父目录 .boundwright
+                from boundwright.bootstrap import list_available_workspaces
+                listed = list_available_workspaces(web_ws, explicit_home=bw_home)
+                roots = [w for w in listed if w.get('inCurrentGroup') and w.get('isGroupRoot')]
+                self.assertEqual(1, len(roots))
+                self.assertEqual(suite.resolve(), Path(roots[0]['path']).resolve())
 
 
 if __name__ == '__main__':

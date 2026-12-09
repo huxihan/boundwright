@@ -29,12 +29,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from boundwright import cli as bw_cli  # noqa: E402
-from boundwright.bootstrap import load_registered_workspaces, run_bootstrap  # noqa: E402
+from boundwright.bootstrap import BootstrapError, load_registered_workspaces, run_bootstrap  # noqa: E402
 from boundwright.git_watcher import branch_slot_dir, record_branch_slot_baseline, sandbox_git_env  # noqa: E402
 from boundwright.hook_runner import run_hook_cli  # noqa: E402
 from boundwright.paths import ensure_module_scripts_on_path  # noqa: E402
 from boundwright.playground import initialize_playground  # noqa: E402
-from boundwright.server import BlueprintLiveServer, server_info_path  # noqa: E402
+from boundwright.server import BlueprintLiveServer, ensure_daemon_server, server_info_path  # noqa: E402
 
 
 def _git(ws: Path, *args: str) -> str:
@@ -1027,6 +1027,170 @@ class InteractiveBlueprintEndToEndLoopTests(unittest.TestCase):
                 self.assertEqual(1, len(wake_data.get('triggeredGuards', [])))
                 self.assertEqual('3 件商品用券拆单出现 0.01 元尾差', wake_data['triggeredGuards'][0]['scenario'])
                 self.assertEqual('余数归入末笔子单防止少退', wake_data['triggeredGuards'][0]['reason'])
+
+    def test_multi_repo_group_federation_and_cross_repo_hook_isolation(self):
+        ensure_module_scripts_on_path('understanding-model', 'document-expression')
+        from expression_check import check_offline_html
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            suite = base / 'acme-suite'
+            api_ws = suite / 'acme-api'
+            web_ws = suite / 'acme-web'
+            initialize_playground(output=api_ws)
+            initialize_playground(output=web_ws)
+
+            with mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False):
+                # 1) 非 Git 多子仓父目录无 --group 防呆拦截，显式 --group 批量独立自举且父目录零 .boundwright 污染
+                with self.assertRaises(BootstrapError):
+                    run_bootstrap(suite, auto_host=False, start_server=False, install_plugin=False)
+                self.assertFalse((suite / '.boundwright').exists())
+
+                boot = run_bootstrap(
+                    suite,
+                    auto_host=False,
+                    start_server=False,
+                    install_plugin=False,
+                    group_mode=True,
+                    group_id='acme-platform',
+                    group_name='Acme Platform',
+                )
+                self.assertEqual('bootstrapped-group', boot['status'])
+                self.assertTrue((suite / '.boundwright-group.json').is_file())
+                self.assertFalse((suite / '.boundwright').exists())
+                self.assertTrue((api_ws / '.boundwright').is_dir())
+                self.assertTrue((web_ws / '.boundwright').is_dir())
+
+                _seed_playground_with_drift_and_orphan(api_ws)
+                _seed_playground_with_drift_and_orphan(web_ws)
+
+                web_model_ptr = json.loads(
+                    (branch_slot_dir(web_ws, 'main') / 'model/CURRENT.json').read_text(encoding='utf-8')
+                )['directory']
+                web_model_file = branch_slot_dir(web_ws, 'main') / 'model' / web_model_ptr / 'model.json'
+                web_model_bytes_before = web_model_file.read_bytes()
+
+                # 2) 上游发布契约、下游单向链接（含 1 条已检出 RESOLVED 与 1 条缺仓降级 UNRESOLVED_PEER），且单仓 model.json 零篡改
+                self.assertEqual(
+                    0,
+                    bw_cli.main([
+                        'peer', 'publish',
+                        '--workspace', str(api_ws),
+                        '--module', 'orders',
+                        '--contract', 'orders.create.v1',
+                        '--kind', 'http-api',
+                        '--summary', '创建履约订单接口',
+                        '--path', 'orders/service.py',
+                        '--json',
+                    ]),
+                )
+                self.assertEqual(
+                    0,
+                    bw_cli.main([
+                        'peer', 'link',
+                        '--workspace', str(web_ws),
+                        '--module', 'orders',
+                        '--to', 'acme-api:orders#orders.create.v1',
+                        '--title', '前端结算台下单调用',
+                        '--json',
+                    ]),
+                )
+                self.assertEqual(
+                    0,
+                    bw_cli.main([
+                        'peer', 'link',
+                        '--workspace', str(web_ws),
+                        '--module', 'orders',
+                        '--to', 'missing-auth:sso#sso.token.v1',
+                        '--title', '未检出认证服务只读降级',
+                        '--json',
+                    ]),
+                )
+                self.assertEqual(web_model_bytes_before, web_model_file.read_bytes())
+
+                # 3) 单守护端口同时服务双仓、复用存活端口深链、自动聚合反向消费并拦截未注册路径
+                with BlueprintLiveServer(web_ws, poll_interval=0.08) as srv:
+                    reused = ensure_daemon_server(api_ws)
+                    self.assertTrue(reused['reused'])
+                    self.assertEqual(srv.port, reused['port'])
+                    self.assertTrue(reused['url'].endswith('/?ws=acme-api'), reused)
+
+                    c_web, st_web = _http_json(srv, '/api/state?ws=acme-web')
+                    self.assertEqual(200, c_web)
+                    self.assertEqual(str(web_ws), st_web['workspace'])
+                    ws_by_alias = {w.get('alias'): w for w in st_web['workspaces']}
+                    self.assertEqual('acme-platform', ws_by_alias['acme-api']['groupId'])
+                    self.assertEqual('acme-platform', ws_by_alias['acme-web']['groupId'])
+
+                    fed_web = st_web['payload']['workbench']['federation']
+                    links_by_repo = {lnk['peerRef']['repo']: lnk for lnk in fed_web['peerLinks']}
+                    self.assertEqual('RESOLVED', links_by_repo['acme-api']['status'])
+                    self.assertEqual(str(api_ws), links_by_repo['acme-api']['targetWorkspacePath'])
+                    self.assertEqual('orders', links_by_repo['acme-api']['peerRef']['moduleId'])
+                    self.assertEqual('UNRESOLVED_PEER', links_by_repo['missing-auth']['status'])
+                    self.assertEqual(2, len(st_web['payload']['ir']['externalBoundaries']))
+
+                    c_api, st_api = _http_json(srv, '/api/state?ws=acme-api')
+                    self.assertEqual(200, c_api)
+                    self.assertEqual(str(api_ws), st_api['workspace'])
+                    fed_api = st_api['payload']['workbench']['federation']
+                    self.assertEqual(1, len(fed_api['publishedContracts']))
+                    self.assertEqual(1, len(fed_api['consumedByPeers']))
+                    inbound = fed_api['consumedByPeers'][0]
+                    self.assertEqual('acme-web', inbound['repo'])
+                    self.assertEqual(str(web_ws), inbound['workspacePath'])
+                    self.assertEqual('orders', inbound['callerModuleId'])
+                    self.assertEqual('orders', inbound['targetModuleId'])
+                    self.assertEqual('orders.create.v1', inbound['contractId'])
+
+                    c_unreg, _ = _http_json(srv, f'/api/state?ws={base}')
+                    self.assertEqual(403, c_unreg)
+
+                # 4) PreToolUse 严格隔离单会话写边界：允许跨仓只读与仓外临时草稿，无条件拦截跨目录修改兄弟子仓文件
+                _, cross_read = run_hook_cli(
+                    event_name='PreToolUse',
+                    raw_stdin=json.dumps({
+                        'workspacePaths': [str(web_ws)],
+                        'hookEventName': 'PreToolUse',
+                        'toolCall': {'name': 'read_file', 'args': {'Path': str(api_ws / 'orders/service.py')}},
+                    }),
+                )
+                self.assertEqual('allow', cross_read['decision'])
+
+                _, scratch_write = run_hook_cli(
+                    event_name='PreToolUse',
+                    raw_stdin=json.dumps({
+                        'workspacePaths': [str(web_ws)],
+                        'hookEventName': 'PreToolUse',
+                        'toolCall': {'name': 'write_file', 'args': {'Path': str(base / 'scratch-note.md')}},
+                    }),
+                )
+                self.assertEqual('allow', scratch_write['decision'])
+
+                _, cross_write = run_hook_cli(
+                    event_name='PreToolUse',
+                    raw_stdin=json.dumps({
+                        'workspacePaths': [str(web_ws)],
+                        'hookEventName': 'PreToolUse',
+                        'toolCall': {'name': 'edit_file', 'args': {'Path': '../acme-api/orders/service.py'}},
+                    }),
+                )
+                self.assertEqual('deny', cross_write['decision'])
+                self.assertIn('acme-api', cross_write.get('reason', ''))
+
+                # 5) 含 UNRESOLVED_PEER 缺仓链接时离线 HTML 导出依然畅通且满足零外部网络请求不变量
+                offline_out = web_ws / 'web-federation-offline.html'
+                self.assertEqual(
+                    0,
+                    bw_cli.main(['export-html', '--workspace', str(web_ws), '--output', str(offline_out), '--json']),
+                )
+                html_text = offline_out.read_text(encoding='utf-8')
+                errs: list[str] = []
+                check_offline_html(html_text, offline_out.name, errs)
+                self.assertEqual([], errs)
+                self.assertIn('orders.create.v1', html_text)
+                self.assertIn('UNRESOLVED_PEER', html_text)
 
 
 if __name__ == '__main__':

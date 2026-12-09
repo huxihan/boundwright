@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import type { IrStateMachine, OrphanTodo, WorkpackFixMode, WorkpackOrigin } from '../types';
+import type {
+  IrStateMachine,
+  OrphanTodo,
+  WorkbenchFederationView,
+  WorkpackFixMode,
+  WorkpackOrigin,
+} from '../types';
 import type { RuntimeMode } from '../runtime/types';
 import type { Brief } from '../presentation/brief';
 import { humanText } from '../presentation/copy';
 import { KIND_LABEL, offlineCreateCommand, type WorkpackDraft } from '../presentation/workpack';
 import { CollapsibleMatrix } from './CollapsibleMatrix';
+import { useI18n } from '../i18n/locale';
 
 function copyTextSafe(text: string): boolean {
   try {
@@ -41,6 +48,12 @@ interface BriefPanelProps {
     statement?: string,
   ) => Promise<void>;
   onOpenWorkspaceFile?: (relPath: string) => void;
+  federation?: WorkbenchFederationView | null;
+  onNavigatePeer?: (
+    workspacePath: string,
+    targetModuleId?: string | null,
+    peerRepo?: string,
+  ) => void;
 }
 
 export function BriefPanel({
@@ -57,7 +70,10 @@ export function BriefPanel({
   onCreateWorkpack,
   onClarifyOrphan,
   onOpenWorkspaceFile,
+  federation,
+  onNavigatePeer,
 }: BriefPanelProps) {
+  const { tx: t } = useI18n();
   const [activeDraft, setActiveDraft] = useState<WorkpackDraft | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [creating, setCreating] = useState(false);
@@ -79,6 +95,18 @@ export function BriefPanel({
   if (!brief) return null;
 
   const canHighlight = brief.target.kind === 'module' || brief.target.kind === 'state';
+  const focusModuleId = brief.target.kind === 'module' ? brief.moduleId || null : null;
+  const modPublished = focusModuleId
+    ? (federation?.publishedContracts || []).filter((c) => c.moduleId === focusModuleId)
+    : [];
+  const modPeerLinks = focusModuleId
+    ? (federation?.peerLinks || []).filter((lk) => lk.localModuleId === focusModuleId)
+    : [];
+  const modConsumedBy = focusModuleId
+    ? (federation?.consumedByPeers || []).filter((cb) => cb.targetModuleId === focusModuleId)
+    : [];
+  const hasModuleFederation =
+    modPublished.length > 0 || modPeerLinks.length > 0 || modConsumedBy.length > 0;
 
   const handleOpenDraft = (draft: WorkpackDraft) => {
     setActiveDraft(draft);
@@ -87,7 +115,7 @@ export function BriefPanel({
     if (runtimeMode === 'static') {
       const cmd = offlineCreateCommand(draft);
       setFeedback({
-        text: '当前为只读离线快照，复制下方命令即可在工作区创建工作包：',
+        text: t('当前为只读离线快照，复制下方命令即可在工作区创建工作包：', 'Read-only offline snapshot. Copy this command to create the workpack:'),
         command: cmd,
       });
     } else {
@@ -103,7 +131,7 @@ export function BriefPanel({
       copyTextSafe(cmd);
       setCopiedCmd(true);
       setFeedback({
-        text: '当前为只读离线快照，已为你准备可复制的创建命令：',
+        text: t('当前为只读离线快照，已为你准备可复制的创建命令：', 'Read-only offline snapshot. Copyable creation command ready:'),
         command: cmd,
       });
       return;
@@ -119,12 +147,12 @@ export function BriefPanel({
         setFeedback({ text: res.error });
       } else if (res.readOnly && res.command) {
         setFeedback({
-          text: res.message || '当前为只读离线快照，请复制以下命令创建工作包：',
+          text: res.message || t('当前为只读离线快照，请复制以下命令创建工作包：', 'Read-only offline snapshot. Copy this command to create the workpack:'),
           command: res.command,
         });
       } else {
         setActiveDraft(null);
-        setFeedback({ text: '已立项工作包，可前往演进看板继续推进。' });
+        setFeedback({ text: t('已立项工作包，可前往演进看板继续推进。', 'Workpack created. Continue in Evolution Workboard.') });
       }
     } finally {
       setCreating(false);
@@ -141,8 +169,8 @@ export function BriefPanel({
       <div className="bw-drawer-head">
         <div className="bw-drawer-head-row">
           <span className={`bw-inline-tag health-${brief.health}`}>{brief.kicker} · {brief.healthLabel}</span>
-          <button type="button" className="bw-drawer-close" onClick={onClose} title="收起简报">
-            × 收起
+          <button type="button" className="bw-drawer-close" onClick={onClose} title={t('收起简报', 'Close brief')}>
+            × {t('收起', 'Close')}
           </button>
         </div>
         <h2 id="drawer-title">{brief.kicker} · {brief.title}</h2>
@@ -151,7 +179,7 @@ export function BriefPanel({
       <div id="drawer-body" className="bw-brief-layers">
         {/* 第 1 层：定位 */}
         <section className="bw-info-block" data-brief-layer="position">
-          <h4>定位</h4>
+          <h4>{t('定位', 'Position')}</h4>
           <p className="bw-body-text">{brief.position.summary}</p>
           {brief.position.relations.length > 0 && (
             <dl className="bw-brief-relations">
@@ -172,7 +200,7 @@ export function BriefPanel({
                 data-action="enter-flow-graph"
                 onClick={() => onEnterModule(brief.moduleId!)}
               >
-                进入流转子图 →
+                {t('进入流转子图 →', 'Open Flow Subgraph →')}
               </button>
             )}
             {canHighlight && onHighlightImpact && (
@@ -182,14 +210,14 @@ export function BriefPanel({
                 data-action="highlight-impact"
                 onClick={onHighlightImpact}
               >
-                {impactActive ? '取消影响点高亮' : '查看影响点'}
+                {impactActive ? t('取消影响点高亮', 'Clear Impact Highlight') : t('查看影响点', 'Highlight Impact')}
               </button>
             )}
           </div>
 
           {brief.codePaths.length > 0 && (
             <details className="bw-subtle-details" data-brief-code>
-              <summary>相关代码（{brief.codePaths.length}）</summary>
+              <summary>{t(`相关代码（${brief.codePaths.length}）`, `Related Code (${brief.codePaths.length})`)}</summary>
               <ul className="bw-code-path-list">
                 {brief.codePaths.map((p) => (
                   <li key={p}>
@@ -213,7 +241,7 @@ export function BriefPanel({
 
         {/* 第 2 层：现状与问题 */}
         <section className="bw-info-block" data-brief-layer="status">
-          <h4>现状与问题 · {brief.status.headline}</h4>
+          <h4>{t('现状与问题', 'Status & Issues')} · {brief.status.headline}</h4>
           <ul className="bw-compact-list">
             {brief.status.lines.map((line, idx) => (
               <li key={idx}>{line}</li>
@@ -225,12 +253,15 @@ export function BriefPanel({
               {brief.orphanTodos.map((todo) => {
                 const busy = submittingClusterId === todo.clusterId;
                 const isRefining = refiningCluster === todo.clusterId;
-                const guess = humanText(todo.hypothesis?.inferredPurpose, 54) || humanText(todo.title, 40) || '发现一处未挂靠已知需求的实现分支';
+                const guess =
+                  humanText(todo.hypothesis?.inferredPurpose, 54) ||
+                  humanText(todo.title, 40) ||
+                  t('发现一处未挂靠已知需求的实现分支', 'Found an implementation branch not anchored to any known requirement');
                 return (
                   <div key={todo.clusterId} className="bw-orphan-card">
-                    <div className="bw-orphan-title">待确认实现：{guess}</div>
+                    <div className="bw-orphan-title">{t('待确认实现：', 'Unanchored implementation: ')}{guess}</div>
                     {runtimeMode === 'static' ? (
-                      <p className="bw-muted-note">离线只读快照中暂不可直接回写，请运行 bw serve 在线拍板。</p>
+                      <p className="bw-muted-note">{t('离线只读快照中暂不可直接回写，请运行 bw serve 在线拍板。', 'Cannot write back in read-only snapshot. Run `bw serve` to confirm online.')}</p>
                     ) : (
                       <>
                         <div className="bw-orphan-actions">
@@ -240,7 +271,7 @@ export function BriefPanel({
                             disabled={busy}
                             onClick={() => onClarifyOrphan(todo, 'adopt', guess)}
                           >
-                            采纳为正式规则
+                            {t('采纳为正式规则', 'Adopt as Rule')}
                           </button>
                           <button
                             type="button"
@@ -251,7 +282,7 @@ export function BriefPanel({
                               setRefineText(guess);
                             }}
                           >
-                            修正说明
+                            {t('修正说明', 'Refine')}
                           </button>
                           <button
                             type="button"
@@ -259,7 +290,7 @@ export function BriefPanel({
                             disabled={busy}
                             onClick={() => onClarifyOrphan(todo, 'cleanup-planned')}
                           >
-                            标记清理
+                            {t('标记清理', 'Mark for Cleanup')}
                           </button>
                         </div>
                         {isRefining && (
@@ -269,7 +300,7 @@ export function BriefPanel({
                               className="bw-input"
                               value={refineText}
                               onChange={(e) => setRefineText(e.target.value)}
-                              placeholder="填写该逻辑的真实业务用途"
+                              placeholder={t('填写该逻辑的真实业务用途', 'Describe the actual business purpose of this logic')}
                             />
                             <button
                               type="button"
@@ -280,7 +311,7 @@ export function BriefPanel({
                                 setRefiningCluster(null);
                               }}
                             >
-                              确认回写
+                              {t('确认回写', 'Save')}
                             </button>
                           </div>
                         )}
@@ -300,8 +331,97 @@ export function BriefPanel({
         </section>
 
         {/* 第 3 层：硬化程度 */}
+        {hasModuleFederation && (
+          <section className="bw-info-block" data-brief-federation>
+            <h4>{t('跨仓契约关联', 'Cross-Repo Contracts')}</h4>
+            <div className="bw-fed-stack">
+              {modPeerLinks.map((lk) => {
+                const spec =
+                  `${lk.peerRef.repo}:${lk.peerRef.moduleId}` +
+                  (lk.peerRef.contractId ? `#${lk.peerRef.contractId}` : '');
+                const canJump =
+                  runtimeMode !== 'static' &&
+                  Boolean(lk.targetWorkspacePath) &&
+                  Boolean(onNavigatePeer);
+                return (
+                  <div key={lk.linkId} className="bw-fed-mini-row" data-brief-peer-link={lk.linkId}>
+                    <div className="bw-fed-mini-meta">
+                      <strong>{t('消费对端', 'Consumes peer')} · {lk.title || spec}</strong>
+                      <code>{spec}</code>
+                    </div>
+                    <div className="bw-fed-mini-actions">
+                      {lk.status === 'UNRESOLVED_PEER' ? (
+                        <span className="bw-fed-badge tone-unresolved">{t('本地未检出', 'Not checked out')}</span>
+                      ) : canJump ? (
+                        <button
+                          type="button"
+                          className="bw-mini-btn is-primary"
+                          data-brief-peer-jump={spec}
+                          onClick={() =>
+                            onNavigatePeer?.(
+                              lk.targetWorkspacePath!,
+                              lk.peerRef.moduleId,
+                              lk.peerRef.repo,
+                            )
+                          }
+                        >
+                          {t('跳转对端模块 →', 'Open Peer Module →')}
+                        </button>
+                      ) : (
+                        <span className="bw-fed-badge tone-readonly">{t('离线只读', 'Read-only')}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {modConsumedBy.map((cb) => {
+                const callerSpec = `${cb.repo}:${cb.callerModuleId}`;
+                const canJump =
+                  runtimeMode !== 'static' &&
+                  Boolean(cb.workspacePath) &&
+                  Boolean(onNavigatePeer);
+                return (
+                  <div key={cb.linkId} className="bw-fed-mini-row" data-brief-consumed-by={cb.linkId}>
+                    <div className="bw-fed-mini-meta">
+                      <strong>{t('下游消费方', 'Downstream consumer')} · {cb.title || callerSpec}</strong>
+                      <code>{callerSpec}</code>
+                    </div>
+                    <div className="bw-fed-mini-actions">
+                      {canJump ? (
+                        <button
+                          type="button"
+                          className="bw-mini-btn"
+                          data-brief-consumer-jump={callerSpec}
+                          onClick={() =>
+                            onNavigatePeer?.(cb.workspacePath, cb.callerModuleId, cb.repo)
+                          }
+                        >
+                          {t('查看消费方 →', 'View Consumer →')}
+                        </button>
+                      ) : (
+                        <span className="bw-fed-badge tone-readonly">{t('下游引用', 'Consumer ref')}</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {modPublished.map((pub) => (
+                <div key={pub.contractId} className="bw-fed-mini-row" data-brief-published={pub.contractId}>
+                  <div className="bw-fed-mini-meta">
+                    <strong>{t('对外公开契约', 'Published contract')} · {pub.title || pub.contractId}</strong>
+                    <code>{pub.contractId}</code>
+                  </div>
+                  <span className="bw-fed-badge tone-published">{pub.kind}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="bw-info-block" data-brief-layer="hardening">
-          <h4>硬化程度</h4>
+          <h4>{t('硬化程度', 'Hardening')}</h4>
           <div className="bw-hardening-row">
             <span className={`bw-hardening-pill level-${brief.hardening.level}`}>
               {brief.hardening.label}
@@ -317,7 +437,7 @@ export function BriefPanel({
 
         {/* 第 4 层：关联动态 */}
         <section className="bw-info-block" data-brief-layer="activity">
-          <h4>关联动态</h4>
+          <h4>{t('关联动态', 'Related Activity')}</h4>
           {brief.activity.items.length > 0 ? (
             <ul className="bw-activity-list">
               {brief.activity.items.map((item) => (
@@ -368,7 +488,7 @@ export function BriefPanel({
                 <span className="bw-muted-note">{activeDraft.origin.summary}</span>
               </div>
               <label className="bw-field-label">
-                工作包标题
+                {t('工作包标题', 'Workpack Title')}
                 <input
                   type="text"
                   className="bw-input"
@@ -380,7 +500,7 @@ export function BriefPanel({
 
               {runtimeMode === 'static' && offlineCmdPreview ? (
                 <div className="bw-readonly-box" data-readonly-notice>
-                  <p className="bw-muted-note">当前为只读离线快照，请复制以下命令在工作区创建工作包：</p>
+                  <p className="bw-muted-note">{t('当前为只读离线快照，请复制以下命令在工作区创建工作包：', 'Read-only offline snapshot. Copy this command to create the workpack:')}</p>
                   <code className="bw-cmd-code" data-offline-command>{offlineCmdPreview}</code>
                   <div className="bw-draft-form-actions">
                     <button
@@ -391,7 +511,7 @@ export function BriefPanel({
                         setCopiedCmd(true);
                       }}
                     >
-                      {copiedCmd ? '✓ 已复制命令' : '复制创建命令'}
+                      {copiedCmd ? t('✓ 已复制命令', '✓ Command copied') : t('复制创建命令', 'Copy Create Command')}
                     </button>
                     <button
                       type="button"
@@ -401,7 +521,7 @@ export function BriefPanel({
                         setFeedback(null);
                       }}
                     >
-                      关闭
+                      {t('关闭', 'Close')}
                     </button>
                   </div>
                 </div>
@@ -413,14 +533,14 @@ export function BriefPanel({
                     disabled={creating || !draftTitle.trim()}
                     data-confirm-create-workpack
                   >
-                    {creating ? '立项中…' : '确认立项'}
+                    {creating ? t('立项中…', 'Creating…') : t('确认立项', 'Create Workpack')}
                   </button>
                   <button
                     type="button"
                     className="bw-btn"
                     onClick={() => setActiveDraft(null)}
                   >
-                    取消
+                    {t('取消', 'Cancel')}
                   </button>
                 </div>
               )}

@@ -26,6 +26,7 @@ import {
 } from '../presentation/health';
 import { hardeningInfo, moduleHardening, type HardeningInfo } from '../presentation/hardening';
 import { humanText } from '../presentation/copy';
+import { isEn, tx } from '../i18n/locale';
 
 const elk = new ELK();
 
@@ -52,6 +53,8 @@ export interface ModuleNodeData extends Record<string, unknown> {
   healthText: string;
   hardening: HardeningInfo;
   canDrillDown: boolean;
+  isBootstrap?: boolean;
+  enterLabel?: string;
   dimmed: boolean;
   highlighted: boolean;
   selected: boolean;
@@ -309,7 +312,7 @@ export async function layoutStatechartGraph(
   sm.transitions.forEach((t) => {
     if (t.kind === 'forbidden') {
       const list = forbiddenByState.get(t.fromStateId) || [];
-      list.push({ id: t.id, eventName: (t.eventId && eventMap.get(t.eventId)) || '禁止操作' });
+      list.push({ id: t.id, eventName: (t.eventId && eventMap.get(t.eventId)) || tx('禁止操作', 'Forbidden action') });
       forbiddenByState.set(t.fromStateId, list);
     }
   });
@@ -337,7 +340,7 @@ export async function layoutStatechartGraph(
     const result: ElkNode[] = list.map((st) => {
       if (st.kind === 'compound') {
         const inner = buildElkSubtree(st.id);
-        const titleW = estimateTextPx(`阶段组 · ${st.name}`) + 56;
+        const titleW = estimateTextPx(tx(`阶段组 · ${st.name}`, `Group · ${st.name}`)) + 56;
         return {
           id: st.id,
           layoutOptions: {
@@ -362,7 +365,10 @@ export async function layoutStatechartGraph(
       const forbW =
         forb.length > 0
           ? estimateTextPx(
-              `拦截 ${forb[0].eventName}${forb.length > 1 ? ` +${forb.length - 1}` : ''}`,
+              tx(
+                `拦截 ${forb[0].eventName}${forb.length > 1 ? ` +${forb.length - 1}` : ''}`,
+                `Blocked ${forb[0].eventName}${forb.length > 1 ? ` +${forb.length - 1}` : ''}`,
+              ),
               11.2,
               6.5,
             ) + 26
@@ -402,7 +408,7 @@ export async function layoutStatechartGraph(
     if (t.entry) {
       return { id: t.id, sources: [t.fromStateId], targets: [dstId] };
     }
-    const rawEv = (t.eventId && eventMap.get(t.eventId)) || '后续动作';
+    const rawEv = (t.eventId && eventMap.get(t.eventId)) || tx('后续动作', 'Next action');
     const health = healthOfTransition(t);
     const displayLabel = formatEdgeHealthLabel(compactEdgeAction(rawEv, 15.5), health);
     const { width: labelW, height: labelH } = measureEdgeLabel(displayLabel, options.direction);
@@ -471,7 +477,7 @@ export async function layoutStatechartGraph(
     const st = stateById.get(id);
     if (!st && !isGap) continue;
     const kind = isGap ? 'gap' : st!.kind;
-    const rawName = isGap ? '待查明去向' : st!.name;
+    const rawName = isGap ? tx('待查明去向', 'Unknown outcome') : st!.name;
     const { primary, secondary } = splitDisplayTitle(rawName);
     const forb = forbiddenByState.get(id) || [];
 
@@ -542,7 +548,7 @@ export async function layoutStatechartGraph(
 
     const status: DiagnosticStatus = tr.entry ? 'VERIFIED' : ((tr.diagnosticStatus || 'PLAN') as DiagnosticStatus);
     const health: HealthStatus = tr.entry ? 'ok' : healthOfTransition(tr);
-    const fullEv = (tr.eventId && eventMap.get(tr.eventId)) || '后续动作';
+    const fullEv = (tr.eventId && eventMap.get(tr.eventId)) || tx('后续动作', 'Next action');
     const actionLabel = tr.entry ? '' : formatEdgeHealthLabel(compactEdgeAction(fullEv, 15.5), health);
     let labelBox: Rect | null = null;
 
@@ -635,7 +641,7 @@ export async function layoutBoundaryPanorama(
   const elkEdges: ElkExtendedEdge[] = visibleBounds.map((b) => {
     const s = b.fromModuleIds?.[0] || b.moduleIds[0];
     const t = b.toModuleIds?.[0] || b.moduleIds[1];
-    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || '协作';
+    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || tx('协作', 'Interaction');
     const health = healthOfBoundary(b);
     const displayLabel = formatEdgeHealthLabel(humanRel, health);
     const { width: lw, height: lh } = measureEdgeLabel(displayLabel, options.direction);
@@ -672,11 +678,49 @@ export async function layoutBoundaryPanorama(
     obstacles.push(r);
   });
 
+  const isBootstrap = options.ir?.model.modelId === 'uninitialized-bootstrap';
+  const groupOverview = options.workbench?.groupOverview || null;
+  const groupRepoById = new Map((groupOverview?.repos || []).map((r) => [r.id, r]));
+
   const rfNodes: Array<Node<ModuleNodeData>> = modules.map((m) => {
     const r = posMap.get(m.id) || { x: 0, y: 0, width: cardW, height: cardH };
-    const hardening = options.ir
+    const groupRepo = groupRepoById.get(m.id) || null;
+    const baseHardening = options.ir
       ? moduleHardening(options.ir, m.id, options.workbench)
       : hardeningInfo(m.ready ? 'clarified' : 'blackbox');
+    const hardening = groupRepo
+      ? groupRepo.hasBlueprint
+        ? {
+            ...baseHardening,
+            level: 'locked' as const,
+            label:
+              groupRepo.moduleCount > 0
+                ? tx(`已建图 · ${groupRepo.moduleCount} 模块`, `Mapped · ${groupRepo.moduleCount} ${groupRepo.moduleCount === 1 ? 'module' : 'modules'}`)
+                : tx('已建图', 'Mapped'),
+            scope: tx(
+              '该子仓已生成独立蓝图，点击可直接进入查看内部状态与规则',
+              'This sub-repo has its own blueprint. Click to inspect its internal states and rules.',
+            ),
+          }
+        : {
+            ...baseHardening,
+            level: 'blackbox' as const,
+            label: tx('待建图', 'Not Mapped'),
+            scope: tx(
+              '该子仓尚未生成蓝图，可勾选加入批量建图范围或进入单独扫描',
+              'This sub-repo has no blueprint yet. Select it for batch scanning or open it individually.',
+            ),
+          }
+      : isBootstrap
+        ? {
+            ...baseHardening,
+            label: tx('待建图', 'Not Mapped'),
+            scope: tx(
+              '尚未扫描该目录，勾选范围后可批量生成首份蓝图',
+              'Directory not yet scanned. Select it in scope to generate your first blueprint.',
+            ),
+          }
+        : baseHardening;
     const counts = options.ir
       ? moduleHealthCounts(options.ir, m.id)
       : {
@@ -685,9 +729,22 @@ export async function layoutBoundaryPanorama(
           plan: 0,
         };
     const health: HealthStatus = !m.ready ? 'ok' : overallHealth(counts);
-    const healthText = !m.ready ? '暂未展开' : formatHealthCounts(counts);
+    const healthText = groupRepo
+      ? groupRepo.hasBlueprint
+        ? formatHealthCounts(counts)
+        : tx('尚未扫描', 'Not scanned')
+      : isBootstrap
+        ? tx('尚未扫描', 'Not scanned')
+        : !m.ready
+          ? tx('暂未展开', 'Collapsed')
+          : formatHealthCounts(counts);
     const um = options.ir?.understanding?.modules.find((u) => u.moduleId === m.id);
-    const purposeSummary = humanText(um?.purpose || m.purpose, 240) || '职责待补充';
+    const purposeSummary = humanText(um?.purpose || m.purpose, 240) || tx('职责待补充', 'Responsibility pending');
+    const enterLabel = groupRepo
+      ? groupRepo.hasBlueprint
+        ? tx('进入仓库蓝图 →', 'Open Repo Blueprint →')
+        : tx('进入该仓建图 →', 'Scan This Repo →')
+      : undefined;
     return {
       id: m.id,
       type: 'moduleNode',
@@ -705,7 +762,9 @@ export async function layoutBoundaryPanorama(
         health,
         healthText,
         hardening,
-        canDrillDown: m.ready && hardening.level !== 'blackbox',
+        canDrillDown: groupRepo ? groupRepo.hasBlueprint : m.ready && hardening.level !== 'blackbox',
+        isBootstrap,
+        enterLabel,
         dimmed: false,
         highlighted: false,
         selected: false,
@@ -726,7 +785,7 @@ export async function layoutBoundaryPanorama(
       (sec.bendPoints || []).forEach((bp) => pts.push({ x: bp.x, y: bp.y }));
       pts.push({ x: sec.endPoint.x, y: sec.endPoint.y });
     }
-    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || '协作';
+    const humanRel = RELATION_KIND_HUMAN[b.relationKind] || tx('协作', 'Interaction');
     const health = healthOfBoundary(b);
     const actionLabel = formatEdgeHealthLabel(humanRel, health);
     let labelBox: Rect | null = null;
@@ -790,9 +849,9 @@ function statusFromHealth(health: HealthStatus): DiagnosticStatus {
 }
 
 const STEP_KICKER: Record<RuleStepKind, string> = {
-  input: '输入',
-  rule: '规则判断',
-  outcome: '结果',
+  get input() { return tx('输入', 'Input'); },
+  get rule() { return tx('规则判断', 'Rule Check'); },
+  get outcome() { return tx('结果', 'Outcome'); },
 };
 
 /**
@@ -819,7 +878,7 @@ export async function layoutRuleFlowGraph(
   const um = ir.understanding?.modules.find((u) => u.moduleId === moduleId);
   const modNameOf = (mid: string) => {
     const hit = ir.modules.find((x) => x.id === mid);
-    return hit ? cleanModuleName(hit) : '关联模块';
+    return hit ? cleanModuleName(hit) : tx('关联模块', 'Related module');
   };
 
   interface RawStep {
@@ -842,7 +901,7 @@ export async function layoutRuleFlowGraph(
       inputs.push({
         id: `in-sc-${idx}`,
         stepKind: 'input',
-        primary: humanText(sc.title, 22) || '业务触发场景',
+        primary: humanText(sc.title, 22) || tx('业务触发场景', 'Trigger scenario'),
         secondary: humanText(sc.statement, 36),
         health: sc.alignmentStatus === 'DRIFT' ? 'drift' : sc.alignmentStatus === 'UNIMPLEMENTED' ? 'plan' : 'ok',
       });
@@ -852,12 +911,12 @@ export async function layoutRuleFlowGraph(
     .filter((b) => b.kind === 'relation' && (b.toModuleIds || []).includes(moduleId) && !(b.fromModuleIds || []).includes(moduleId))
     .slice(0, 2)
     .forEach((b, idx) => {
-      const fromNames = (b.fromModuleIds || []).map(modNameOf).join('、') || '上游模块';
+      const fromNames = (b.fromModuleIds || []).map(modNameOf).join(tx('、', ', ')) || tx('上游模块', 'Upstream module');
       inputs.push({
         id: `in-bnd-${idx}`,
         stepKind: 'input',
-        primary: `来自「${fromNames}」`,
-        secondary: `${RELATION_KIND_HUMAN[b.relationKind] || '业务交接'}输入`,
+        primary: tx(`来自「${fromNames}」`, `From "${fromNames}"`),
+        secondary: tx(`${RELATION_KIND_HUMAN[b.relationKind] || '业务交接'}输入`, `${RELATION_KIND_HUMAN[b.relationKind] || 'Handoff'} input`),
         health: healthOfBoundary(b),
       });
     });
@@ -866,8 +925,8 @@ export async function layoutRuleFlowGraph(
     inputs.push({
       id: 'in-default',
       stepKind: 'input',
-      primary: `${cleanModuleName(mod)}输入`,
-      secondary: '接收上游调用或业务数据',
+      primary: tx(`${cleanModuleName(mod)}输入`, `${cleanModuleName(mod)} input`),
+      secondary: tx('接收上游调用或业务数据', 'Receives upstream calls or business data'),
       health: 'ok',
     });
   }
@@ -888,7 +947,7 @@ export async function layoutRuleFlowGraph(
       rules.push({
         id: `rule-${idx}`,
         stepKind: 'rule',
-        primary: humanText(r.title, 22) || '业务规则判断',
+        primary: humanText(r.title, 22) || tx('业务规则判断', 'Business rule check'),
         secondary: humanText(r.statement, 38),
         health,
       });
@@ -898,8 +957,8 @@ export async function layoutRuleFlowGraph(
     rules.push({
       id: 'rule-purpose',
       stepKind: 'rule',
-      primary: `${cleanModuleName(mod)}规则校验`,
-      secondary: humanText(um?.purpose || mod.purpose, 38) || '按模块职责处理输入',
+      primary: tx(`${cleanModuleName(mod)}规则校验`, `${cleanModuleName(mod)} rule check`),
+      secondary: humanText(um?.purpose || mod.purpose, 38) || tx('按模块职责处理输入', 'Processes input per module rules'),
       health: 'ok',
     });
   }
@@ -909,12 +968,12 @@ export async function layoutRuleFlowGraph(
     (b) => b.kind === 'relation' && (b.fromModuleIds || []).includes(moduleId) && !(b.toModuleIds || []).includes(moduleId),
   );
   downstream.slice(0, 3).forEach((b, idx) => {
-    const toNames = (b.toModuleIds || []).map(modNameOf).join('、') || '下游模块';
-    const rel = RELATION_KIND_HUMAN[b.relationKind] || '交接';
+    const toNames = (b.toModuleIds || []).map(modNameOf).join(tx('、', ', ')) || tx('下游模块', 'Downstream module');
+    const rel = RELATION_KIND_HUMAN[b.relationKind] || tx('交接', 'Handoff');
     outcomes.push({
       id: `out-bnd-${idx}`,
       stepKind: 'outcome',
-      primary: `交接至「${toNames}」`,
+      primary: tx(`交接至「${toNames}」`, `Handoff to "${toNames}"`),
       secondary: humanText(b.claims[0]?.statement || b.reasons[0] || '', 36) || rel,
       health: healthOfBoundary(b),
     });
@@ -925,7 +984,7 @@ export async function layoutRuleFlowGraph(
       outcomes.push({
         id: `out-obj-${idx}`,
         stepKind: 'outcome',
-        primary: `产出「${humanText(obj.name, 18) || '业务结果'}」`,
+        primary: tx(`产出「${humanText(obj.name, 18) || '业务结果'}」`, `Produces "${humanText(obj.name, 18) || 'Business result'}"`),
         secondary: humanText(um?.purpose || mod.purpose, 36),
         health: 'ok',
       });
@@ -936,8 +995,8 @@ export async function layoutRuleFlowGraph(
     outcomes.push({
       id: 'out-default',
       stepKind: 'outcome',
-      primary: '返回处理结果',
-      secondary: humanText(um?.purpose || mod.purpose, 36) || '完成本模块规则处理',
+      primary: tx('返回处理结果', 'Return result'),
+      secondary: humanText(um?.purpose || mod.purpose, 36) || tx('完成本模块规则处理', 'Completes rule processing'),
       health: 'ok',
     });
   }
@@ -958,7 +1017,7 @@ export async function layoutRuleFlowGraph(
             id: `rf-in-${idx}-${rIdx}`,
             src: inp.id,
             dst: rl.id,
-            action: rl.health === 'plan' ? '规划触发' : '进入判断',
+            action: rl.health === 'plan' ? tx('规划触发', 'Planned trigger') : tx('进入判断', 'Evaluate'),
             health,
           });
         }
@@ -982,7 +1041,12 @@ export async function layoutRuleFlowGraph(
         id: `rf-out-${oIdx}`,
         src: matchedRule.id,
         dst: out.id,
-        action: health === 'drift' ? '越界写入' : health === 'plan' ? '规划输出' : '规则通过',
+        action:
+          health === 'drift'
+            ? tx('越界写入', 'Violation')
+            : health === 'plan'
+              ? tx('规划输出', 'Planned output')
+              : tx('规则通过', 'Passed'),
         health,
       });
     }
@@ -991,8 +1055,8 @@ export async function layoutRuleFlowGraph(
   // 保底确保只看问题过滤以外至少有一条可见边连接输入-规则-结果
   if (rawConnections.length === 0 && vis.has('VERIFIED')) {
     rawConnections.push(
-      { id: 'rf-fb-1', src: inputs[0].id, dst: primaryRule.id, action: '进入判断', health: 'ok' },
-      { id: 'rf-fb-2', src: primaryRule.id, dst: outcomes[0].id, action: '规则通过', health: 'ok' },
+      { id: 'rf-fb-1', src: inputs[0].id, dst: primaryRule.id, action: tx('进入判断', 'Evaluate'), health: 'ok' },
+      { id: 'rf-fb-2', src: primaryRule.id, dst: outcomes[0].id, action: tx('规则通过', 'Passed'), health: 'ok' },
     );
   }
 

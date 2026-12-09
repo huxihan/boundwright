@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / 'assets/document-expression/scripts'))
 sys.path.insert(0, str(ROOT / 'assets/understanding-model/scripts'))
 from model_common import ModelError, digest  # noqa: E402
@@ -237,6 +238,83 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError, '摘要改变'):
                 save(root, directory, files, 1)
             self.assertTrue(edited.read_bytes().endswith(b'<!-- user note -->\n'))
+
+    def test_optional_peers_additive_projection_and_byte_identical_default(self):
+        m, _ = load_example('community')
+        cfg = dict(default_config(), groups=[dict(label='核心互动域', moduleIds=['posts', 'im'])])
+        why = '饮食标签交接尚待负责人确认，不在本次已就绪范围'
+        readiness = [
+            evaluate(m, request_for(m, ['posts'], excluded=[('diet-tag-handoff@1', why), ('c-diet-handoff-plan@1', why)])),
+            evaluate(m, request_for(m, ['im'])),
+        ]
+        base_files = generate(m, cfg, readiness)
+        self.assertEqual([], validate(base_files))
+        self.assertNotIn('peers.json', base_files)
+        base_ir = json.loads(base_files['statechart-ir.json'])
+        self.assertNotIn('externalBoundaries', base_ir)
+
+        peers = {
+            'contractVersion': '1.0',
+            'publishedContracts': [
+                {
+                    'contractId': 'posts.feed.v1',
+                    'moduleId': 'posts',
+                    'kind': 'http-api',
+                    'title': '动态流查询公开接口',
+                    'paths': ['server/posts/feed_api.py'],
+                }
+            ],
+            'peerLinks': [
+                {
+                    'linkId': 'peer-im-auth',
+                    'localModuleId': 'im',
+                    'direction': 'consumes',
+                    'title': '校验长连接会话令牌',
+                    'peerRef': {
+                        'repo': 'auth-svc',
+                        'moduleId': 'tokens',
+                        'contractId': 'jwt.verify.v1',
+                    },
+                }
+            ],
+        }
+        peer_files = generate(m, cfg, readiness, peers=peers)
+        self.assertEqual([], validate(peer_files))
+        self.assertIn('peers.json', peer_files)
+        peer_ir = json.loads(peer_files['statechart-ir.json'])
+        self.assertEqual(2, len(peer_ir['externalBoundaries']))
+        # 绝不混入模块规划需求或未实现需求计数
+        self.assertEqual(base_ir['understanding']['summary'], peer_ir['understanding']['summary'])
+
+        idx_md = peer_files['index.md'].decode('utf-8')
+        self.assertIn('## L0 跨仓外部契约边界', idx_md)
+        self.assertIn('posts.feed.v1', idx_md)
+        self.assertIn('auth-svc:tokens#jwt.verify.v1', idx_md)
+
+        # 未传 peers 重新生成仍与基准逐字节完全一致
+        self.assertEqual(base_files, generate(m, cfg, readiness))
+
+        # 引用不存在的本仓模块必须报错拒绝
+        bad_peers = copy.deepcopy(peers)
+        bad_peers['peerLinks'][0]['localModuleId'] = 'non-existent-mod'
+        with self.assertRaises(ModelError):
+            generate(m, cfg, readiness, peers=bad_peers)
+
+        # 模块 4 生成与校验必须严格拒绝含本机绝对路径、~、盘符、父目录穿越或重复标识的 peers.json
+        for mutator in (
+            lambda d: d.update(repoMap={'auth-svc': '/Users/alice/auth-svc'}),
+            lambda d: d.update(repoMap={'auth-svc': '~/auth-svc'}),
+            lambda d: d.update(repoMap={'auth-svc': 'C:auth-svc'}),
+            lambda d: d['publishedContracts'][0].update(paths=['/etc/passwd']),
+            lambda d: d['publishedContracts'][0].update(paths=['../outside/api.py']),
+            lambda d: d['publishedContracts'].append(copy.deepcopy(d['publishedContracts'][0])),
+            lambda d: d['peerLinks'][0]['peerRef'].update(repo='/Users/alice/auth-svc'),
+            lambda d: d['peerLinks'].append(copy.deepcopy(d['peerLinks'][0])),
+        ):
+            bad_case = copy.deepcopy(peers)
+            mutator(bad_case)
+            with self.assertRaises(ModelError, msg=f'expected ModelError for {bad_case}'):
+                generate(m, cfg, readiness, peers=bad_case)
 
 
 if __name__ == '__main__':

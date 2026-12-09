@@ -28,10 +28,11 @@ import {
   resolveProjectTitle,
   type WorkbenchTab,
 } from './components/WorkbenchShell';
-import { BlueprintView } from './components/BlueprintView';
+import { BlueprintView, type QuickstartSubmitFeedback } from './components/BlueprintView';
 import { BlueprintNotice, type BlueprintNoticeData } from './components/BlueprintNotice';
 import { WorkboardView } from './components/WorkboardView';
 import { ViewErrorBoundary } from './components/ViewErrorBoundary';
+import { tx, useI18n } from './i18n/locale';
 
 const DEFAULT_CAPABILITIES: RuntimeCapabilities = {
   mode: 'static',
@@ -47,6 +48,7 @@ export function App({
   payload: InspectorPayload;
   runtime?: BlueprintRuntime;
 }) {
+  const { tx: t } = useI18n();
   const [activeRuntime, setActiveRuntime] = useState<BlueprintRuntime>(
     () => initialRuntime || new StaticHtmlAdapter(initialPayload),
   );
@@ -78,9 +80,16 @@ export function App({
     setBlueprintNotices((pending) => [...pending, { ...notice, id }]);
   };
 
-  // 默认首屏：全景蓝图的系统全景图
+  // 默认首屏：全景蓝图的系统全景图（支持通过 URL ?module=<id> 深链直达指定模块）
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('blueprint');
-  const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
+  const [activeModuleId, setActiveModuleId] = useState<string | null>(() => {
+    if (typeof window === 'undefined' || !window.location?.search) return null;
+    const reqMod = new URLSearchParams(window.location.search).get('module');
+    if (reqMod && initialPayload.ir?.modules?.some((m) => m.id === reqMod)) {
+      return reqMod;
+    }
+    return null;
+  });
   const [impactOrigin, setImpactOrigin] = useState<ImpactOrigin | null>(null);
   const [selectedWorkpackName, setSelectedWorkpackName] = useState<string | null>(null);
 
@@ -185,16 +194,54 @@ export function App({
     }
   }, [projectTitle]);
 
-  const handleSelectWorkspace = async (workspacePath: string) => {
-    if (!activeRuntime.switchWorkspace || !workspacePath || workspacePath === currentWorkspace) {
+  const handleSelectWorkspace = async (
+    workspacePath: string,
+    targetModuleId?: string | null,
+    peerRepo?: string,
+  ) => {
+    if (!workspacePath) return;
+    if (workspacePath === currentWorkspace) {
+      if (targetModuleId && ir.modules.some((m) => m.id === targetModuleId)) {
+        setActiveModuleId(targetModuleId);
+        setActiveTab('blueprint');
+        activeRuntime.syncFocusModule?.(targetModuleId);
+      }
+      return;
+    }
+    if (!activeRuntime.switchWorkspace) {
       return;
     }
     setSwitchingWorkspace(true);
     try {
-      const nextBundle = await activeRuntime.switchWorkspace(workspacePath);
+      const nextBundle = await activeRuntime.switchWorkspace(workspacePath, {
+        moduleId: targetModuleId || null,
+      });
       if (nextBundle) {
         applyStateBundle(nextBundle, true);
+        if (targetModuleId) {
+          const nextMods = nextBundle.payload?.ir?.modules || [];
+          if (nextMods.some((m) => m.id === targetModuleId)) {
+            setActiveModuleId(targetModuleId);
+            setActiveTab('blueprint');
+            activeRuntime.syncFocusModule?.(targetModuleId);
+          } else {
+            activeRuntime.syncFocusModule?.(null);
+            showBlueprintNotice({
+              text: tx(
+                `已切换至关联仓库${peerRepo ? `「${peerRepo}」` : ''}，未找到模块「${targetModuleId}」，已定位至系统全景。`,
+                `Switched to peer repo${peerRepo ? ` "${peerRepo}"` : ''}; module "${targetModuleId}" was not found, showing system panorama.`,
+              ),
+            });
+          }
+        }
       }
+    } catch (err) {
+      showBlueprintNotice({
+        text: tx(
+          `切换工作区失败：${err instanceof Error ? err.message : String(err)}`,
+          `Failed to switch workspace: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      });
     } finally {
       setSwitchingWorkspace(false);
     }
@@ -358,7 +405,7 @@ export function App({
     try {
       await activeRuntime.submitIntent({
         kind: 'clarify-understanding',
-        title: `澄清无主实现 · ${todo.moduleName}`,
+        title: tx(`澄清无主实现 · ${todo.moduleName}`, `Clarify ownerless implementation · ${todo.moduleName}`),
         targetModules: [todo.moduleId],
         allowedPaths: todo.paths,
         autoApply: activeRuntime.mode !== 'static',
@@ -391,7 +438,7 @@ export function App({
     try {
       await activeRuntime.submitIntent({
         kind: 'clarify-understanding',
-        title: `确认设计脉络 · ${moduleId || '项目总括'}`,
+        title: tx(`确认设计脉络 · ${moduleId || '项目总括'}`, `Confirm design rationale · ${moduleId || 'Project overview'}`),
         targetModules: moduleId ? [moduleId] : ir.modules.map((m) => m.id),
         autoApply: activeRuntime.mode !== 'static',
         payload: {
@@ -429,23 +476,104 @@ export function App({
     };
   };
 
-  const handleSubmitQuickstartScope = async (
-    focusModuleId: string,
-    peripheralIds: string[],
-  ) => {
+  const handleSubmitQuickstartScope = async (input: {
+    focusModules: string[];
+    peripheralIds: string[];
+    groupRepos?: string[];
+  }): Promise<QuickstartSubmitFeedback> => {
+    const cleanFocus = input.focusModules.filter(Boolean);
+    const cleanGroupRepos = (input.groupRepos || []).filter(Boolean);
+    const targetList = cleanGroupRepos.length > 0 ? cleanGroupRepos : cleanFocus;
+    const labelSummary = targetList.join(tx('、', ', '));
     setSubmittingQuickstart(true);
     try {
-      await activeRuntime.submitIntent({
+      const isGroupBatch = cleanGroupRepos.length > 0;
+      const res = await activeRuntime.submitIntent({
         kind: 'scope-quickstart',
-        title: `极速破冰范围 · 聚焦 ${focusModuleId}`,
-        targetModules: [focusModuleId],
+        title: isGroupBatch
+          ? tx(`仓库组批量建图 · ${labelSummary}`, `Repo group batch scan · ${labelSummary}`)
+          : cleanFocus.length > 1
+            ? tx(`批量范围建图 · ${labelSummary}`, `Batch scope scan · ${labelSummary}`)
+            : tx(`单模块建图范围 · 聚焦 ${labelSummary}`, `Single-module scan · focus ${labelSummary}`),
+        targetModules: targetList,
         autoApply: activeRuntime.mode !== 'static',
         launchSession: activeRuntime.mode !== 'static',
-        payload: {
-          focus: focusModuleId,
-          peripheral: peripheralIds,
-        },
+        payload: isGroupBatch
+          ? { groupRepos: cleanGroupRepos }
+          : {
+              focus: cleanFocus[0],
+              focusModules: cleanFocus,
+              peripheral: input.peripheralIds,
+            },
       });
+
+      if (activeRuntime.mode === 'static') {
+        const cliCmd = isGroupBatch
+          ? `bw bootstrap --group --workspace .`
+          : `bw quickstart --focus ${cleanFocus[0]} --workspace .`;
+        const message = tx(
+          `当前为离线只读快照，无法直接触发扫描。请在项目目录终端运行以下命令，或在 AI 对话窗输入 /bw 针对「${labelSummary}」批量生成蓝图：`,
+          `Read-only offline snapshot — cannot trigger a scan directly. Run this command in your terminal or send /bw to your Agent for "${labelSummary}":`,
+        );
+        showBlueprintNotice({ text: message, command: cliCmd, readOnly: true });
+        return {
+          status: 'copy-command',
+          focusModuleId: targetList[0] || '',
+          message,
+          command: cliCmd,
+          readOnly: true,
+        };
+      }
+
+      const fallbackCmd =
+        res.launchedSession?.fallbackCommand ||
+        res.launchedSession?.shortCommand ||
+        (res.intent?.intentId ? `/bw apply ${res.intent.intentId}` : `/bw`);
+
+      if (res.launchedSession?.launched) {
+        const message = isGroupBatch
+          ? tx(
+              `已锁定仓库组待建图子仓范围「${labelSummary}」，并在对话窗发起批量蓝图生成（${res.intent.intentId}）；完成后此视图会自动聚合更新。`,
+              `Locked repo-group scan scope "${labelSummary}" and started batch blueprint generation (${res.intent.intentId}); this view will refresh automatically when done.`,
+            )
+          : tx(
+              `已锁定扫描范围「${labelSummary}」，并在对话窗发起蓝图生成（${res.intent.intentId}）；扫描完成后蓝图会自动刷新。`,
+              `Locked scan scope "${labelSummary}" and started blueprint generation (${res.intent.intentId}); the blueprint will refresh automatically when done.`,
+            );
+        showBlueprintNotice({ text: message });
+        return {
+          status: 'launched',
+          focusModuleId: targetList[0] || '',
+          message,
+          command: fallbackCmd,
+        };
+      }
+
+      const message = isGroupBatch
+        ? tx(
+            `已锁定待补齐子仓范围「${labelSummary}」。当前面板未绑定对话窗，请复制下方指令发送到 AI 对话窗执行批量建图：`,
+            `Locked sub-repo scan scope "${labelSummary}". No linked conversation in this panel — copy the command below into your Agent conversation:`,
+          )
+        : tx(
+            `已锁定扫描范围「${labelSummary}」（未选目录已自动隔离保护）。当前面板未绑定对话窗，请复制下方指令发送到该项目的 AI 对话窗开始生成蓝图：`,
+            `Locked scan scope "${labelSummary}" (unselected directories are automatically protected). Copy the command below into your Agent conversation to start:`,
+          );
+      showBlueprintNotice({ text: message, command: fallbackCmd });
+      return {
+        status: 'copy-command',
+        focusModuleId: targetList[0] || '',
+        message,
+        command: fallbackCmd,
+      };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      const message = tx(`发起「${labelSummary}」蓝图扫描失败：${detail}`, `Failed to start blueprint scan for "${labelSummary}": ${detail}`);
+      showBlueprintNotice({ text: message });
+      return {
+        status: 'error',
+        focusModuleId: targetList[0] || '',
+        message,
+      };
     } finally {
       setSubmittingQuickstart(false);
     }
@@ -453,7 +581,7 @@ export function App({
 
   const handleExportOfflineHtml = async (): Promise<string> => {
     const res = await activeRuntime.exportOfflineHtml();
-    return res.message || '已完成离线快照导出';
+    return res.message || tx('已完成离线快照导出', 'Offline snapshot exported');
   };
 
   return (
@@ -467,6 +595,7 @@ export function App({
       syncingBranch={syncingBranch}
       currentWorkspace={currentWorkspace}
       workspaces={workspaces}
+      hasFederationGroup={Boolean(workbench?.federation?.group || workbench?.groupOverview)}
       switchingWorkspace={switchingWorkspace}
       onSelectTab={(tab) => setActiveTab(tab)}
       onSyncBranch={handleSyncBranch}
@@ -481,7 +610,7 @@ export function App({
     >
       {activeTab === 'blueprint' && (
         <ViewErrorBoundary
-          viewName="全景蓝图"
+          viewName={t('全景蓝图', 'System Blueprint')}
           resetKey={`${currentWorkspace || ''}:${ir.model.revision}`}
         >
           <BlueprintView
@@ -495,8 +624,12 @@ export function App({
             submittingClusterId={submittingClusterId}
             submittingQuickstart={submittingQuickstart}
             confirmingRationaleId={confirmingRationaleId}
-            onChangeModule={(mid) => setActiveModuleId(mid)}
+            onChangeModule={(mid) => {
+              setActiveModuleId(mid);
+              activeRuntime.syncFocusModule?.(mid);
+            }}
             onChangeImpact={(origin) => setImpactOrigin(origin)}
+            onNavigatePeer={activeRuntime.switchWorkspace ? handleSelectWorkspace : undefined}
             onOpenWorkpack={(name) => {
               setSelectedWorkpackName(name);
               setActiveTab('workboard');
@@ -516,7 +649,7 @@ export function App({
 
       {activeTab === 'workboard' && (
         <ViewErrorBoundary
-          viewName="演进看板"
+          viewName={t('演进看板', 'Evolution Workboard')}
           resetKey={`${currentWorkspace || ''}:${ir.model.revision}-${workpacks.length}`}
         >
           <WorkboardView

@@ -484,11 +484,11 @@ def _setup_host_plugin(
     if plugin['status'] == 'missing' and not install:
         if not interactive:
             return {**plugin, 'status': 'pending-confirmation'}
-        if not _ask_to_install(f"为 Antigravity 安装筑界原生插件（含面板和钩子）到 {plugin['root']}？", input_fn):
+        if not _ask_to_install(f"为 Antigravity 安装Boundwright原生插件（含面板和钩子）到 {plugin['root']}？", input_fn):
             return {**plugin, 'status': 'skipped'}
     elif plugin['status'] not in ('missing', 'installed'):
         if install and plugin['status'] == 'unsupported':
-            return {**plugin, 'reason': '未检测到可挂载筑界插件的宿主'}
+            return {**plugin, 'reason': '未检测到可挂载Boundwright插件的宿主'}
         return plugin
     target = Path(plugin['root'])
     try:

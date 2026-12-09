@@ -1,4 +1,5 @@
 """动态交互式蓝图服务（bw serve）、幂等复用、CSRF/Origin 防护、SSE 实时事件推送与离线 HTML 导出单测。"""
+import contextlib
 import http.client
 import json
 import os
@@ -79,7 +80,8 @@ def _srv_request(
             raise
         conn = _SocketpairHTTPConnection(srv)
         try:
-            conn.request(method, path, body=raw_data, headers=hdrs)
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                conn.request(method, path, body=raw_data, headers=hdrs)
             resp = conn.getresponse()
             return resp.status, resp.read()
         finally:
@@ -825,6 +827,219 @@ class LiveBlueprintServerTests(unittest.TestCase):
                 self.assertEqual('/bw clarify orders coupons', res_ok['shortCommand'])
                 self.assertEqual(1, len(captured_reqs))
                 self.assertIn('/bw clarify orders coupons', json.dumps(captured_reqs[0]['body'], ensure_ascii=False))
+
+    def test_hub_pool_whitelist_multi_tab_isolation_and_group_daemon_reuse(self):
+        from boundwright.federation_kernel import write_group_manifest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            suite = base / 'acme-group'
+            web_ws = suite / 'acme-web'
+            api_ws = suite / 'acme-api'
+            secret_ws = base / 'unregistered-secret'
+            initialize_playground(output=web_ws)
+            initialize_playground(output=api_ws)
+            secret_ws.mkdir(parents=True)
+
+            write_group_manifest(
+                suite,
+                group_id='acme',
+                name='Acme Suite',
+                members=[
+                    {'repo': 'acme-web', 'path': './acme-web', 'role': 'frontend'},
+                    {'repo': 'acme-api', 'path': './acme-api', 'role': 'backend'},
+                ],
+            )
+
+            with mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False):
+                with BlueprintLiveServer(web_ws, poll_interval=0.12) as srv:
+                    token = srv.hub.csrf_token
+                    csrf_hdr = {'X-BW-CSRF-Token': token}
+
+                    # 1) 默认读取 web_ws，同时返回项目组关联工作区列表
+                    c_def, st_def = _http_json(srv, '/api/state')
+                    self.assertEqual(200, c_def)
+                    self.assertEqual(str(web_ws), st_def['workspace'])
+                    in_grp = [w for w in st_def.get('workspaces', []) if w.get('inCurrentGroup')]
+                    group_roots = [w for w in in_grp if w.get('isGroupRoot')]
+                    self.assertEqual(1, len(group_roots))
+                    ws_aliases = [w.get('alias') for w in in_grp if not w.get('isGroupRoot')]
+                    self.assertEqual(['acme-web', 'acme-api'], ws_aliases)
+
+                    # 2) 未注册路径不论 GET ?ws= 还是 POST X-BW-Workspace 一律 403 拦截
+                    c_forbid_get, _ = _http_json(srv, f'/api/state?ws={secret_ws}')
+                    self.assertEqual(403, c_forbid_get)
+                    c_forbid_post, _ = _http_json(
+                        srv,
+                        '/api/sync-branch',
+                        method='POST',
+                        headers={**csrf_hdr, 'X-BW-Workspace': str(secret_ws)},
+                        body={},
+                    )
+                    self.assertEqual(403, c_forbid_post)
+
+                    # 3) 通过逻辑别名与规范路径均可独立请求，且不会改写默认/其他标签页工作区
+                    c_api, st_api = _http_json(srv, '/api/state?ws=acme-api')
+                    self.assertEqual(200, c_api, st_api)
+                    self.assertEqual(str(api_ws), st_api['workspace'])
+
+                    c_still_web, st_still_web = _http_json(srv, '/api/state')
+                    self.assertEqual(200, c_still_web)
+                    self.assertEqual(str(web_ws), st_still_web['workspace'])
+
+                    # 4) 在线注入桥接包含 switchWorkspace，而静态离线渲染零注入
+                    c_html, raw_html = _srv_request(srv, '/?ws=acme-api')
+                    self.assertEqual(200, c_html)
+                    html_str = raw_html.decode('utf-8')
+                    self.assertIn('switchWorkspace', html_str)
+
+                    # 5) 双标签页分别订阅 acme-web 与 acme-api 的 SSE，事件互不串台
+                    conn_web = _SocketpairHTTPConnection(srv)
+                    conn_api = _SocketpairHTTPConnection(srv)
+                    try:
+                        conn_web.request(
+                            'GET',
+                            '/api/events?ws=acme-web',
+                            headers={'Host': f'127.0.0.1:{srv.port}', 'Accept': 'text/event-stream'},
+                        )
+                        resp_web = conn_web.getresponse()
+                        conn_api.request(
+                            'GET',
+                            '/api/events?ws=acme-api',
+                            headers={'Host': f'127.0.0.1:{srv.port}', 'Accept': 'text/event-stream'},
+                        )
+                        resp_api = conn_api.getresponse()
+
+                        init_web = resp_web.fp.readline().decode('utf-8') + resp_web.fp.readline().decode('utf-8')
+                        _ = resp_web.fp.readline()
+                        init_api = resp_api.fp.readline().decode('utf-8') + resp_api.fp.readline().decode('utf-8')
+                        _ = resp_api.fp.readline()
+                        self.assertIn(str(web_ws), init_web)
+                        self.assertIn(str(api_ws), init_api)
+
+                        append_live_event(api_ws, 'agent.progress', step='api-only-step', summary='api event')
+                        srv.pool.get_hub('acme-api').check_updates()
+                        srv.pool.get_hub('acme-web').check_updates()
+
+                        api_chunk = ''
+                        for _ in range(3):
+                            api_chunk += resp_api.fp.readline().decode('utf-8')
+                        self.assertIn('api-only-step', api_chunk)
+                    finally:
+                        conn_web.close()
+                        conn_api.close()
+
+                    # 6) 同组子仓调用 ensure_daemon_server 幂等复用已存活实例并返回 ?ws=acme-api 深链
+                    reused = ensure_daemon_server(api_ws)
+                    self.assertTrue(reused['reused'])
+                    self.assertEqual(srv.port, reused['port'])
+                    self.assertIn('ws=acme-api', reused['url'])
+
+    def test_symlink_escape_403_malformed_peers_resilience_sse_reconnect_and_alias_url_bridge(self):
+        from boundwright.federation_kernel import write_group_manifest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            suite = base / 'acme-group-sec'
+            web_ws = suite / 'acme-web'
+            api_ws = suite / 'acme-api'
+            outside_ws = base / 'outside-secret'
+            initialize_playground(output=web_ws)
+            initialize_playground(output=api_ws)
+            initialize_playground(output=outside_ws)
+
+            write_group_manifest(
+                suite,
+                group_id='acme',
+                name='Acme Suite',
+                members=[
+                    {'repo': 'acme-web', 'path': './acme-web'},
+                    {'repo': 'acme-api', 'path': './acme-api'},
+                ],
+            )
+
+            with mock.patch.dict(os.environ, {'BOUNDWRIGHT_HOME': str(bw_home)}, clear=False):
+                with BlueprintLiveServer(web_ws, poll_interval=0.08) as srv:
+                    # 1) 在线注入桥接切仓更新 URL 时必须优先映射逻辑别名（?ws=acme-api）而非暴露机器绝对路径
+                    c_idx, raw_idx = _srv_request(srv, '/')
+                    self.assertEqual(200, c_idx)
+                    idx_html = raw_idx.decode('utf-8')
+                    self.assertIn('matched.alias', idx_html)
+
+                    # 2) 非默认工作区（acme-api）双连接并发退订/保持时，退订连接 A 不得掐断连接 B 的后台推送与 SSE 循环
+                    conn_a = _SocketpairHTTPConnection(srv)
+                    conn_b = _SocketpairHTTPConnection(srv)
+                    try:
+                        for c in (conn_a, conn_b):
+                            c.request(
+                                'GET',
+                                '/api/events?ws=acme-api',
+                                headers={'Host': f'127.0.0.1:{srv.port}', 'Accept': 'text/event-stream'},
+                            )
+                        resp_a = conn_a.getresponse()
+                        resp_b = conn_b.getresponse()
+                        for r in (resp_a, resp_b):
+                            _ = r.fp.readline()
+                            _ = r.fp.readline()
+                            _ = r.fp.readline()
+
+                        # 关闭连接 A 再立刻新建连接 C 并关闭连接 B，验证连接 C 仍由后台 monitor 线程实时收到新事件
+                        conn_a.close()
+                        time.sleep(0.05)
+                        conn_c = _SocketpairHTTPConnection(srv)
+                        try:
+                            conn_c.request(
+                                'GET',
+                                '/api/events?ws=acme-api',
+                                headers={'Host': f'127.0.0.1:{srv.port}', 'Accept': 'text/event-stream'},
+                            )
+                            resp_c = conn_c.getresponse()
+                            _ = resp_c.fp.readline()
+                            _ = resp_c.fp.readline()
+                            _ = resp_c.fp.readline()
+                            conn_b.close()
+                            time.sleep(0.12)
+                            append_live_event(api_ws, 'agent.progress', step='after-unsub-race', summary='still alive')
+                            chunk_c = ''
+                            for _ in range(3):
+                                line = resp_c.fp.readline().decode('utf-8')
+                                self.assertTrue(line, '活跃 SSE 连接在兄弟连接退订后不应被意外断开')
+                                chunk_c += line
+                            self.assertIn('after-unsub-race', chunk_c)
+                        finally:
+                            conn_c.close()
+                    finally:
+                        conn_a.close()
+                        conn_b.close()
+
+                    # 3) 磁盘 peers.json 被手工写坏时 /api/state 优雅降级返回 200 并附带校验错误，不崩溃 500
+                    bad_peers_file = web_ws / '.boundwright/peers.json'
+                    bad_peers_file.parent.mkdir(parents=True, exist_ok=True)
+                    bad_peers_file.write_text('{"contractVersion": "1.0", "repoMap": ["/abs"]}', encoding='utf-8')
+                    c_bad_peers, st_bad_peers = _http_json(srv, '/api/state?ws=acme-web')
+                    self.assertEqual(200, c_bad_peers)
+                    self.assertIn('error', st_bad_peers['payload']['workbench']['federation'])
+                    bad_peers_file.unlink()
+
+                    # 4) 项目组目录内篡改注入指向父目录外部的符号链接时，请求该别名与外部路径均必须 403 拒绝
+                    (suite / 'escape-link').symlink_to(outside_ws, target_is_directory=True)
+                    (suite / '.boundwright-group.json').write_text(
+                        json.dumps({
+                            'contractVersion': '1.0',
+                            'groupId': 'acme',
+                            'members': [
+                                {'repo': 'acme-web', 'path': './acme-web'},
+                                {'repo': 'escape', 'path': './escape-link'},
+                            ],
+                        }),
+                        encoding='utf-8',
+                    )
+                    c_esc_alias, _ = _http_json(srv, '/api/state?ws=escape')
+                    c_esc_path, _ = _http_json(srv, f'/api/state?ws={outside_ws}')
+                    self.assertEqual(403, c_esc_alias)
+                    self.assertEqual(403, c_esc_path)
 
 
 if __name__ == '__main__':

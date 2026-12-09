@@ -22,7 +22,7 @@ from .git_watcher import (
     resolve_workspace_paths,
 )
 from .paths import ensure_module_scripts_on_path
-from .quickstart import initialize_quickstart
+from .quickstart import QuickstartError, initialize_quickstart
 from .workspace_status import locate_latest_blueprint
 
 INTENT_KINDS = (
@@ -1537,21 +1537,69 @@ def apply_intent(
     execution_result: dict = {}
 
     if kind == 'scope-quickstart':
+        group_repos = payload.get('groupRepos')
+        if isinstance(group_repos, list) and group_repos:
+            clean_repos = [
+                str(r).strip() for r in group_repos if isinstance(r, str) and str(r).strip()
+            ]
+            if not clean_repos:
+                raise IntentError('scope-quickstart 仓库组批量建图缺少有效的子仓列表')
+            qs_res = {
+                'status': 'group-batch-planned',
+                'workspace': str(ws),
+                'groupRepos': clean_repos,
+                'nextStep': {
+                    'agentPrompt': f'对仓库组 {ws.name} 中待建图的子仓批量生成蓝图：{"、".join(clean_repos)}（逐个子仓执行 /bw 建图）',
+                    'statusCommand': 'bw status --workspace .',
+                },
+            }
+            intent['status'] = 'completed'
+            intent['updatedAt'] = _utc_now()
+            intent['executionSummary'] = qs_res
+            _atomic_write_json(intent_path, intent)
+            append_live_event(
+                ws,
+                'intent.completed',
+                intent_id=intent_id,
+                step='group-batch-planned',
+                status='completed',
+                summary=f'已锁定仓库组批量建图范围：{", ".join(clean_repos)}',
+            )
+            return {'status': 'completed', 'intent': intent, 'result': qs_res}
+
+        raw_focus_list = payload.get('focusModules')
+        focus_modules = (
+            [str(x).strip() for x in raw_focus_list if isinstance(x, str) and str(x).strip()]
+            if isinstance(raw_focus_list, list)
+            else []
+        )
         focus = payload.get('focus')
-        if not focus:
+        if not focus and not focus_modules:
             raise IntentError('scope-quickstart 意图单缺少 payload.focus 聚焦目录')
-        qs_res = initialize_quickstart(ws, focus=focus, request_id=f'req-{intent_id.lower()}')
+        try:
+            qs_res = initialize_quickstart(
+                ws,
+                focus=focus if isinstance(focus, str) else None,
+                focus_modules=focus_modules or None,
+                request_id=f'req-{intent_id.lower()}',
+            )
+        except QuickstartError as exc:
+            intent['status'] = 'failed'
+            intent['updatedAt'] = _utc_now()
+            _atomic_write_json(intent_path, intent)
+            raise IntentError(str(exc)) from exc
         intent['status'] = 'completed'
         intent['updatedAt'] = _utc_now()
         intent['executionSummary'] = qs_res
         _atomic_write_json(intent_path, intent)
+        focus_desc = '、'.join(qs_res.get('focusPaths') or [qs_res['focusPath']])
         append_live_event(
             ws,
             'intent.completed',
             intent_id=intent_id,
             step='quickstart-initialized',
             status='completed',
-            summary=f"已锁定聚焦模块 {qs_res['focusPath']} 并隔离外围 L0 目录",
+            summary=f'已锁定聚焦范围 {focus_desc} 并隔离外围 L0 目录',
         )
         return {'status': 'completed', 'intent': intent, 'result': qs_res}
 

@@ -1,8 +1,7 @@
-[中文](README.md) | English
-
 <div align="center">
   <img src="assets/logo.svg" alt="boundwright logo" width="88" height="88" />
   <h1>boundwright</h1>
+  <p><a href="README.md">中文</a> | <strong>English</strong></p>
   <p><strong>Bound right before AI writes.</strong></p>
   <p>
     Keep Vibe Coding fast without losing control — a zero-dependency engineering governance foundation that prevents projects from spiraling out of control as AI accelerates growth<br/>
@@ -141,7 +140,7 @@ flowchart LR
 
 After rapid expansion, the worst fear is "no one remembers why things were split this way, and no one can tell whether the docs or the code is telling the truth." `boundwright` builds a 4-link design rationale chain of **Requirement → Approach → Design → Implementation** for the project and every module, and performs three-way reconciliation across **documentation claims, code facts, and structural inference**:
 
-- **Honest presentation of inference and conflict**: when documentary evidence is missing, it generates `推测脉络 · 待确认` (inferred rationale · pending confirmation) from code structure; when documentation contradicts the current implementation, it forcibly labels the item `文档与代码冲突 · 待确认` (docs conflict with code · pending confirmation) without blindly trusting either side, and mechanically surfaces **ownerless implementations (`ORPHAN_IMPL`)** not anchored to any business requirement;
+- **Honest presentation of inference and conflict**: when documentary evidence is missing, it generates `Inferred rationale · Pending confirmation` from code structure; when documentation contradicts the current implementation, it forcibly labels the item `Docs conflict with code · Pending confirmation` without blindly trusting either side, and mechanically surfaces **ownerless implementations (`ORPHAN_IMPL`)** not anchored to any business requirement;
 - **AI-led minimal alignment (`/bw clarify`)**: the AI lays out evidence item by item as "evidence → judgment → options"; the owner only needs to click a choice or correct it in one sentence (the `ownerReply` verbatim is mandatory, and unanswered items are never marked confirmed on their own);
 - **Strict separation of diagnosis and surgery**: alignment sessions only update the `.boundwright/` model and blueprint (quarantining stale docs and marking leftover code for cleanup) and **never touch any business source file**; actual cleanup is uniformly executed by controlled workpacks.
 
@@ -161,7 +160,7 @@ Every transition in the state machine strictly distinguishes "objective code fac
 Following the **zero-self-justification principle** (the UI only shows decision-facing plain language, hiding machine keys and tool self-certification internals), the `boundwright` workbench (same source for the `bw serve` local live service, the IDE side-pane MCP App, and the zero-external-link offline `inspector.html`) converges into two core views:
 
 - **System Blueprint**: the default first screen, drilling down layer by layer from "system panorama → module flow subgraph", presenting module **health** (healthy / deviated / pending confirmation) and **hardening level** (honestly distinguishing **pure core locked by unit tests** vs **cross-module contracts or I/O shells awaiting live runs**), with illustrated guides, four-layer briefings, and impact highlighting — turn an architectural risk or a new requirement into a workpack in one click.
-- **Evolution Workboard**: shows workpack progress, adapters, and verification results. To create one, tell the project's agent conversation "help me create a workpack to fix duplicate order submission", or invoke `/bw-workpack 修复订单重复提交` directly.
+- **Evolution Workboard**: shows workpack progress, adapters, and verification results. To create one, tell the project's agent conversation "help me create a workpack to fix duplicate order submission", or invoke `/bw-workpack fix duplicate order submission` directly.
 
 Underneath, **`L0–L3` progressive hardening gears** match governance investment precisely to business priority:
 - **`L0` peripheral black-box sealing (Black-Box Zone)**: adjacent modules not being touched for now are sealed — at **zero refactoring cost** — into Default-Deny write-protected zones;

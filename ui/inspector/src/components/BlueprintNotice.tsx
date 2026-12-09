@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useI18n } from '../i18n/locale';
 
 export interface BlueprintNoticeData {
   text: string;
@@ -13,6 +14,7 @@ export function BlueprintNotice({
   notice: BlueprintNoticeData;
   onDismiss: () => void;
 }) {
+  const { tx: t } = useI18n();
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const copyCommand = async (command: string) => {
@@ -27,7 +29,7 @@ export function BlueprintNotice({
   return (
     <aside
       className="bw-guide-notice"
-      aria-label="蓝图通知"
+      aria-label={t('蓝图通知', 'Blueprint notice')}
       data-rationale-notice
       data-rationale-readonly={notice.readOnly ? 'true' : undefined}
     >
@@ -41,13 +43,13 @@ export function BlueprintNotice({
               className="bw-mini-btn is-primary"
               onClick={() => copyCommand(notice.command!)}
             >
-              {copyStatus === 'copied' ? '已复制' : '复制指令'}
+              {copyStatus === 'copied' ? t('已复制', 'Copied') : t('复制指令', 'Copy command')}
             </button>
           </>
         )}
-        <button type="button" className="bw-mini-btn" onClick={onDismiss}>收起</button>
+        <button type="button" className="bw-mini-btn" onClick={onDismiss}>{t('收起', 'Dismiss')}</button>
       </div>
-      {copyStatus === 'failed' && <span role="status">复制失败，可选中指令手动复制。</span>}
+      {copyStatus === 'failed' && <span role="status">{t('复制失败，可选中指令手动复制。', 'Copy failed — select and copy the command manually.')}</span>}
     </aside>
   );
 }

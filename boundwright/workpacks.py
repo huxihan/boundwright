@@ -427,7 +427,7 @@ def _build_top_level_openspec_guidance_block() -> str:
         '      - "实施业务源码改动前确保工作包已进入 `build` 阶段（门禁已确认），遵循先红后绿运行 `bw record-run --workspace . --workpack <name>`，收尾执行减法去噪（Unslop）自检"\n'
         '  archive:\n'
         '    guidance:\n'
-        '      - "归档前运行 `bw route --workspace .`、`bw record-run --workspace . --workpack <name>` 与 `bw workpack complete <name> --workspace .` 完成筑界固化验收"\n'
+        '      - "归档前运行 `bw route --workspace .`、`bw record-run --workspace . --workpack <name>` 与 `bw workpack complete <name> --workspace .` 完成Boundwright固化验收"\n'
         f'{OPENSPEC_GUIDANCE_END}\n'
     )
 
@@ -460,7 +460,7 @@ def _unquote_yaml_scalar(raw_val: str) -> str:
 
 
 def sync_openspec_config_guidance(workspace_root: Path | str) -> dict:
-    """向工作区 `openspec/config.yaml` 非破坏性、幂等注入筑界托管协作指引段落。"""
+    """向工作区 `openspec/config.yaml` 非破坏性、幂等注入Boundwright托管协作指引段落。"""
     ws = Path(workspace_root).resolve()
     os_root = ws / 'openspec'
     if not os_root.is_dir():

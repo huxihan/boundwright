@@ -17,23 +17,24 @@ import type {
   Workpack,
 } from '../types';
 import { cleanModuleName } from '../i18n/humanize';
+import { isEn, tx } from '../i18n/locale';
 import { humanText } from './copy';
 import { moduleHardening, type HardeningInfo } from './hardening';
 
 export const RATIONALE_STATUS_LABEL: Record<RationaleStatus, string> = {
-  confirmed: '已确认',
-  inferred: '推测脉络 · 待确认',
-  conflict: '文档与代码冲突 · 待确认',
-  pending: '待确认',
-  missing: '缺失',
+  get confirmed() { return tx('已确认', 'Confirmed'); },
+  get inferred() { return tx('推测脉络 · 待确认', 'Inferred · Pending confirmation'); },
+  get conflict() { return tx('文档与代码冲突 · 待确认', 'Docs vs. code conflict · Pending'); },
+  get pending() { return tx('待确认', 'Pending confirmation'); },
+  get missing() { return tx('缺失', 'Missing'); },
 };
 
 export const RATIONALE_SOURCE_LABEL: Record<RationaleSourceKind, string> = {
-  doc: '仓库文档',
-  comment: '源码标注',
-  code: '代码观察',
-  owner: '负责人说明',
-  inference: 'AI 推演',
+  get doc() { return tx('仓库文档', 'Repo docs'); },
+  get comment() { return tx('源码标注', 'Code comments'); },
+  get code() { return tx('代码观察', 'Code inspection'); },
+  get owner() { return tx('负责人说明', 'Owner confirmation'); },
+  get inference() { return tx('AI 推演', 'AI inference'); },
 };
 
 export const MISSING_RATIONALE_PROMPT = '尚未建立设计脉络';
@@ -107,7 +108,7 @@ export interface GuideModuleCardView {
   neighbors: GuideNeighborDiagram;
   whatItSolves: GuideLayerView;
   whyDesigned: GuideLayerView;
-  whyRingLabel: '设计' | '方案';
+  whyRingLabel: string;
   selfCheckPrompt: string | null;
   selfCheckDetails: GuideSelfCheckDetails;
   clarifyCommand: string;
@@ -170,7 +171,9 @@ export function toGuideLayerView(layer: RationaleLayer): GuideLayerView {
   const statement = status === 'missing' ? '' : humanText(layer.statement, 240);
   const basis = humanText(layer.basis, 200);
   const missingReason =
-    status === 'missing' ? humanText(layer.missingReason, 200) || '尚未补充该环脉络' : '';
+    status === 'missing'
+      ? humanText(layer.missingReason, 200) || tx('尚未补充该环脉络', 'This rationale link has not been documented yet.')
+      : '';
   const conflict =
     status === 'conflict' && layer.conflict
       ? {
@@ -184,7 +187,9 @@ export function toGuideLayerView(layer: RationaleLayer): GuideLayerView {
   const canOneClickConfirm =
     Boolean(layer.targetId) && (status === 'inferred' || status === 'pending');
   const canAlignWithAi = isPending || status === 'missing';
-  const alignActionLabel = status === 'missing' ? '补全脉络' : '与 AI 对齐';
+  const alignActionLabel = status === 'missing'
+    ? tx('补全脉络', 'Complete rationale')
+    : tx('与 AI 对齐', 'Align with AI');
 
   let confirmedBy: string | null = null;
   if (status === 'confirmed' && layer.confirmation?.actor) {
@@ -218,19 +223,31 @@ function buildSelfCheck(mod: ModuleRationaleProjection): {
   const impl = mod.implementation;
   const parts: string[] = [];
   if (impl.residues.length > 0) {
-    parts.push(`${impl.residues.length} 处旧方案残留待清理`);
+    parts.push(
+      isEn()
+        ? `${impl.residues.length} legacy ${impl.residues.length === 1 ? 'residue' : 'residues'} to clean up`
+        : `${impl.residues.length} 处旧方案残留待清理`,
+    );
   }
   if (impl.staleDocs.length > 0) {
-    parts.push(`${impl.staleDocs.length} 份过期文档`);
+    parts.push(
+      isEn()
+        ? `${impl.staleDocs.length} stale ${impl.staleDocs.length === 1 ? 'doc' : 'docs'}`
+        : `${impl.staleDocs.length} 份过期文档`,
+    );
   }
   if (impl.designDrift.length > 0) {
-    parts.push(`${impl.designDrift.length} 处偏离已确认设计`);
+    parts.push(
+      isEn()
+        ? `${impl.designDrift.length} design ${impl.designDrift.length === 1 ? 'drift' : 'drifts'}`
+        : `${impl.designDrift.length} 处偏离已确认设计`,
+    );
   }
   return {
     prompt: parts.length > 0 ? parts.join(' · ') : null,
     details: {
       residues: impl.residues.map((r) => ({
-        name: humanText(r.name, 36) || '待清理代码',
+        name: humanText(r.name, 36) || tx('待清理代码', 'Code to clean up'),
         paths: [...(r.paths || [])],
       })),
       staleDocs: impl.staleDocs.map((d) => ({
@@ -239,7 +256,7 @@ function buildSelfCheck(mod: ModuleRationaleProjection): {
         paths: [...(d.paths || [])],
       })),
       designDrift: impl.designDrift.map((d) => ({
-        reason: humanText(d.reason, 64) || '现存实现与已确认设计不一致',
+        reason: humanText(d.reason, 64) || tx('现存实现与已确认设计不一致', 'Current implementation diverges from confirmed design.'),
       })),
     },
   };
@@ -285,15 +302,15 @@ export function buildCleanupWorkpackTitle(
   const hasStale = Boolean(details && details.staleDocs.length > 0);
   const hasResidue = Boolean(details && details.residues.length > 0);
   if (hasStale && hasResidue) {
-    return `清理「${moduleName}」过期文档与旧方案残留`;
+    return tx(`清理「${moduleName}」过期文档与旧方案残留`, `Clean up stale docs and legacy residue in "${moduleName}"`);
   }
   if (hasStale) {
-    return `清理「${moduleName}」过期文档`;
+    return tx(`清理「${moduleName}」过期文档`, `Clean up stale docs in "${moduleName}"`);
   }
   if (hasResidue) {
-    return `清理「${moduleName}」旧方案残留`;
+    return tx(`清理「${moduleName}」旧方案残留`, `Clean up legacy residue in "${moduleName}"`);
   }
-  return `清理「${moduleName}」过期文档与旧方案残留`;
+  return tx(`清理「${moduleName}」过期文档与旧方案残留`, `Clean up stale docs and legacy residue in "${moduleName}"`);
 }
 
 export function findActiveCleanupWorkpack(
@@ -307,7 +324,9 @@ export function findActiveCleanupWorkpack(
     if (!mods.has(moduleId)) continue;
     if (
       wp.kind === 'fix' &&
-      (wp.title.startsWith('清理') || /过期文档|旧方案残留/.test(wp.origin?.summary || ''))
+      (wp.title.startsWith('清理') ||
+        wp.title.startsWith('Clean up') ||
+        /过期文档|旧方案残留|stale doc|legacy residue/i.test(wp.origin?.summary || ''))
     ) {
       return wp;
     }
@@ -317,18 +336,20 @@ export function findActiveCleanupWorkpack(
 
 function chooseCardWhyLayer(mod: ModuleRationaleProjection): {
   layer: GuideLayerView;
-  label: '设计' | '方案';
+  label: string;
 } {
   const sol = toGuideLayerView(mod.solution);
   const des = toGuideLayerView(mod.design);
+  const designLabel = tx('设计', 'Design');
+  const approachLabel = tx('方案', 'Approach');
   // 优先展示有冲突或推测待确认的一环，使负责人直接在卡片上看到待确认入口
-  if (des.status === 'conflict') return { layer: des, label: '设计' };
-  if (sol.status === 'conflict') return { layer: sol, label: '方案' };
-  if (des.isPending) return { layer: des, label: '设计' };
-  if (sol.isPending) return { layer: sol, label: '方案' };
-  if (des.status !== 'missing') return { layer: des, label: '设计' };
-  if (sol.status !== 'missing') return { layer: sol, label: '方案' };
-  return { layer: des, label: '设计' };
+  if (des.status === 'conflict') return { layer: des, label: designLabel };
+  if (sol.status === 'conflict') return { layer: sol, label: approachLabel };
+  if (des.isPending) return { layer: des, label: designLabel };
+  if (sol.isPending) return { layer: sol, label: approachLabel };
+  if (des.status !== 'missing') return { layer: des, label: designLabel };
+  if (sol.status !== 'missing') return { layer: sol, label: approachLabel };
+  return { layer: des, label: designLabel };
 }
 
 export function buildPanoramaGuide(
@@ -339,7 +360,7 @@ export function buildPanoramaGuide(
   if (!rat) {
     return {
       hasRationale: false,
-      emptyPrompt: MISSING_RATIONALE_PROMPT,
+      emptyPrompt: tx(MISSING_RATIONALE_PROMPT, 'Design rationale not yet established'),
       clarifyCommand: formatClarifyCommand(),
       pendingBanner: null,
       headline: '',
@@ -370,22 +391,26 @@ export function buildPanoramaGuide(
           pendingCount,
           conflictCount,
           inferredCount,
-          text:
-            conflictCount > 0
+          text: isEn()
+            ? conflictCount > 0
+              ? `${pendingCount} design rationale ${pendingCount === 1 ? 'item' : 'items'} pending confirmation (${conflictCount} docs vs. code ${conflictCount === 1 ? 'conflict' : 'conflicts'})`
+              : `${pendingCount} design rationale ${pendingCount === 1 ? 'item' : 'items'} pending confirmation`
+            : conflictCount > 0
               ? `${pendingCount} 处设计脉络待确认（含 ${conflictCount} 处文档与代码冲突）`
               : `${pendingCount} 处设计脉络待确认`,
-          actionLabel: '交由 AI 集中对齐',
+          actionLabel: tx('交由 AI 集中对齐', 'Align all with AI'),
           shortCommand: formatClarifyCommand(),
         }
       : null;
 
   const rawStages = rat.project.stages || [];
+  const stageJoinSep = tx('、', ', ');
   const stages: GuideStageView[] =
     rawStages.length > 0
       ? rawStages.map((s, idx) => ({
           id: `stage-${idx + 1}`,
           index: idx + 1,
-          name: humanText(s.name, 80) || s.moduleIds.map((id) => nameById.get(id) || id).join('、'),
+          name: humanText(s.name, 80) || s.moduleIds.map((id) => nameById.get(id) || id).join(stageJoinSep),
           summary: rat.project.stageSource === 'stages' ? humanText(s.summary, 240) : '',
           moduleIds: s.moduleIds.filter((id) => nameById.has(id)),
           moduleNames: s.moduleIds.map((id) => nameById.get(id)).filter((x): x is string => Boolean(x)),
@@ -460,7 +485,7 @@ export function buildModuleRationaleStrip(
       moduleId,
       moduleName,
       hasRationale: false,
-      emptyPrompt: MISSING_RATIONALE_PROMPT,
+      emptyPrompt: tx(MISSING_RATIONALE_PROMPT, 'Design rationale not yet established'),
       clarifyCommand: formatClarifyCommand([moduleId]),
       rings: [],
       implementation: null,
@@ -468,17 +493,17 @@ export function buildModuleRationaleStrip(
   }
 
   const rings: ModuleStripRingView[] = [
-    { key: 'requirement', title: '需求：解决什么', layer: toGuideLayerView(modRat.requirement) },
-    { key: 'solution', title: '方案：核心思路', layer: toGuideLayerView(modRat.solution) },
-    { key: 'design', title: '设计：关键约束', layer: toGuideLayerView(modRat.design) },
+    { key: 'requirement', title: tx('需求：解决什么', 'Requirement: What it solves'), layer: toGuideLayerView(modRat.requirement) },
+    { key: 'solution', title: tx('方案：核心思路', 'Approach: Core strategy'), layer: toGuideLayerView(modRat.solution) },
+    { key: 'design', title: tx('设计：关键约束', 'Design: Key constraints'), layer: toGuideLayerView(modRat.design) },
   ];
 
   const impl = modRat.implementation;
   const selfCheck = buildSelfCheck(modRat);
   const baseUnitText =
     impl.unitCount > 0
-      ? `已承接 ${impl.alignedCount}/${impl.unitCount} 处实现`
-      : '暂未关联代码实现';
+      ? tx(`已承接 ${impl.alignedCount}/${impl.unitCount} 处实现`, `${impl.alignedCount}/${impl.unitCount} code units aligned`)
+      : tx('暂未关联代码实现', 'No code units linked yet');
   const summary = selfCheck.prompt ? `${baseUnitText} · ${selfCheck.prompt}` : baseUnitText;
   const statusTone: ModuleImplementationRingView['statusTone'] =
     impl.designDrift.length > 0
@@ -488,12 +513,12 @@ export function buildModuleRationaleStrip(
         : 'ok';
   const statusLabel =
     impl.designDrift.length > 0
-      ? '存在设计偏离'
+      ? tx('存在设计偏离', 'Design drift')
       : impl.residues.length > 0 || impl.staleDocs.length > 0
-        ? '含待清理项'
+        ? tx('含待清理项', 'Cleanup needed')
         : impl.unitCount > 0
-          ? '已承接'
-          : '待关联';
+          ? tx('已承接', 'Aligned')
+          : tx('待关联', 'Unlinked');
 
   return {
     moduleId,
@@ -503,7 +528,7 @@ export function buildModuleRationaleStrip(
     clarifyCommand: formatClarifyCommand([moduleId]),
     rings,
     implementation: {
-      title: '实现与自查',
+      title: tx('实现与自查', 'Implementation & Self-Check'),
       statusTone,
       statusLabel,
       summary,
