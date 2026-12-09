@@ -1,5 +1,5 @@
 /**
- * 筑界操作台（Workbench）单文件 inspector.html 端到端渲染与交互核验（tests/e2e/render_check.cjs）：
+ * Boundwright操作台（Workbench）单文件 inspector.html 端到端渲染与交互核验（tests/e2e/render_check.cjs）：
  * - 覆盖 1000px / 375px 双视口、零外部网络请求、零横向溢出、禁用脚本静态兜底；
  * - 验证默认打开「全景蓝图」（顶层仅「全景蓝图 / 演进看板」双视图，无立项时不显示伪待办计数）；
  * - 验证全景图几何零重叠、模块节点展示健康度计数与固化度（不含 L0-L3 代号）；
@@ -695,6 +695,33 @@ const readModuleBadges = (page) =>
                   }
                   if (reqPath === '/api/state') {
                     return {
+                      workspace: '/suite/acme-web',
+                      workspaces: [
+                        {
+                          path: '/suite/acme-web',
+                          name: 'acme-web',
+                          alias: 'acme-web',
+                          branch: 'main',
+                          groupId: 'acme',
+                          groupName: 'Acme 协同组',
+                          inCurrentGroup: true,
+                        },
+                        {
+                          path: '/suite/acme-api',
+                          name: 'acme-api',
+                          alias: 'acme-api',
+                          branch: 'feat/v2',
+                          groupId: 'acme',
+                          groupName: 'Acme 协同组',
+                          inCurrentGroup: true,
+                        },
+                        {
+                          path: '/other/blog',
+                          name: 'blog',
+                          branch: 'main',
+                          inCurrentGroup: false,
+                        },
+                      ],
                       payload: {
                         ...embedded,
                         workbench: {
@@ -708,6 +735,45 @@ const readModuleBadges = (page) =>
                               shellStatus: 'unverified',
                               activeGuardCount: 2,
                             },
+                          },
+                          federation: {
+                            contractVersion: '1.0',
+                            repo: 'acme-web',
+                            group: {
+                              groupId: 'acme',
+                              name: 'Acme 协同组',
+                              source: 'manifest',
+                              memberCount: 2,
+                            },
+                            publishedContracts: [],
+                            peerLinks: [
+                              {
+                                linkId: 'peer-e2e-api',
+                                localModuleId: readyMod,
+                                direction: 'consumes',
+                                title: '调用后端核心接口',
+                                peerRef: {
+                                  repo: 'acme-api',
+                                  moduleId: readyMod,
+                                  contractId: 'core.v1',
+                                },
+                                status: 'RESOLVED',
+                                targetWorkspacePath: '/suite/acme-api',
+                              },
+                              {
+                                linkId: 'peer-e2e-missing',
+                                localModuleId: readyMod,
+                                direction: 'consumes',
+                                title: '调用冷备归档仓',
+                                peerRef: {
+                                  repo: 'cold-vault',
+                                  moduleId: 'archive',
+                                },
+                                status: 'UNRESOLVED_PEER',
+                                targetWorkspacePath: null,
+                              },
+                            ],
+                            consumedByPeers: [],
                           },
                         },
                       },
@@ -757,6 +823,65 @@ const readModuleBadges = (page) =>
                     };
                   }
                   return {};
+                },
+                async switchWorkspace(nextWs, opts) {
+                  const embedded = JSON.parse(
+                    document.getElementById('statechart-ir-data')?.textContent || '{}',
+                  );
+                  const nextWorkspaces = [
+                    {
+                      path: '/suite/acme-web',
+                      name: 'acme-web',
+                      alias: 'acme-web',
+                      branch: 'main',
+                      groupId: 'acme',
+                      groupName: 'Acme 协同组',
+                      inCurrentGroup: true,
+                    },
+                    {
+                      path: '/suite/acme-api',
+                      name: 'acme-api',
+                      alias: 'acme-api',
+                      branch: 'feat/v2',
+                      groupId: 'acme',
+                      groupName: 'Acme 协同组',
+                      inCurrentGroup: true,
+                    },
+                  ];
+                  const matched = nextWorkspaces.find(
+                    (w) => w.path === nextWs || w.alias === nextWs,
+                  );
+                  const urlWs = (matched && matched.alias) || nextWs;
+                  const u = new window.URL(window.location.href);
+                  u.searchParams.set('ws', urlWs);
+                  if (opts && opts.moduleId) {
+                    u.searchParams.set('module', String(opts.moduleId));
+                  } else {
+                    u.searchParams.delete('module');
+                  }
+                  window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+                  window.__bwSwitchedTo = { ws: nextWs, urlWs, opts };
+                  return {
+                    workspace: (matched && matched.path) || nextWs,
+                    workspaces: nextWorkspaces,
+                    payload: {
+                      ...embedded,
+                      ir: {
+                        ...embedded.ir,
+                        project: { id: 'acme-api', name: 'Acme API 后端' },
+                      },
+                    },
+                    gitSync: null,
+                    intents: [],
+                    workpacks: [],
+                    recentEvents: [],
+                    blueprintDiff: null,
+                    capabilities: {
+                      mode: 'live',
+                      canLaunchConversation: false,
+                      hostKind: 'generic',
+                    },
+                  };
                 },
                 subscribe() {
                   return () => {};
@@ -843,6 +968,42 @@ const readModuleBadges = (page) =>
               path: path.join(args.output, `${c.name}-inspector-1000-workboard.png`),
               fullPage: true,
             });
+
+            // 验证在线模式下顶栏项目组切换器（点击项目名展开自定义下拉列表）与全景蓝图 L0 跨仓契约一键定位目标仓库模块
+            const switcherCount = await diffPage.locator('[data-project-switcher]').count();
+            if (switcherCount !== 1) {
+              throw new Error(`${c.name}: live 模式下多项目切换器未展示`);
+            }
+            await diffPage.locator('[data-project-switcher]').click();
+            await diffPage.waitForSelector('[data-project-switcher-menu]', { timeout: 3000 });
+            const groupLabels = await diffPage
+              .locator('[data-project-switcher-menu] [data-switcher-group]')
+              .evaluateAll((els) => els.map((e) => e.getAttribute('data-switcher-group')));
+            if (
+              !groupLabels.includes('当前仓库组 · Acme 协同组') ||
+              !groupLabels.includes('其他已注册项目')
+            ) {
+              throw new Error(`${c.name}: 项目切换器分组标签异常: ${groupLabels.join(', ')}`);
+            }
+            await diffPage.keyboard.press('Escape');
+            await diffPage.locator('#workspace-tabs [data-workspace="blueprint"]').click();
+            await diffPage.waitForSelector('[data-federation-strip]', { timeout: 3000 });
+            const fedStripText = await diffPage.locator('[data-federation-strip]').innerText();
+            if (!fedStripText.includes('本地未检出') || !fedStripText.includes('acme-api')) {
+              throw new Error(`${c.name}: L0 跨仓契约条缺少已关联或未检出降级提示: ${fedStripText}`);
+            }
+            await diffPage.locator('[data-federation-strip] [data-peer-jump]').first().click();
+            await diffPage.waitForSelector('[data-action="back-to-panorama"]', { timeout: 3000 });
+            const switchedTitle = await diffPage.locator('[data-project-title]').innerText();
+            if (switchedTitle.trim() !== 'Acme API 后端') {
+              throw new Error(`${c.name}: 跨仓跳转后顶栏项目标题未更新为 Acme API 后端，实际为 ${switchedTitle}`);
+            }
+            const switchedSearch = await diffPage.evaluate(() => window.location.search);
+            const switchedParams = new URLSearchParams(switchedSearch);
+            if (switchedParams.get('ws') !== 'acme-api' || !switchedParams.get('module')) {
+              throw new Error(`${c.name}: 跨仓跳转后 URL 查询串未写入逻辑别名 ?ws=acme-api&module=...，实际为 ${switchedSearch}`);
+            }
+
             await diffPage.close();
           }
 

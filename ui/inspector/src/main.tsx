@@ -15,7 +15,7 @@ function bootstrap() {
   try {
     payload = JSON.parse(dataEl.textContent || '');
   } catch (err) {
-    console.error('无法解析内嵌蓝图数据:', err);
+    console.error('Failed to parse embedded blueprint data:', err);
     return;
   }
 

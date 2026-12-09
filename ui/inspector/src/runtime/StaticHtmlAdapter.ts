@@ -1,5 +1,6 @@
 import type { ActionIntent, InspectorPayload, Workpack } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
+import { tx } from '../i18n/locale';
 import {
   continueCommand,
   offlineArchiveCommand,
@@ -104,7 +105,7 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       contractVersion: '1.0',
       intentId,
       kind: input.kind,
-      title: input.title || `离线草稿意图 · ${input.kind}`,
+      title: input.title || tx(`离线草稿意图 · ${input.kind}`, `Offline draft intent · ${input.kind}`),
       status: 'pending',
       createdAt: now,
       updatedAt: now,
@@ -151,7 +152,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       launched: false,
       mode: 'offline-copy',
       fallbackCommand: `/bw apply ${intentId}`,
-      message: '当前为只读离线快照，请在终端运行 bw serve 启动实时操作台。',
+      message: tx(
+        '当前为只读离线快照，请在终端运行 bw serve 启动实时操作台。',
+        'Read-only offline snapshot. Run `bw serve` in your terminal to start the live workbench.',
+      ),
     };
   }
 
@@ -170,7 +174,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       status: 'readonly',
       readOnly: true,
       command,
-      message: '当前为只读离线快照，请复制以下命令在工作区创建工作包：',
+      message: tx(
+        '当前为只读离线快照，请复制以下命令在工作区创建工作包：',
+        'Read-only offline snapshot. Copy this command to create the workpack in your workspace:',
+      ),
     };
   }
 
@@ -186,7 +193,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       status: 'readonly',
       readOnly: true,
       command,
-      message: '当前为只读离线快照，请复制以下命令在工作区补充工作包上下文：',
+      message: tx(
+        '当前为只读离线快照，请复制以下命令在工作区补充工作包上下文：',
+        'Read-only offline snapshot. Copy this command to update workpack context:',
+      ),
     };
   }
 
@@ -196,7 +206,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       status: 'readonly',
       readOnly: true,
       command,
-      message: '当前为只读离线快照，请复制以下命令在工作区确认门禁：',
+      message: tx(
+        '当前为只读离线快照，请复制以下命令在工作区确认门禁：',
+        'Read-only offline snapshot. Copy this command to confirm the gate:',
+      ),
     };
   }
 
@@ -210,7 +223,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       status: 'readonly',
       readOnly: true,
       command,
-      message: '当前为只读离线快照，请复制以下命令在工作区归档该工作包：',
+      message: tx(
+        '当前为只读离线快照，请复制以下命令在工作区归档该工作包：',
+        'Read-only offline snapshot. Copy this command to archive the workpack:',
+      ),
     };
   }
 
@@ -220,7 +236,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       status: 'readonly',
       readOnly: true,
       command,
-      message: '当前为只读离线快照，请复制以下命令在工作区更新 SDD 配置：',
+      message: tx(
+        '当前为只读离线快照，请复制以下命令在工作区更新 SDD 配置：',
+        'Read-only offline snapshot. Copy this command to update SDD settings:',
+      ),
     };
   }
 
@@ -231,7 +250,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       readOnly: true,
       channel: 'offline-readonly',
       shortCommand,
-      message: '当前为只读离线快照，请复制续推指令粘贴到 Agent 会话：',
+      message: tx(
+        '当前为只读离线快照，请复制续推指令粘贴到 Agent 会话：',
+        'Read-only offline snapshot. Copy this command and paste it into your Agent conversation:',
+      ),
     };
   }
 
@@ -242,7 +264,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
       readOnly: true,
       channel: 'offline-readonly',
       shortCommand,
-      message: '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
+      message: tx(
+        '当前为只读离线快照，请复制对齐指令粘贴到 Agent 会话：',
+        'Read-only offline snapshot. Copy this alignment command into your Agent conversation:',
+      ),
     };
   }
 
@@ -253,7 +278,10 @@ export class StaticHtmlAdapter implements BlueprintRuntime {
   async exportOfflineHtml(): Promise<{ status: string; outputPath?: string; message?: string }> {
     return {
       status: 'already-offline',
-      message: '当前页面本身即为零外部请求的离线快照，可直接另存或分享。',
+      message: tx(
+        '当前页面本身即为零外部请求的离线快照，可直接另存或分享。',
+        'This page is already a zero-network offline snapshot — save or share it directly.',
+      ),
     };
   }
 

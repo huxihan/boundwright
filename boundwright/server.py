@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 from datetime import datetime, timezone
 import hmac
 from http import HTTPStatus
@@ -31,6 +32,16 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from .federation_kernel import (
+    FederationError,
+    allowed_federated_workspaces,
+    build_federation_view,
+    is_multi_repo_parent,
+    list_grouped_workspaces,
+    load_peers_config,
+    project_external_boundaries,
+    resolve_workspace_group,
+)
 from .git_watcher import (
     GitWorkspaceWatcher,
     branch_slot_dir,
@@ -334,7 +345,7 @@ def _build_bootstrap_shell_payload(ws: Path) -> dict:
             'id': d,
             'ref': f'{d}@0',
             'name': d,
-            'purpose': f'候选业务目录 `{d}/`（尚未执行模块 1–4 深度建图，可勾选启动单模块极速破冰）',
+            'purpose': f'候选业务目录 `{d}/`（尚未生成业务蓝图，点击可查看说明或直接发起单模块扫描）',
             'boundary': '待初始化扫描确认边界',
             'status': 'candidate',
             'ready': False,
@@ -352,7 +363,7 @@ def _build_bootstrap_shell_payload(ws: Path) -> dict:
         'contractVersion': '1.0',
         'model': {'modelId': 'uninitialized-bootstrap', 'contractVersion': '1.0', 'revision': 0, 'digest': '0' * 64},
         'project': {'id': ws.name or 'workspace', 'name': ws.name or '未初始化仓库'},
-        'scope': '当前仓库尚未生成蓝图快照：请选择 1 个候选业务目录启动单模块极速破冰，或在代理中运行 /bw。',
+        'scope': '当前仓库尚未生成蓝图快照：请选择 1 个候选模块开始扫描生成首份蓝图，或在对话窗运行 /bw。',
         'synthetic': False,
         'readyModuleIds': [],
         'modules': modules,
@@ -373,7 +384,7 @@ def _build_bootstrap_shell_payload(ws: Path) -> dict:
                 {
                     'moduleId': d,
                     'moduleName': d,
-                    'purpose': f'候选目录 `{d}/`（点击下方或前往推进待办可创建单模块破冰意图单）',
+                    'purpose': f'候选业务目录 `{d}/`（尚未生成业务蓝图，点击可查看说明或直接发起单模块扫描）',
                     'boundary': '其余兄弟目录将自动作为 L0 外围黑盒保护区隔离',
                     'ready': False,
                     'hasStateMachine': False,
@@ -626,10 +637,289 @@ def _load_workbench_hardening_summary(ws: Path) -> dict[str, dict] | None:
     return summary or None
 
 
-def load_current_blueprint_payload(workspace_root: Path | str) -> tuple[dict, dict | None]:
-    """加载目标工作区最新蓝图的 `{ir, config, workbench?}` 载荷与定位元数据；未初始化时回退引导空壳。"""
+def _build_group_overview_payload(
+    ws: Path,
+    group_info: dict,
+    *,
+    explicit_home: Path | str | None = None,
+) -> dict:
+    """将多子仓父目录（仓库组）下各子仓已生成的蓝图快照自动聚合为仓库组全景，避免要求重复建图。"""
+    gid = str(group_info.get('groupId') or ws.name or 'group')
+    gname = str(group_info.get('name') or ws.name or gid)
+    members = [m for m in (group_info.get('members') or ()) if m.get('exists')]
+
+    modules: list[dict] = []
+    ready_ids: list[str] = []
+    understanding_modules: list[dict] = []
+    gov_modules: list[dict] = []
+    group_repos: list[dict] = []
+    member_by_alias: dict[str, dict] = {}
+    max_rev = 0
+    mapped_count = 0
+
+    for m in members:
+        alias = str(m['repo'])
+        child_ws = Path(m['path']).resolve()
+        rel_path = m.get('relPath') or f'./{child_ws.name}'
+        branch = m.get('branch')
+        bp = locate_latest_blueprint(child_ws)
+
+        child_ir: dict | None = None
+        if bp and bp.get('statechartIr'):
+            try:
+                child_ir = json.loads(Path(bp['statechartIr']).read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                child_ir = None
+
+        has_bp = isinstance(child_ir, dict) and child_ir.get('model', {}).get('modelId') != 'uninitialized-bootstrap'
+        child_mods = (child_ir.get('modules') or []) if has_bp and child_ir else []
+        ready_mod_count = sum(1 for cm in child_mods if isinstance(cm, dict) and cm.get('ready'))
+
+        risk = {
+            'DRIFT': 0,
+            'GAP': 0,
+            'UNHANDLED_GAP': 0,
+            'counterexamples': 0,
+            'deadlocks': 0,
+            'unreachable': 0,
+            'smells': 0,
+        }
+        if has_bp:
+            mapped_count += 1
+            rev_val = bp.get('revision') if bp else 0
+            if isinstance(rev_val, int) and rev_val > max_rev:
+                max_rev = rev_val
+            for cm in child_mods:
+                cm_risk = cm.get('risk') if isinstance(cm, dict) else None
+                if isinstance(cm_risk, dict):
+                    for rk in risk:
+                        val = cm_risk.get(rk, 0)
+                        if isinstance(val, int):
+                            risk[rk] += val
+            proj_goal = (
+                ((child_ir.get('understanding') or {}).get('projectGoal') or {}).get('statement')
+                if child_ir
+                else None
+            )
+            raw_summary = str(proj_goal or (child_ir.get('scope') if child_ir else '') or '').strip()
+            mod_note = f'已建图（{len(child_mods)} 个模块）' if child_mods else '已建图'
+            summary_text = f'{mod_note} · {raw_summary}' if raw_summary else f'{mod_note}，点击卡片直接进入该仓蓝图'
+            ready_ids.append(alias)
+        else:
+            summary_text = f'子仓库 {rel_path} 尚未生成蓝图，可勾选加入批量建图范围或直接进入该仓库扫描'
+
+        display_name = (
+            str((child_ir.get('project') or {}).get('name') or '').strip()
+            if has_bp and child_ir
+            else ''
+        )
+        if not display_name or display_name in ('未初始化仓库', 'workspace'):
+            display_name = alias
+
+        drift_total = risk['DRIFT'] + risk['counterexamples'] + risk['deadlocks']
+        pending_total = risk['GAP'] + risk['UNHANDLED_GAP']
+
+        repo_meta = {
+            'id': alias,
+            'name': display_name,
+            'relPath': rel_path,
+            'path': str(child_ws),
+            'branch': branch,
+            'hasBlueprint': has_bp,
+            'blueprintRevision': bp.get('revision') if has_bp and bp else None,
+            'moduleCount': len(child_mods),
+            'readyModuleCount': ready_mod_count,
+            'driftCount': drift_total,
+            'pendingCount': pending_total,
+            'summary': summary_text,
+        }
+        group_repos.append(repo_meta)
+        member_by_alias[alias] = repo_meta
+
+        modules.append({
+            'id': alias,
+            'ref': f'{alias}@{repo_meta["blueprintRevision"] or 0}',
+            'name': alias,
+            'purpose': summary_text,
+            'boundary': f'独立子仓 · {rel_path}' + (f'（分支 {branch}）' if branch else ''),
+            'status': 'confirmed' if has_bp else 'candidate',
+            'ready': has_bp,
+            'coverage': {},
+            'smellReview': {},
+            'stateMachineIds': [],
+            'ownership': {
+                'owned': [{'id': f'repo-{alias}', 'moduleId': alias, 'paths': [rel_path], 'symbols': [], 'sourceRefs': []}],
+                'entangledDrift': [],
+                'sharedInfraReverse': [],
+            },
+            'smells': [],
+            'risk': risk,
+        })
+        understanding_modules.append({
+            'moduleId': alias,
+            'moduleName': alias,
+            'purpose': summary_text,
+            'boundary': f'独立子仓 {rel_path}',
+            'ready': has_bp,
+            'hasStateMachine': False,
+            'stateMachineIds': [],
+            'actors': [],
+            'objects': [],
+            'requirements': [],
+            'implementations': [],
+            'callEdges': [],
+            'orphanTodos': [],
+            'summary': {
+                'requirementCount': 0, 'implementationCount': 0, 'alignedCount': 0,
+                'driftCount': drift_total, 'unimplementedCount': 0, 'orphanCount': pending_total, 'cleanupPlannedCount': 0,
+            },
+        })
+        gov_modules.append({
+            'moduleId': alias,
+            'itemIds': [],
+            'bindingDigest': '0' * 64,
+            'recommendedLevel': 'L1',
+            'decision': {
+                'status': 'approved' if has_bp else 'draft',
+                'level': 'L1' if has_bp else None,
+                'owner': None,
+                'reason': '已聚合子仓独立蓝图' if has_bp else '待为该子仓生成蓝图',
+                'approvedDigest': None,
+            },
+            'handoff': None,
+        })
+
+    # 聚合子仓之间的跨仓消费关系（.boundwright/peers.json）为仓库组全景连线
+    boundaries: list[dict] = []
+    seen_edges: set[tuple[str, str, str]] = set()
+    for repo_meta in group_repos:
+        src_alias = repo_meta['id']
+        child_ws = Path(repo_meta['path'])
+        try:
+            peers_cfg = load_peers_config(child_ws)
+        except FederationError:
+            peers_cfg = None
+        if not peers_cfg:
+            continue
+        for lk in peers_cfg.get('peerLinks') or ():
+            peer_ref = lk.get('peerRef') if isinstance(lk, dict) else None
+            if not isinstance(peer_ref, dict):
+                continue
+            dst_alias = str(peer_ref.get('repo') or '')
+            if not dst_alias or dst_alias == src_alias or dst_alias not in member_by_alias:
+                continue
+            link_id = str(lk.get('linkId') or f'{src_alias}-to-{dst_alias}')
+            edge_key = (src_alias, dst_alias, link_id)
+            if edge_key in seen_edges:
+                continue
+            seen_edges.add(edge_key)
+            title = str(lk.get('title') or '跨仓调用').strip()
+            boundaries.append({
+                'id': f'group-peer-{src_alias}-{dst_alias}-{len(boundaries) + 1}',
+                'kind': 'relation',
+                'relationKind': 'calls',
+                'moduleIds': [src_alias, dst_alias],
+                'fromModuleIds': [src_alias],
+                'toModuleIds': [dst_alias],
+                'fromRef': f'{src_alias}@1',
+                'toRef': f'{dst_alias}@1',
+                'fromName': src_alias,
+                'toName': dst_alias,
+                'diagnosticStatus': 'VERIFIED',
+                'reasons': [title],
+                'aligned': True,
+                'roles': [
+                    {'moduleId': src_alias, 'role': 'consumer'},
+                    {'moduleId': dst_alias, 'role': 'provider'},
+                ],
+                'claims': [{'ref': link_id, 'statement': title, 'kind': 'boundary', 'review': 'confirmed'}],
+                'evidenceRefs': [],
+            })
+
+    total_repos = len(group_repos)
+    unmapped_count = total_repos - mapped_count
+    if total_repos > 0 and unmapped_count == 0:
+        scope_desc = f'仓库组「{gname}」已自动聚合全部 {total_repos} 个子仓蓝图：点击任意子仓卡片可直接进入查看内部蓝图与状态流转。'
+    elif mapped_count > 0:
+        scope_desc = f'仓库组「{gname}」已自动聚合 {mapped_count}/{total_repos} 个子仓蓝图（点击已建图子仓直接进入）；尚有 {unmapped_count} 个子仓可按需批量补齐蓝图。'
+    else:
+        scope_desc = f'仓库组「{gname}」包含 {total_repos} 个子仓库，当前均尚未生成蓝图：可勾选范围批量生成或进入单个子仓扫描。'
+
+    ir = {
+        'irVersion': '1.0',
+        'contractVersion': '1.0',
+        'model': {
+            'modelId': f'group-overview:{gid}',
+            'contractVersion': '1.0',
+            'revision': max_rev,
+            'digest': '0' * 64,
+        },
+        'project': {'id': gid, 'name': gname},
+        'scope': scope_desc,
+        'synthetic': False,
+        'readyModuleIds': ready_ids,
+        'modules': modules,
+        'boundaries': boundaries,
+        'sharedObjects': [],
+        'stateMachines': [],
+        'ownership': {'owned': [], 'sharedInfra': [], 'entangledDrift': []},
+        'understanding': {
+            'version': '1.0',
+            'defaultEntryView': True,
+            'projectGoal': {
+                'statement': scope_desc,
+                'reason': None,
+                'confirmed': mapped_count > 0,
+            },
+            'actors': [],
+            'modules': understanding_modules,
+            'orphanTodos': [],
+            'summary': {
+                'totalRequirements': 0, 'totalImplementations': 0, 'orphanUnitCount': 0,
+                'orphanTodoCount': 0, 'alignedRequirementCount': 0, 'unimplementedRequirementCount': 0,
+            },
+        },
+        'governance': {
+            'plannerVersion': '1.0',
+            'smellToPattern': {},
+            'sourceToPattern': {},
+            'items': [],
+            'rejected': [],
+            'modules': gov_modules,
+            'policy': '仓库组全景自动聚合各子仓独立蓝图。',
+        },
+        'limitations': [],
+    }
+    config = {
+        'contractVersion': '1.0',
+        'id': f'group-overview-{gid}',
+        'title': f'{gname} · 仓库组全景',
+        'audience': '研发团队与多仓架构负责人',
+        'readerGoals': ['总览仓库组内各子仓蓝图现状并一键下钻到目标子仓'],
+        'defaultFilter': 'all',
+        'groups': [],
+    }
+    group_overview = {
+        'groupId': gid,
+        'groupName': gname,
+        'rootDir': str(ws),
+        'totalRepos': total_repos,
+        'mappedRepos': mapped_count,
+        'unmappedRepos': unmapped_count,
+        'repos': group_repos,
+    }
+    return {'ir': ir, 'config': config, 'groupOverview': group_overview}
+
+
+def load_current_blueprint_payload(
+    workspace_root: Path | str,
+    *,
+    explicit_home: Path | str | None = None,
+) -> tuple[dict, dict | None]:
+    """加载目标工作区最新蓝图的 `{ir, config, workbench?}` 载荷与定位元数据；多子仓父目录自动聚合子仓蓝图，未初始化单仓回退引导空壳。"""
     ws = Path(workspace_root).resolve()
     bp_info = locate_latest_blueprint(ws)
+    group_overview: dict | None = None
     if bp_info and bp_info.get('statechartIr'):
         snap_dir = Path(bp_info['snapshotDir'])
         ir = json.loads(Path(bp_info['statechartIr']).read_text(encoding='utf-8'))
@@ -653,16 +943,57 @@ def load_current_blueprint_payload(workspace_root: Path | str) -> tuple[dict, di
             from document_expression_api import build_understanding
             model = json.loads((snap_dir / 'model.json').read_text(encoding='utf-8'))
             ir['understanding'] = build_understanding(model, ir)
-        payload: dict = {'ir': ir, 'config': config}
-        hardening_summary = _load_workbench_hardening_summary(ws)
-        if hardening_summary:
-            payload['workbench'] = {'hardening': hardening_summary}
-        return payload, bp_info
-    payload = _build_bootstrap_shell_payload(ws)
+    else:
+        try:
+            is_parent, _ = is_multi_repo_parent(ws)
+            parent_group = resolve_workspace_group(ws, explicit_home=explicit_home) if is_parent else None
+        except FederationError:
+            is_parent, parent_group = False, None
+        if is_parent and parent_group and parent_group.get('members'):
+            agg = _build_group_overview_payload(ws, parent_group, explicit_home=explicit_home)
+            ir = agg['ir']
+            config = agg['config']
+            group_overview = agg['groupOverview']
+            bp_info = None
+        else:
+            shell = _build_bootstrap_shell_payload(ws)
+            ir = shell['ir']
+            config = shell['config']
+            bp_info = None
+
+    payload: dict = {'ir': ir, 'config': config}
+    workbench: dict = {}
+    if group_overview is not None:
+        workbench['groupOverview'] = group_overview
     hardening_summary = _load_workbench_hardening_summary(ws)
     if hardening_summary:
-        payload['workbench'] = {'hardening': hardening_summary}
-    return payload, None
+        workbench['hardening'] = hardening_summary
+    try:
+        fed_view = build_federation_view(ws, explicit_home=explicit_home)
+    except FederationError as exc:
+        fed_view = {
+            'contractVersion': '1.0',
+            'repo': ws.name,
+            'group': None,
+            'publishedContracts': [],
+            'peerLinks': [],
+            'consumedByPeers': [],
+            'error': str(exc),
+        }
+    has_fed = bool(
+        fed_view.get('group')
+        or fed_view.get('publishedContracts')
+        or fed_view.get('peerLinks')
+        or fed_view.get('consumedByPeers')
+        or fed_view.get('error')
+    )
+    if has_fed:
+        workbench['federation'] = fed_view
+        if 'externalBoundaries' not in ir and (fed_view.get('publishedContracts') or fed_view.get('peerLinks')):
+            ir['externalBoundaries'] = project_external_boundaries(fed_view)
+    if workbench:
+        payload['workbench'] = workbench
+    return payload, bp_info
 
 
 def render_clean_inspector_bytes(payload: dict) -> bytes:
@@ -735,12 +1066,34 @@ def _build_live_runtime_script(csrf_token: str, initial_state: dict) -> str:
         '<script id="bw-live-runtime-bridge">'
         '(function(){'
         f'const cfg={safe_cfg};'
+        'let activeWs=(new window.URLSearchParams(window.location.search)).get("ws")||(cfg.initialState&&cfg.initialState.workspace)||"";'
+        'let activeEs=null;'
+        'const handlers=new Set();'
+        'const names=["connected","snapshot.updated","git.changed","agent.progress","intent.updated","workpack.updated"];'
+        'function openStream(){'
+        'if(activeEs){try{activeEs.close();}catch(_){}activeEs=null;}'
+        'if(handlers.size===0){return;}'
+        'const qs=activeWs?("?ws="+encodeURIComponent(activeWs)):"";'
+        'const es=new window.EventSource("/api/events"+qs);'
+        'activeEs=es;'
+        'names.forEach((n)=>es.addEventListener(n,(ev)=>{'
+        'if(activeEs!==es){return;}'
+        'try{const data=JSON.parse(ev.data);handlers.forEach((fn)=>fn({type:n,payload:data}));}catch(_){}'
+        '}));'
+        '}'
+        'function resolveWsUrlToken(state,fallback){'
+        'const list=(state&&Array.isArray(state.workspaces))?state.workspaces:[];'
+        'const wsPath=(state&&state.workspace)||fallback;'
+        'const matched=list.find((w)=>w&&(w.path===wsPath||w.path===fallback||w.alias===fallback));'
+        'return (matched&&matched.alias)||fallback;'
+        '}'
         'window.__BW_RUNTIME__={'
         'mode:"live",'
         'initialState:cfg.initialState,'
         'async request(path,opts){'
         'const method=(opts&&opts.method)||"GET";'
         'const headers={"Accept":"application/json","X-BW-CSRF-Token":cfg.csrfToken};'
+        'if(activeWs){headers["X-BW-Workspace"]=activeWs;}'
         'let body=undefined;'
         'if(opts&&opts.body!==undefined){headers["Content-Type"]="application/json";body=JSON.stringify(opts.body);}'
         'const resp=await window.fetch(path,{method,headers,body,credentials:"same-origin"});'
@@ -748,11 +1101,36 @@ def _build_live_runtime_script(csrf_token: str, initial_state: dict) -> str:
         'if(!resp.ok){throw new Error((data&&data.error)||("HTTP "+resp.status));}'
         'return data;'
         '},'
+        'async switchWorkspace(nextWs,opts){'
+        'const target=String(nextWs||"").trim();'
+        'if(!target){return null;}'
+        'const prev=activeWs;'
+        'activeWs=target;'
+        'try{'
+        'const state=await this.request("/api/state?ws="+encodeURIComponent(target),{method:"GET"});'
+        'const urlWs=resolveWsUrlToken(state,target);'
+        'activeWs=urlWs;'
+        'try{'
+        'const u=new window.URL(window.location.href);'
+        'u.searchParams.set("ws",urlWs);'
+        'if(opts&&opts.moduleId){u.searchParams.set("module",String(opts.moduleId));}else{u.searchParams.delete("module");}'
+        'window.history.replaceState(null,"",u.pathname+u.search+u.hash);'
+        '}catch(_){}'
+        'if(handlers.size>0){openStream();}'
+        'return state;'
+        '}catch(err){activeWs=prev;throw err;}'
+        '},'
+        'syncUrlParams(params){'
+        'try{'
+        'const u=new window.URL(window.location.href);'
+        'if(params&&params.moduleId){u.searchParams.set("module",String(params.moduleId));}else if(params&&params.moduleId===null){u.searchParams.delete("module");}'
+        'window.history.replaceState(null,"",u.pathname+u.search+u.hash);'
+        '}catch(_){}'
+        '},'
         'subscribe(handler){'
-        'const es=new window.EventSource("/api/events");'
-        'const names=["connected","snapshot.updated","git.changed","agent.progress","intent.updated","workpack.updated"];'
-        'names.forEach((n)=>es.addEventListener(n,(ev)=>{try{handler({type:n,payload:JSON.parse(ev.data)});}catch(_){}}));'
-        'return ()=>es.close();'
+        'handlers.add(handler);'
+        'if(!activeEs){openStream();}'
+        'return ()=>{handlers.delete(handler);if(handlers.size===0&&activeEs){try{activeEs.close();}catch(_){}activeEs=null;}};'
         '}'
         '};'
         '})();'
@@ -765,6 +1143,8 @@ def render_live_index_html(state_bundle: dict, csrf_token: str) -> bytes:
     bridge_script = _build_live_runtime_script(
         csrf_token,
         {
+            'workspace': state_bundle.get('workspace'),
+            'workspaces': state_bundle.get('workspaces') or [],
             'blueprint': state_bundle['blueprint'],
             'gitSync': state_bundle['gitSync'],
             'intents': state_bundle['intents'],
@@ -858,19 +1238,34 @@ def sync_current_branch_slot(workspace_root: Path | str) -> dict:
 class BlueprintHub:
     """管理单工作区动态状态聚合、SSE 订阅者广播以及蓝图快照/实时事件增量监听的核心协调器。"""
 
-    def __init__(self, workspace_root: Path | str, *, poll_interval: float = 0.4, session_opener=None) -> None:
+    def __init__(
+        self,
+        workspace_root: Path | str,
+        *,
+        poll_interval: float = 0.4,
+        session_opener=None,
+        csrf_token: str | None = None,
+        explicit_home: Path | str | None = None,
+        always_active: bool = True,
+    ) -> None:
         self.workspace = Path(workspace_root).resolve()
-        self.csrf_token = secrets.token_hex(24)
+        self.csrf_token = csrf_token or secrets.token_hex(24)
         self.poll_interval = max(0.08, float(poll_interval))
         self.session_opener = session_opener
+        self.explicit_home = explicit_home
+        self._always_active = bool(always_active)
         capture_host_session_credentials(self.workspace)
 
         self._lock = threading.Lock()
+        self._monitor_lock = threading.Lock()
         self._subscribers: set[queue.Queue] = set()
         self._stop_event = threading.Event()
+        self._active_wake = threading.Event()
+        if self._always_active:
+            self._active_wake.set()
         self._monitor_thread: threading.Thread | None = None
 
-        payload, bp_info = load_current_blueprint_payload(self.workspace)
+        payload, bp_info = load_current_blueprint_payload(self.workspace, explicit_home=self.explicit_home)
         self._last_ir: dict = payload['ir']
         self._last_snapshot_dir: str | None = bp_info.get('snapshotDir') if bp_info else None
         self._last_diff: dict | None = None
@@ -905,18 +1300,22 @@ class BlueprintHub:
         q: queue.Queue = queue.Queue(maxsize=128)
         with self._lock:
             self._subscribers.add(q)
+            self._active_wake.set()
         return q
 
     def unsubscribe(self, q: queue.Queue) -> None:
         with self._lock:
             self._subscribers.discard(q)
+            if not self._always_active and not self._subscribers:
+                self._active_wake.clear()
 
     def get_state_bundle(self) -> dict:
-        payload, bp_info = load_current_blueprint_payload(self.workspace)
+        payload, bp_info = load_current_blueprint_payload(self.workspace, explicit_home=self.explicit_home)
         git_sync = evaluate_git_and_workspace_sync(self.workspace)
         creds = load_host_session_credentials(self.workspace)
         return {
             'workspace': str(self.workspace),
+            'workspaces': list_grouped_workspaces(self.workspace, explicit_home=self.explicit_home),
             'payload': payload,
             'blueprint': bp_info,
             'gitSync': git_sync,
@@ -952,7 +1351,7 @@ class BlueprintHub:
             self.broadcast('agent.progress', ev)
 
         # 2) 检查蓝图快照是否更新（例如后台 Agent 生成了新快照，或分支热切换到了另一个槽位）
-        payload, bp_info = load_current_blueprint_payload(self.workspace)
+        payload, bp_info = load_current_blueprint_payload(self.workspace, explicit_home=self.explicit_home)
         cur_snap = bp_info.get('snapshotDir') if bp_info else None
         if cur_snap and cur_snap != self._last_snapshot_dir:
             new_ir = payload['ir']
@@ -991,28 +1390,40 @@ class BlueprintHub:
             )
 
     def start_background_monitors(self) -> None:
-        self.git_watcher.start()
-        if self._monitor_thread is not None and self._monitor_thread.is_alive():
-            return
-        self._stop_event.clear()
+        with self._monitor_lock:
+            if self._stop_event.is_set():
+                return
+            if self._always_active:
+                self.git_watcher.start()
+            if self._monitor_thread is not None and self._monitor_thread.is_alive():
+                return
 
-        def _loop() -> None:
-            while not self._stop_event.wait(self.poll_interval):
-                try:
-                    self.git_watcher.poll_once()
-                    self.check_updates()
-                except Exception:  # pragma: no cover
-                    continue
+            def _loop() -> None:
+                while not self._stop_event.is_set():
+                    if not self._always_active and not self._active_wake.wait(timeout=0.5):
+                        continue
+                    if self._stop_event.wait(self.poll_interval):
+                        break
+                    if not self._always_active and not self._active_wake.is_set():
+                        continue
+                    try:
+                        self.git_watcher.poll_once()
+                        self.check_updates()
+                    except Exception:  # pragma: no cover
+                        continue
 
-        self._monitor_thread = threading.Thread(target=_loop, name='bw-hub-monitor', daemon=True)
-        self._monitor_thread.start()
+            self._monitor_thread = threading.Thread(target=_loop, name='bw-hub-monitor', daemon=True)
+            self._monitor_thread.start()
 
     def stop(self) -> None:
         self._stop_event.set()
+        self._active_wake.set()
         self.git_watcher.stop()
-        if self._monitor_thread is not None and self._monitor_thread.is_alive():
-            self._monitor_thread.join(timeout=2.0)
-        self._monitor_thread = None
+        with self._monitor_lock:
+            thread = self._monitor_thread
+            self._monitor_thread = None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
         # 向阻塞中的 SSE 连接投递哨兵使其立即干净退出
         with self._lock:
             for q in list(self._subscribers):
@@ -1022,13 +1433,98 @@ class BlueprintHub:
                     pass
             self._subscribers.clear()
 
+    def subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._subscribers)
+
+
+class BlueprintHubPool:
+    """受项目组与注册表白名单保护的多工作区按需池化协调器（支持单端口多标签页并发隔离）。"""
+
+    def __init__(
+        self,
+        seed_workspace: Path | str,
+        *,
+        poll_interval: float = 0.4,
+        session_opener=None,
+        explicit_home: Path | str | None = None,
+    ) -> None:
+        self.seed_workspace = Path(seed_workspace).resolve()
+        self.csrf_token = secrets.token_hex(24)
+        self.poll_interval = max(0.08, float(poll_interval))
+        self.session_opener = session_opener
+        self.explicit_home = explicit_home
+        self._lock = threading.Lock()
+        self._started = False
+        self.default_hub = BlueprintHub(
+            self.seed_workspace,
+            poll_interval=self.poll_interval,
+            session_opener=self.session_opener,
+            csrf_token=self.csrf_token,
+            explicit_home=self.explicit_home,
+        )
+        self._hubs: dict[Path, BlueprintHub] = {self.seed_workspace: self.default_hub}
+
+    def resolve_allowed_workspace(self, raw_ws: str | None) -> Path:
+        token = str(raw_ws or '').strip()
+        if not token:
+            return self.seed_workspace
+        allowed = allowed_federated_workspaces(self.seed_workspace, explicit_home=self.explicit_home)
+        if token in allowed:
+            return allowed[token]
+        try:
+            cand = Path(token).expanduser().resolve()
+        except OSError as exc:
+            raise PermissionError(f'工作区路径无效: {token}') from exc
+        if str(cand) in allowed:
+            return allowed[str(cand)]
+        raise PermissionError(f'拒绝访问未在当前项目组或本机注册表登记的工作区: {token}')
+
+    def get_hub(self, raw_ws: str | None = None) -> BlueprintHub:
+        ws = self.resolve_allowed_workspace(raw_ws)
+        with self._lock:
+            hub = self._hubs.get(ws)
+            if hub is None:
+                hub = BlueprintHub(
+                    ws,
+                    poll_interval=self.poll_interval,
+                    session_opener=self.session_opener,
+                    csrf_token=self.csrf_token,
+                    explicit_home=self.explicit_home,
+                    always_active=False,
+                )
+                self._hubs[ws] = hub
+        return hub
+
+    def on_hub_subscribed(self, hub: BlueprintHub) -> None:
+        if self._started:
+            hub.start_background_monitors()
+
+    def on_hub_unsubscribed(self, hub: BlueprintHub) -> None:
+        return
+
+    def start_background_monitors(self) -> None:
+        self._started = True
+        self.default_hub.start_background_monitors()
+
+    def stop(self) -> None:
+        self._started = False
+        with self._lock:
+            hubs = list(self._hubs.values())
+        for h in hubs:
+            h.stop()
+
 
 class _BlueprintRequestHandler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
     @property
+    def pool(self) -> BlueprintHubPool:
+        return self.server.pool  # type: ignore[attr-defined]
+
+    @property
     def hub(self) -> BlueprintHub:
-        return self.server.hub  # type: ignore[attr-defined]
+        return self.pool.default_hub
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return
@@ -1048,9 +1544,30 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
         if origin and origin not in {f'http://127.0.0.1:{port}', f'http://localhost:{port}'}:
             return f'拒绝跨源请求 Origin: {origin}'
         token = (self.headers.get('X-BW-CSRF-Token') or '').strip()
-        if not token or not hmac.compare_digest(token, self.hub.csrf_token):
+        if not token or not hmac.compare_digest(token, self.pool.csrf_token):
             return '缺少或无效的 X-BW-CSRF-Token'
         return None
+
+    def _requested_workspace_token(self, body: dict | None = None) -> str | None:
+        parsed_url = urllib.parse.urlsplit(self.path)
+        qs = urllib.parse.parse_qs(parsed_url.query)
+        ws_vals = qs.get('ws') or qs.get('workspace')
+        if ws_vals and str(ws_vals[0]).strip():
+            return str(ws_vals[0]).strip()
+        hdr_ws = (self.headers.get('X-BW-Workspace') or '').strip()
+        if hdr_ws:
+            return hdr_ws
+        if isinstance(body, dict) and isinstance(body.get('workspace'), str) and body['workspace'].strip():
+            return body['workspace'].strip()
+        return None
+
+    def _resolve_request_hub(self, body: dict | None = None) -> BlueprintHub | None:
+        raw_ws = self._requested_workspace_token(body)
+        try:
+            return self.pool.get_hub(raw_ws)
+        except PermissionError as exc:
+            self._send_json(HTTPStatus.FORBIDDEN, {'error': str(exc)})
+            return None
 
     def _send_json(self, status: int, data: dict) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode('utf-8')
@@ -1080,12 +1597,24 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
 
         path = self.path.split('?', 1)[0]
         if path == '/api/health':
-            self._send_json(HTTPStatus.OK, {'ok': True, 'pid': os.getpid(), 'workspace': str(self.hub.workspace)})
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    'ok': True,
+                    'pid': os.getpid(),
+                    'workspace': str(self.pool.seed_workspace),
+                    'multiWorkspace': True,
+                },
+            )
+            return
+
+        req_hub = self._resolve_request_hub()
+        if req_hub is None:
             return
 
         if path in ('/', '/index.html'):
-            bundle = self.hub.get_state_bundle()
-            html_bytes = render_live_index_html(bundle, self.hub.csrf_token)
+            bundle = req_hub.get_state_bundle()
+            html_bytes = render_live_index_html(bundle, self.pool.csrf_token)
             self.send_response(HTTPStatus.OK)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
@@ -1095,7 +1624,7 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == '/api/state':
-            self._send_json(HTTPStatus.OK, self.hub.get_state_bundle())
+            self._send_json(HTTPStatus.OK, req_hub.get_state_bundle())
             return
 
         if path == '/api/workpacks/config':
@@ -1103,8 +1632,8 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                 HTTPStatus.OK,
                 {
                     'status': 'ok',
-                    'sddConfig': sdd_config(self.hub.workspace),
-                    'workpackAdapter': adapter_status(self.hub.workspace),
+                    'sddConfig': sdd_config(req_hub.workspace),
+                    'workpackAdapter': adapter_status(req_hub.workspace),
                 },
             )
             return
@@ -1116,12 +1645,13 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
             self.send_header('Connection', 'keep-alive')
             self.end_headers()
 
-            q = self.hub.subscribe()
+            q = req_hub.subscribe()
+            self.pool.on_hub_subscribed(req_hub)
             try:
-                init_msg = json.dumps({'workspace': str(self.hub.workspace), 'gitSync': evaluate_git_and_workspace_sync(self.hub.workspace)}, ensure_ascii=False)
+                init_msg = json.dumps({'workspace': str(req_hub.workspace), 'gitSync': evaluate_git_and_workspace_sync(req_hub.workspace)}, ensure_ascii=False)
                 self.wfile.write(f'event: connected\ndata: {init_msg}\n\n'.encode('utf-8'))
                 self.wfile.flush()
-                while not self.hub._stop_event.is_set():
+                while not req_hub._stop_event.is_set():
                     try:
                         item = q.get(timeout=2.0)
                     except queue.Empty:
@@ -1137,14 +1667,25 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             finally:
-                self.hub.unsubscribe(q)
+                req_hub.unsubscribe(q)
+                self.pool.on_hub_unsubscribed(req_hub)
             return
 
         self._send_json(HTTPStatus.NOT_FOUND, {'error': f'未知接口路径: {path}'})
 
+    def _drain_small_request_body(self) -> None:
+        raw_len = (self.headers.get('Content-Length') or '0').strip()
+        if not raw_len.isdigit():
+            return
+        clen = int(raw_len)
+        if 0 < clen <= 65536:
+            with contextlib.suppress(OSError):
+                self.rfile.read(clen)
+
     def do_POST(self) -> None:  # noqa: N802
         sec_err = self._verify_csrf_and_origin()
         if sec_err is not None:
+            self._drain_small_request_body()
             self._send_json(HTTPStatus.FORBIDDEN, {'error': sec_err})
             return
 
@@ -1155,19 +1696,23 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
             return
 
+        req_hub = self._resolve_request_hub(body)
+        if req_hub is None:
+            return
+
         try:
             if path == '/api/decisions':
                 decisions = body.get('decisions')
                 if not isinstance(decisions, list) or not decisions:
                     self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'decisions 必须为非空数组'})
                     return
-                res = _apply_decisions_to_blueprint(self.hub.workspace, decisions)
-                self.hub.check_updates()
-                self._send_json(HTTPStatus.OK, {'status': 'ok', 'result': res, 'state': self.hub.get_state_bundle()})
+                res = _apply_decisions_to_blueprint(req_hub.workspace, decisions)
+                req_hub.check_updates()
+                self._send_json(HTTPStatus.OK, {'status': 'ok', 'result': res, 'state': req_hub.get_state_bundle()})
                 return
 
             if path == '/api/intents':
-                git_sync = evaluate_git_and_workspace_sync(self.hub.workspace)
+                git_sync = evaluate_git_and_workspace_sync(req_hub.workspace)
                 kind = str(body.get('kind') or '')
                 if git_sync['freezeActions'] and kind in ('approve-and-harden', 'implement-solutions'):
                     self._send_json(
@@ -1176,7 +1721,7 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     )
                     return
                 intent = create_intent(
-                    self.hub.workspace,
+                    req_hub.workspace,
                     kind=kind,
                     title=str(body.get('title') or ''),
                     target_modules=body.get('targetModules'),
@@ -1186,16 +1731,16 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                 )
                 applied = None
                 if body.get('autoApply'):
-                    applied = apply_intent(self.hub.workspace, intent['intentId'])
+                    applied = apply_intent(req_hub.workspace, intent['intentId'])
                     intent = applied['intent']
                 launched = None
                 if body.get('launchSession'):
                     launched = launch_host_conversation_for_intent(
-                        self.hub.workspace,
+                        req_hub.workspace,
                         intent,
-                        opener=self.hub.session_opener,
+                        opener=req_hub.session_opener,
                     )
-                self.hub.check_updates()
+                req_hub.check_updates()
                 self._send_json(
                     HTTPStatus.CREATED,
                     {'status': 'created', 'intent': intent, 'applied': applied, 'launchedSession': launched},
@@ -1205,11 +1750,11 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
             if path.startswith('/api/intents/') and path.endswith('/launch'):
                 parts = path.strip('/').split('/')
                 intent_id = parts[2] if len(parts) == 4 else ''
-                intent = load_intent(self.hub.workspace, intent_id)
+                intent = load_intent(req_hub.workspace, intent_id)
                 launched = launch_host_conversation_for_intent(
-                    self.hub.workspace,
+                    req_hub.workspace,
                     intent,
-                    opener=self.hub.session_opener,
+                    opener=req_hub.session_opener,
                 )
                 self._send_json(HTTPStatus.OK, {'status': 'ok', 'intentId': intent_id, **launched})
                 return
@@ -1221,16 +1766,16 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     return
                 clean_mods = [str(m).strip() for m in (raw_mods or ()) if str(m).strip()]
                 launched = launch_host_conversation_for_rationale(
-                    self.hub.workspace,
+                    req_hub.workspace,
                     clean_mods,
-                    opener=self.hub.session_opener,
+                    opener=req_hub.session_opener,
                 )
                 self._send_json(HTTPStatus.OK, {'status': 'ok', 'moduleIds': clean_mods, **launched})
                 return
 
             if path == '/api/workpacks':
                 wp = create_workpack(
-                    self.hub.workspace,
+                    req_hub.workspace,
                     title=str(body.get('title') or ''),
                     kind=str(body.get('kind') or ''),
                     name=body.get('name'),
@@ -1244,21 +1789,21 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     supersedes=body.get('supersedes') if isinstance(body.get('supersedes'), list) else None,
                     archive_superseded=bool(body.get('archiveSuperseded')),
                 )
-                self.hub.check_updates()
-                rich_wp = get_workpack(self.hub.workspace, wp['name'], include_attachment_data=True)
+                req_hub.check_updates()
+                rich_wp = get_workpack(req_hub.workspace, wp['name'], include_attachment_data=True)
                 self._send_json(
                     HTTPStatus.CREATED,
                     {
                         'status': 'created',
                         'workpack': rich_wp,
-                        'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                        'workpacks': list_workpacks(req_hub.workspace, include_attachment_data=True),
                     },
                 )
                 return
 
             if path == '/api/workpacks/config':
                 res = update_sdd_config(
-                    self.hub.workspace,
+                    req_hub.workspace,
                     adapter=body.get('adapter') if isinstance(body.get('adapter'), str) else None,
                     root=body.get('root') if isinstance(body.get('root'), str) else None,
                     auto_sync_openspec=body.get('autoSyncOpenspec') if isinstance(body.get('autoSyncOpenspec'), bool) else None,
@@ -1267,12 +1812,12 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     role_models=body.get('roleModels') if isinstance(body.get('roleModels'), dict) else None,
                     source='ui',
                 )
-                self.hub.check_updates()
+                req_hub.check_updates()
                 self._send_json(
                     HTTPStatus.OK,
                     {
                         **res,
-                        'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                        'workpacks': list_workpacks(req_hub.workspace, include_attachment_data=True),
                     },
                 )
                 return
@@ -1284,76 +1829,76 @@ class _BlueprintRequestHandler(BaseHTTPRequestHandler):
                     action = parts[3]
                     if action == 'confirm':
                         wp = confirm_gate(
-                            self.hub.workspace,
+                            req_hub.workspace,
                             wp_name,
                             str(body.get('gate') or ''),
                             by=body.get('by'),
                         )
-                        self.hub.check_updates()
-                        rich_wp = get_workpack(self.hub.workspace, wp['name'], include_attachment_data=True)
+                        req_hub.check_updates()
+                        rich_wp = get_workpack(req_hub.workspace, wp['name'], include_attachment_data=True)
                         self._send_json(HTTPStatus.OK, {'status': 'ok', 'workpack': rich_wp})
                         return
                     if action == 'context':
                         wp = update_workpack_context(
-                            self.hub.workspace,
+                            req_hub.workspace,
                             wp_name,
                             pain_point=body.get('painPoint') if 'painPoint' in body else None,
                             attachments=body.get('attachments') if isinstance(body.get('attachments'), list) else None,
                             blocked_by=body.get('blockedBy') if isinstance(body.get('blockedBy'), list) else None,
                         )
-                        self.hub.check_updates()
-                        rich_wp = get_workpack(self.hub.workspace, wp['name'], include_attachment_data=True)
+                        req_hub.check_updates()
+                        rich_wp = get_workpack(req_hub.workspace, wp['name'], include_attachment_data=True)
                         self._send_json(
                             HTTPStatus.OK,
                             {
                                 'status': 'ok',
                                 'workpack': rich_wp,
-                                'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                                'workpacks': list_workpacks(req_hub.workspace, include_attachment_data=True),
                             },
                         )
                         return
                     if action == 'archive':
                         archived = archive_workpack(
-                            self.hub.workspace,
+                            req_hub.workspace,
                             wp_name,
                             resolution=str(body.get('resolution') or ''),
                             superseded_by=body.get('supersededBy'),
                             reason=body.get('reason'),
                             by=body.get('by'),
                         )
-                        self.hub.check_updates()
-                        rich_wp = get_workpack(self.hub.workspace, archived['name'], include_attachment_data=True)
+                        req_hub.check_updates()
+                        rich_wp = get_workpack(req_hub.workspace, archived['name'], include_attachment_data=True)
                         self._send_json(
                             HTTPStatus.OK,
                             {
                                 'status': 'archived',
                                 'workpack': rich_wp,
-                                'workpacks': list_workpacks(self.hub.workspace, include_attachment_data=True),
+                                'workpacks': list_workpacks(req_hub.workspace, include_attachment_data=True),
                                 'terminatedIntent': bool(archived.get('terminatedIntent')),
                                 'hasDirtyWorkspace': bool(archived.get('hasDirtyWorkspace')),
                             },
                         )
                         return
                     if action == 'launch':
-                        wp = get_workpack(self.hub.workspace, wp_name)
+                        wp = get_workpack(req_hub.workspace, wp_name)
                         launched = launch_host_conversation_for_workpack(
-                            self.hub.workspace,
+                            req_hub.workspace,
                             wp,
-                            opener=self.hub.session_opener,
+                            opener=req_hub.session_opener,
                         )
                         self._send_json(HTTPStatus.OK, {'status': 'ok', 'name': wp['name'], **launched})
                         return
 
             if path == '/api/sync-branch':
-                res = sync_current_branch_slot(self.hub.workspace)
-                self.hub.broadcast('git.changed', res['gitSync'])
-                self.hub.check_updates()
-                self._send_json(HTTPStatus.OK, {**res, 'state': self.hub.get_state_bundle()})
+                res = sync_current_branch_slot(req_hub.workspace)
+                req_hub.broadcast('git.changed', res['gitSync'])
+                req_hub.check_updates()
+                self._send_json(HTTPStatus.OK, {**res, 'state': req_hub.get_state_bundle()})
                 return
 
             if path == '/api/export-html':
                 out = body.get('outputPath')
-                exported = export_offline_html(self.hub.workspace, output_path=out)
+                exported = export_offline_html(req_hub.workspace, output_path=out)
                 self._send_json(HTTPStatus.OK, exported)
                 return
 
@@ -1404,8 +1949,10 @@ class BlueprintLiveServer:
         if host not in ('127.0.0.1', 'localhost'):
             raise ServerError('安全约束：蓝图动态守护服务仅允许绑定本机回环地址 127.0.0.1 / localhost')
         self.workspace = Path(workspace_root).resolve()
-        self.hub = BlueprintHub(self.workspace, poll_interval=poll_interval, session_opener=session_opener)
+        self.pool = BlueprintHubPool(self.workspace, poll_interval=poll_interval, session_opener=session_opener)
+        self.hub = self.pool.default_hub
         self.httpd = _LoopbackThreadingHTTPServer((host, int(port)), _BlueprintRequestHandler)
+        self.httpd.pool = self.pool  # type: ignore[attr-defined]
         self.httpd.hub = self.hub  # type: ignore[attr-defined]
         self.host = '127.0.0.1'
         self.port = int(self.httpd.server_port)
@@ -1420,6 +1967,7 @@ class BlueprintLiveServer:
             'url': self.url,
             'csrfToken': self.hub.csrf_token,
             'workspace': str(self.workspace),
+            'multiWorkspace': True,
             'startedAt': _utc_now(),
         }
 
@@ -1438,14 +1986,14 @@ class BlueprintLiveServer:
                 pass
 
     def start_in_thread(self) -> dict:
-        self.hub.start_background_monitors()
+        self.pool.start_background_monitors()
         meta = self._write_runtime_metadata()
         self._serve_thread = threading.Thread(target=self.httpd.serve_forever, name='bw-http-server', daemon=True)
         self._serve_thread.start()
         return meta
 
     def serve_forever(self) -> None:
-        self.hub.start_background_monitors()
+        self.pool.start_background_monitors()
         self._write_runtime_metadata()
         try:
             self.httpd.serve_forever()
@@ -1453,7 +2001,7 @@ class BlueprintLiveServer:
             self.stop()
 
     def stop(self) -> None:
-        self.hub.stop()
+        self.pool.stop()
         try:
             self.httpd.shutdown()
         except Exception:
@@ -1560,6 +2108,36 @@ def ensure_daemon_server(workspace_root: Path | str, *, port: int = 0) -> dict:
     if existing is not None:
         public_meta = {k: v for k, v in existing.items() if k != 'csrfToken'}
         return {'status': 'running', 'reused': True, **public_meta}
+
+    if int(port) == 0:
+        try:
+            grp = resolve_workspace_group(ws)
+        except FederationError:
+            grp = None
+        if grp is not None:
+            self_alias = next(
+                (m['repo'] for m in grp['members'] if Path(m['path']).resolve() == ws),
+                ws.name,
+            )
+            for m in grp['members']:
+                if not m.get('exists'):
+                    continue
+                sib_ws = Path(m['path']).resolve()
+                if sib_ws == ws:
+                    continue
+                sib_meta = probe_running_server(sib_ws)
+                if sib_meta is not None and sib_meta.get('multiWorkspace', True):
+                    base_url = str(sib_meta.get('url') or f"http://127.0.0.1:{sib_meta['port']}").rstrip('/')
+                    deep_url = f'{base_url}/?ws={urllib.parse.quote(self_alias)}'
+                    public_meta = {k: v for k, v in sib_meta.items() if k != 'csrfToken'}
+                    return {
+                        'status': 'running',
+                        'reused': True,
+                        'reusedFromWorkspace': str(sib_ws),
+                        **public_meta,
+                        'workspace': str(ws),
+                        'url': deep_url,
+                    }
 
     log_dir = runtime_dir(ws)
     log_dir.mkdir(parents=True, exist_ok=True)

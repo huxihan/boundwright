@@ -1,4 +1,5 @@
 import React from 'react';
+import { tx } from '../i18n/locale';
 
 interface ViewErrorBoundaryProps {
   /** 视图名称（用于提示文案与 data 属性定位）。 */
@@ -36,7 +37,7 @@ export class ViewErrorBoundary extends React.Component<ViewErrorBoundaryProps, V
 
   componentDidCatch(error: unknown): void {
     if (typeof console !== 'undefined') {
-      console.error(`[${this.props.viewName}] 视图渲染异常:`, error);
+      console.error(`[${this.props.viewName}] render error:`, error);
     }
   }
 
@@ -52,12 +53,15 @@ export class ViewErrorBoundary extends React.Component<ViewErrorBoundaryProps, V
           role="alert"
           data-view-error={this.props.viewName}
         >
-          <strong>该视图暂时无法显示</strong>
+          <strong>{tx('该视图暂时无法显示', 'This view is temporarily unavailable')}</strong>
           <p className="bw-muted-note">
-            「{this.props.viewName}」渲染时遇到数据异常，其他视图不受影响。
+            {tx(
+              `「${this.props.viewName}」渲染时遇到数据异常，其他视图不受影响。`,
+              `"${this.props.viewName}" encountered a data error while rendering. Other views remain unaffected.`,
+            )}
           </p>
           <button type="button" className="bw-btn" onClick={this.retry}>
-            重试
+            {tx('重试', 'Retry')}
           </button>
         </section>
       );

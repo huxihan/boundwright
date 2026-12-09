@@ -12,6 +12,7 @@ import type {
   Workpack,
 } from '../types';
 import { cleanModuleName, RELATION_KIND_HUMAN, splitDisplayTitle } from '../i18n/humanize';
+import { isEn, tx } from '../i18n/locale';
 import { humanText } from './copy';
 import {
   boundaryTouchesModule,
@@ -71,23 +72,23 @@ interface BriefContext {
 
 function moduleName(ir: StatechartIR, moduleId: string): string {
   const m = ir.modules.find((x) => x.id === moduleId);
-  return m ? cleanModuleName(m) : '未命名模块';
+  return m ? cleanModuleName(m) : tx('未命名模块', 'Unnamed module');
 }
 
 function stateName(sm: IrStateMachine, stateId: string | null): string {
-  if (!stateId) return '待查明去向';
+  if (!stateId) return tx('待查明去向', 'Unknown outcome');
   const st = sm.states.find((s) => s.id === stateId);
-  return st ? splitDisplayTitle(st.name).primary : '未命名状态';
+  return st ? splitDisplayTitle(st.name).primary : tx('未命名状态', 'Unnamed state');
 }
 
 function eventName(sm: IrStateMachine, tr: IrTransition): string {
   const ev = tr.eventId ? sm.events.find((e) => e.id === tr.eventId) : undefined;
-  return ev?.name || (tr.entry ? '初始进入' : '后续动作');
+  return ev?.name || (tr.entry ? tx('初始进入', 'Initial entry') : tx('后续动作', 'Next action'));
 }
 
 function joinNames(names: string[]): string {
   const uniq = Array.from(new Set(names.filter(Boolean)));
-  return uniq.length ? uniq.join('、') : '';
+  return uniq.length ? uniq.join(tx('、', ', ')) : '';
 }
 
 function uniq<T>(items: T[]): T[] {
@@ -100,19 +101,62 @@ function activityFor(ctx: BriefContext, moduleIds: string[]): Brief['activity'] 
     title: humanText(wp.title, 40) || wp.name,
     stageLabel: STAGE_LABEL[wp.stage],
   }));
-  return { items, emptyText: NO_ACTIVITY_TEXT };
+  return { items, emptyText: tx(NO_ACTIVITY_TEXT, 'No active workpacks') };
 }
 
 function hardeningFor(ctx: BriefContext, moduleId: string | null): Brief['hardening'] {
   if (!moduleId) {
-    return { level: 'blackbox', label: '黑盒保护', scope: '暂不改动，作为保护边界防止被误伤', moduleName: '' };
+    return {
+      level: 'blackbox',
+      label: tx('黑盒保护', 'Black-Box Protected'),
+      scope: tx('暂不改动，作为保护边界防止被误伤', 'Protected as a read-only boundary to prevent accidental edits.'),
+      moduleName: '',
+    };
+  }
+  const groupRepo = ctx.workbench?.groupOverview?.repos.find((r) => r.id === moduleId);
+  if (groupRepo) {
+    return groupRepo.hasBlueprint
+      ? {
+          level: 'locked',
+          label:
+            groupRepo.moduleCount > 0
+              ? tx(`已建图 · ${groupRepo.moduleCount} 模块`, `Mapped · ${groupRepo.moduleCount} ${groupRepo.moduleCount === 1 ? 'module' : 'modules'}`)
+              : tx('已建图', 'Mapped'),
+          scope: tx(
+            '该子仓已生成独立蓝图，点击「进入仓库蓝图」可直接切换查看',
+            'This sub-repo has its own blueprint. Click "Open Repo Blueprint" to inspect it.',
+          ),
+          moduleName: groupRepo.name,
+        }
+      : {
+          level: 'blackbox',
+          label: tx('待建图', 'Not Mapped'),
+          scope: tx(
+            '该子仓尚未生成蓝图，可在上方批量范围中勾选或进入该仓扫描',
+            'This sub-repo has no blueprint yet. Select it in the batch scope above or open it to scan.',
+          ),
+          moduleName: groupRepo.name,
+        };
+  }
+  if (ctx.ir.model.modelId === 'uninitialized-bootstrap') {
+    return {
+      level: 'blackbox',
+      label: tx('待建图', 'Not Mapped'),
+      scope: tx(
+        '当前仓库尚未生成蓝图快照，勾选扫描范围即可批量生成首份蓝图',
+        'No blueprint snapshot yet. Select modules to scan and generate your first blueprint.',
+      ),
+      moduleName: moduleName(ctx.ir, moduleId),
+    };
   }
   return { ...moduleHardening(ctx.ir, moduleId, ctx.workbench), moduleName: moduleName(ctx.ir, moduleId) };
 }
 
 function transitionTarget(sm: IrStateMachine, tr: IrTransition): string {
-  if (tr.kind === 'forbidden') return '直接拒绝';
-  return tr.toStateId ? `进入「${stateName(sm, tr.toStateId)}」` : '去向待查明';
+  if (tr.kind === 'forbidden') return tx('直接拒绝', 'is rejected');
+  return tr.toStateId
+    ? tx(`进入「${stateName(sm, tr.toStateId)}」`, `transitions to "${stateName(sm, tr.toStateId)}"`)
+    : tx('去向待查明', 'has an unknown outcome');
 }
 
 /** 单条流转的问题描述（只在偏差 / 待确认时返回）。 */
@@ -121,10 +165,10 @@ function transitionIssueLine(sm: IrStateMachine, tr: IrTransition): string | nul
   const from = stateName(sm, tr.fromStateId);
   const ev = eventName(sm, tr);
   if (h === 'drift') {
-    const why = humanText(tr.conformance?.reason || tr.reasons[0] || '', 40) || '走出了偏离业务预期的路径';
-    return `「${from}」收到「${ev}」${transitionTarget(sm, tr)}：${why}`;
+    const why = humanText(tr.conformance?.reason || tr.reasons[0] || '', 40) || tx('走出了偏离业务预期的路径', 'diverges from confirmed business intent');
+    return tx(`「${from}」收到「${ev}」${transitionTarget(sm, tr)}：${why}`, `"${from}" on "${ev}" ${transitionTarget(sm, tr)}: ${why}`);
   }
-  if (h === 'pending') return `「${from}」收到「${ev}」后的去向待确认`;
+  if (h === 'pending') return tx(`「${from}」收到「${ev}」后的去向待确认`, `Outcome after "${from}" receives "${ev}" is unconfirmed`);
   return null;
 }
 
@@ -140,10 +184,10 @@ function machineIssueLines(sm: IrStateMachine): string[] {
     if (line) lines.push(line);
   });
   sm.verification.violations.forEach((v) => {
-    lines.push(`未满足前置规则即可进入「${stateName(sm, v.targetStateId)}」`);
+    lines.push(tx(`未满足前置规则即可进入「${stateName(sm, v.targetStateId)}」`, `Can enter "${stateName(sm, v.targetStateId)}" without meeting preconditions`));
   });
   sm.verification.deadlocks.forEach((d) => {
-    lines.push(`进入「${stateName(sm, d.stateId)}」后缺少离开路径`);
+    lines.push(tx(`进入「${stateName(sm, d.stateId)}」后缺少离开路径`, `No exit transition after entering "${stateName(sm, d.stateId)}"`));
   });
   return lines;
 }
@@ -152,13 +196,13 @@ function boundaryIssueLine(ir: StatechartIR, b: IrBoundary, selfId?: string): st
   const h = healthOfBoundary(b);
   if (h !== 'drift' && h !== 'pending') return null;
   const others = b.moduleIds.filter((m) => m !== selfId);
-  const otherName = others.length ? joinNames(others.map((m) => moduleName(ir, m))) : '外部模块';
-  const rel = RELATION_KIND_HUMAN[b.relationKind] || '协作';
+  const otherName = others.length ? joinNames(others.map((m) => moduleName(ir, m))) : tx('外部模块', 'external module');
+  const rel = RELATION_KIND_HUMAN[b.relationKind] || tx('协作', 'interaction');
   if (h === 'drift') {
     const why = humanText(b.reasons[0] || '', 36);
-    return `与「${otherName}」之间的${rel}越界${why ? `：${why}` : ''}`;
+    return tx(`与「${otherName}」之间的${rel}越界${why ? `：${why}` : ''}`, `${rel} violation with "${otherName}"${why ? `: ${why}` : ''}`);
   }
-  return `与「${otherName}」之间的${rel}约定待确认`;
+  return tx(`与「${otherName}」之间的${rel}约定待确认`, `${rel} contract with "${otherName}" pending confirmation`);
 }
 
 function draftsForModule(ctx: BriefContext, moduleId: string, drift: number, pending: number, hardening: HardeningInfo): WorkpackDraft[] {
@@ -166,25 +210,25 @@ function draftsForModule(ctx: BriefContext, moduleId: string, drift: number, pen
   const drafts: WorkpackDraft[] = [];
   if (drift > 0 || pending > 0) {
     drafts.push({
-      title: drift > 0 ? `修复「${name}」的流转偏差` : `厘清「${name}」的待确认项`,
+      title: drift > 0 ? tx(`修复「${name}」的流转偏差`, `Fix transition drift in "${name}"`) : tx(`厘清「${name}」的待确认项`, `Clarify pending items in "${name}"`),
       kind: 'fix',
-      origin: { moduleIds: [moduleId], refs: [], summary: `${name}：${formatHealthCounts({ drift, pending, plan: 0 })}` },
-      actionLabel: '转为修复工作包',
+      origin: { moduleIds: [moduleId], refs: [], summary: tx(`${name}：${formatHealthCounts({ drift, pending, plan: 0 })}`, `${name}: ${formatHealthCounts({ drift, pending, plan: 0 })}`) },
+      actionLabel: tx('转为修复工作包', 'Create Fix Workpack'),
     });
   }
   if (hardening.level !== 'locked') {
     drafts.push({
-      title: `固化「${name}」的业务规则`,
+      title: tx(`固化「${name}」的业务规则`, `Harden business rules in "${name}"`),
       kind: 'harden',
-      origin: { moduleIds: [moduleId], refs: [], summary: `${name} 当前为「${hardening.label}」，补齐测试锁定规则` },
-      actionLabel: '发起模块硬化',
+      origin: { moduleIds: [moduleId], refs: [], summary: tx(`${name} 当前为「${hardening.label}」，补齐测试锁定规则`, `${name} is currently "${hardening.label}"; add tests to lock its rules.`) },
+      actionLabel: tx('发起模块硬化', 'Harden Module'),
     });
   }
   drafts.push({
-    title: `「${name}」新功能`,
+    title: tx(`「${name}」新功能`, `New feature in "${name}"`),
     kind: 'feature',
-    origin: { moduleIds: [moduleId], refs: [], summary: `在 ${name} 内新增功能` },
-    actionLabel: '发起新功能',
+    origin: { moduleIds: [moduleId], refs: [], summary: tx(`在 ${name} 内新增功能`, `Add new feature in ${name}`) },
+    actionLabel: tx('发起新功能', 'New Feature'),
   });
   return drafts;
 }
@@ -211,9 +255,9 @@ function moduleBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: 'mo
   const objects = joinNames(
     (ir.sharedObjects || []).filter((o) => o.moduleIds.includes(mod.id)).map((o) => humanText(o.name, 20)),
   );
-  if (upstream) relations.push({ label: '上游', value: upstream });
-  if (downstream) relations.push({ label: '下游', value: downstream });
-  if (objects) relations.push({ label: '交接对象', value: objects });
+  if (upstream) relations.push({ label: tx('上游', 'Upstream'), value: upstream });
+  if (downstream) relations.push({ label: tx('下游', 'Downstream'), value: downstream });
+  if (objects) relations.push({ label: tx('交接对象', 'Shared objects'), value: objects });
 
   const machines = ir.stateMachines.filter((sm) => sm.moduleIds.includes(mod.id));
   const lines: string[] = [];
@@ -227,13 +271,35 @@ function moduleBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: 'mo
       (acc, sm) => acc + sm.matrix.reduce((a, row) => a + row.cells.filter((c) => c.result === 'UNHANDLED_GAP').length, 0),
       0,
     );
-    if (unhandled > 0) lines.push(`${unhandled} 种「状态 × 动作」组合尚未定义处理方式`);
+    if (unhandled > 0) {
+      lines.push(
+        isEn()
+          ? `${unhandled} "State × Action" ${unhandled === 1 ? 'combination is' : 'combinations are'} not yet defined`
+          : `${unhandled} 种「状态 × 动作」组合尚未定义处理方式`,
+      );
+    }
     const orphanCount = um?.orphanTodos.length || 0;
-    if (orphanCount > 0) lines.push(`${orphanCount} 处代码未挂靠已知需求，需要拍板`);
+    if (orphanCount > 0) {
+      lines.push(
+        isEn()
+          ? `${orphanCount} code ${orphanCount === 1 ? 'unit is' : 'units are'} not anchored to any known requirement and need review`
+          : `${orphanCount} 处代码未挂靠已知需求，需要拍板`,
+      );
+    }
   }
   if (!lines.length) {
-    lines.push(mod.ready ? '业务规则运行正常' : '暂未展开内部细节');
-    if (counts.plan > 0) lines.push(`另有 ${counts.plan} 项规划待实现`);
+    lines.push(
+      mod.ready
+        ? tx('业务规则运行正常', 'Business rules are healthy')
+        : tx('暂未展开内部细节', 'Internal details not yet expanded'),
+    );
+    if (counts.plan > 0) {
+      lines.push(
+        isEn()
+          ? `${counts.plan} planned ${counts.plan === 1 ? 'item' : 'items'} awaiting implementation`
+          : `另有 ${counts.plan} 项规划待实现`,
+      );
+    }
   }
   const hardening = hardeningFor(ctx, mod.id);
   const codePaths = uniq([
@@ -242,11 +308,11 @@ function moduleBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: 'mo
   ]);
   return {
     target,
-    kicker: '模块',
+    kicker: tx('模块', 'Module'),
     title: cleanModuleName(mod),
     health,
     healthLabel: HEALTH_LABEL[health],
-    position: { summary: humanText(um?.purpose || mod.purpose) || '职责待补充', relations },
+    position: { summary: humanText(um?.purpose || mod.purpose) || tx('职责待补充', 'Responsibility pending documentation'), relations },
     status: { tone: health, headline: formatHealthCounts(counts), lines: lines.slice(0, MAX_LINES) },
     hardening,
     activity: activityFor(ctx, [mod.id]),
@@ -268,56 +334,64 @@ function transitionBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind:
   const ev = eventName(sm, tr);
   const primaryModule = sm.moduleIds[0] || null;
   const claim = humanText(tr.claims[0]?.statement || '', 50);
-  const summary = `「${from}」收到「${ev}」后${transitionTarget(sm, tr)}`;
+  const summary = tx(`「${from}」收到「${ev}」后${transitionTarget(sm, tr)}`, `"${from}" on "${ev}" ${transitionTarget(sm, tr)}`);
   const lines: string[] = [];
   if (health === 'drift') {
-    lines.push(`触发：在「${from}」收到「${ev}」时`);
-    lines.push(`后果：${humanText(tr.conformance?.reason || tr.reasons[0] || '', 50) || '走出了偏离业务预期的路径'}`);
+    lines.push(tx(`触发：在「${from}」收到「${ev}」时`, `Trigger: when "${from}" receives "${ev}"`));
+    lines.push(
+      tx(
+        `后果：${humanText(tr.conformance?.reason || tr.reasons[0] || '', 50) || '走出了偏离业务预期的路径'}`,
+        `Impact: ${humanText(tr.conformance?.reason || tr.reasons[0] || '', 50) || 'diverges from confirmed business intent'}`,
+      ),
+    );
   } else if (health === 'pending') {
-    lines.push('该情况发生后的处理结果尚未查清，图中如实留白');
+    lines.push(tx('该情况发生后的处理结果尚未查清，图中如实留白', 'Outcome for this case is unverified and left explicitly open.'));
     tr.gaps.slice(0, 2).forEach((g) => {
       const t = humanText(g.reason, 50);
       if (t) lines.push(t);
     });
   } else if (health === 'plan') {
-    lines.push('已确认的目标设计，代码尚未实现');
+    lines.push(tx('已确认的目标设计，代码尚未实现', 'Confirmed target design not yet implemented in code.'));
   } else if (tr.kind === 'forbidden') {
-    lines.push('业务规则明确拒绝该操作');
+    lines.push(tx('业务规则明确拒绝该操作', 'Business rules explicitly forbid this action.'));
   } else {
-    lines.push('现状代码与业务预期一致');
+    lines.push(tx('现状代码与业务预期一致', 'Current code matches business intent.'));
   }
   tr.guards.forEach((g) => {
     const t = humanText(g.text, 40);
-    if (t && /[\u4e00-\u9fa5]/.test(t)) lines.push(`前置条件：${t}`);
+    if (t && (/[\u4e00-\u9fa5]/.test(t) || isEn())) lines.push(tx(`前置条件：${t}`, `Guard: ${t}`));
   });
   const refs = [`${sm.id}#${tr.id}`];
   const drafts: WorkpackDraft[] = [];
   if (health === 'drift' || health === 'pending') {
     drafts.push({
-      title: health === 'drift' ? `修复「${ev}」流转偏差` : `查明「${from}」收到「${ev}」后的去向`,
+      title:
+        health === 'drift'
+          ? tx(`修复「${ev}」流转偏差`, `Fix drift on "${ev}" transition`)
+          : tx(`查明「${from}」收到「${ev}」后的去向`, `Clarify outcome after "${from}" receives "${ev}"`),
       kind: 'fix',
-      origin: { moduleIds: [...sm.moduleIds], refs, summary: lines.find((l) => l.startsWith('后果')) || summary },
-      actionLabel: '转为修复工作包',
+      origin: { moduleIds: [...sm.moduleIds], refs, summary: lines.find((l) => l.startsWith('后果') || l.startsWith('Impact:')) || summary },
+      actionLabel: tx('转为修复工作包', 'Create Fix Workpack'),
     });
   } else if (health === 'plan') {
     drafts.push({
-      title: `实现「${ev}」流转`,
+      title: tx(`实现「${ev}」流转`, `Implement "${ev}" transition`),
       kind: 'feature',
       origin: { moduleIds: [...sm.moduleIds], refs, summary },
-      actionLabel: '发起新功能',
+      actionLabel: tx('发起新功能', 'New Feature'),
     });
   }
   return {
     target,
-    kicker: '流转',
+    kicker: tx('流转', 'Transition'),
     title: ev,
     health,
     healthLabel: HEALTH_LABEL[health],
     position: {
       summary: claim || summary,
       relations: [
-        ...(claim ? [{ label: '流转', value: summary }] : []),
-        { label: '所属流程', value: humanText(sm.name, 30) || '业务流程' },
+        ...(claim ? [{ label: tx('流转', 'Transition'), value: summary }] : []),
+        { label: tx('所属流程', 'Workflow'), value: humanText(sm.name, 30) || tx('业务流程', 'Business flow') },
       ],
     },
     status: { tone: health, headline: HEALTH_LABEL[health], lines: lines.slice(0, MAX_LINES) },
@@ -339,14 +413,14 @@ function stateBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: 'sta
   const st = sm.states.find((s) => s.id === target.stateId);
   if (!st && !isGap) return null;
   const primaryModule = sm.moduleIds[0] || null;
-  const name = isGap ? '待查明去向' : stateName(sm, target.stateId);
+  const name = isGap ? tx('待查明去向', 'Unknown outcome') : stateName(sm, target.stateId);
   const out = isGap
     ? sm.transitions.filter((t) => `gap:${t.id}` === target.stateId)
     : sm.transitions.filter((t) => t.fromStateId === target.stateId && !t.entry);
   const issues = out.map((t) => transitionIssueLine(sm, t)).filter((x): x is string => Boolean(x));
   sm.verification.deadlocks
     .filter((d) => d.stateId === target.stateId)
-    .forEach(() => issues.push(`进入「${name}」后缺少离开路径`));
+    .forEach(() => issues.push(tx(`进入「${name}」后缺少离开路径`, `No exit transition after entering "${name}"`)));
   const healths = out.map(healthOfTransition);
   const health: HealthStatus =
     issues.length && (healths.includes('drift') || sm.verification.deadlocks.some((d) => d.stateId === target.stateId))
@@ -356,18 +430,24 @@ function stateBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: 'sta
         : 'ok';
   const lines = issues.length
     ? issues
-    : [st?.kind === 'terminal' ? '流程在此结束，不再向后流转' : `可执行 ${out.length} 种动作，处理方式均已定义`];
+    : [
+        st?.kind === 'terminal'
+          ? tx('流程在此结束，不再向后流转', 'Terminal state — workflow ends here.')
+          : tx(`可执行 ${out.length} 种动作，处理方式均已定义`, `${out.length} ${out.length === 1 ? 'action' : 'actions'} available, all handled.`),
+      ];
   const parent = st?.parentStateId ? stateName(sm, st.parentStateId) : '';
   const codePaths = uniq(out.flatMap(codePathsOfTransition));
   return {
     target,
-    kicker: '状态',
+    kicker: tx('状态', 'State'),
     title: name,
     health,
     healthLabel: HEALTH_LABEL[health],
     position: {
-      summary: isGap ? '该分支之后的处理结果尚未查清' : `「${humanText(sm.name, 30) || '业务流程'}」中的一个阶段`,
-      relations: parent ? [{ label: '所在阶段组', value: parent }] : [],
+      summary: isGap
+        ? tx('该分支之后的处理结果尚未查清', 'Outcome after this branch is not yet verified.')
+        : tx(`「${humanText(sm.name, 30) || '业务流程'}」中的一个阶段`, `A stage in "${humanText(sm.name, 30) || 'Business flow'}"`),
+      relations: parent ? [{ label: tx('所在阶段组', 'Parent stage'), value: parent }] : [],
     },
     status: { tone: health, headline: HEALTH_LABEL[health], lines: lines.slice(0, MAX_LINES) },
     hardening: hardeningFor(ctx, primaryModule),
@@ -380,10 +460,10 @@ function stateBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: 'sta
       health === 'drift' || health === 'pending'
         ? [
             {
-              title: `修复「${name}」阶段的流转问题`,
+              title: tx(`修复「${name}」阶段的流转问题`, `Fix transition issues in "${name}"`),
               kind: 'fix',
               origin: { moduleIds: [...sm.moduleIds], refs: [`${sm.id}:${target.stateId}`], summary: lines[0] },
-              actionLabel: '转为修复工作包',
+              actionLabel: tx('转为修复工作包', 'Create Fix Workpack'),
             },
           ]
         : [],
@@ -399,16 +479,16 @@ function boundaryBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: '
   const toIds = b.toModuleIds?.length ? b.toModuleIds : b.moduleIds.slice(1);
   const fromName = joinNames(fromIds.map((m) => moduleName(ir, m))) || humanText(b.fromName, 20);
   const toName = joinNames(toIds.map((m) => moduleName(ir, m))) || humanText(b.toName, 20);
-  const rel = RELATION_KIND_HUMAN[b.relationKind] || '协作';
+  const rel = RELATION_KIND_HUMAN[b.relationKind] || tx('协作', 'interaction');
   const lines: string[] = [];
   if (health === 'drift') {
-    lines.push(`越界：${humanText(b.reasons[0] || '', 50) || '存在未约定的跨模块直接访问'}`);
+    lines.push(tx(`越界：${humanText(b.reasons[0] || '', 50) || '存在未约定的跨模块直接访问'}`, `Violation: ${humanText(b.reasons[0] || '', 50) || 'uncontracted cross-module access'}`));
   } else if (health === 'pending') {
-    lines.push('双方的交接约定尚未查清');
+    lines.push(tx('双方的交接约定尚未查清', 'Handoff contract between these modules is not yet verified.'));
   } else if (health === 'plan') {
-    lines.push('交接约定已确认，代码尚未实现');
+    lines.push(tx('交接约定已确认，代码尚未实现', 'Handoff contract confirmed; implementation pending.'));
   } else {
-    lines.push('双方交接符合约定');
+    lines.push(tx('双方交接符合约定', 'Cross-module handoff matches contract.'));
   }
   b.claims.slice(0, 2).forEach((c) => {
     const t = humanText(c.statement, 50);
@@ -417,12 +497,12 @@ function boundaryBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: '
   const primary = fromIds[0] || b.moduleIds[0] || null;
   return {
     target,
-    kicker: '跨模块交接',
+    kicker: tx('跨模块交接', 'Cross-Module Handoff'),
     title: `${fromName} → ${toName}`,
     health,
     healthLabel: HEALTH_LABEL[health],
     position: {
-      summary: `${fromName}与${toName}之间的${rel}`,
+      summary: tx(`${fromName}与${toName}之间的${rel}`, `${rel} between ${fromName} and ${toName}`),
       relations: b.roles
         .slice(0, 3)
         .map((r) => ({ label: moduleName(ir, r.moduleId), value: humanText(r.role, 36) }))
@@ -439,10 +519,10 @@ function boundaryBrief(ctx: BriefContext, target: Extract<BriefTarget, { kind: '
       health === 'drift' || health === 'pending'
         ? [
             {
-              title: `修复「${fromName}」与「${toName}」的${rel}越界`,
+              title: tx(`修复「${fromName}」与「${toName}」的${rel}越界`, `Fix ${rel} violation between "${fromName}" and "${toName}"`),
               kind: 'fix',
               origin: { moduleIds: [...b.moduleIds], refs: [`${b.kind}:${b.id}`], summary: lines[0] },
-              actionLabel: '转为修复工作包',
+              actionLabel: tx('转为修复工作包', 'Create Fix Workpack'),
             },
           ]
         : [],

@@ -1,13 +1,13 @@
 ---
 name: bw-workpack
-description: 根据验收目标在当前项目创建 Boundwright（筑界）工作包，并为工作包生成有含义的英文标识。用户说「帮我创建一个工作包」「建个工作包」或直接调用 $bw-workpack／/bw-workpack 时使用。Use when the user asks to create a Boundwright workpack ("create a workpack for me", "start a workpack") or invokes $bw-workpack / /bw-workpack directly; determines the kind from the acceptance goal and assigns a meaningful English kebab-case identifier.
+description: 根据验收目标在当前项目创建 Boundwright工作包，并为工作包生成有含义的英文标识。用户说「帮我创建一个工作包」「建个工作包」或直接调用 $bw-workpack／/bw-workpack 时使用。Use when the user asks to create a Boundwright workpack ("create a workpack for me", "start a workpack") or invokes $bw-workpack / /bw-workpack directly; determines the kind from the acceptance goal and assigns a meaningful English kebab-case identifier.
 ---
 
 > 中文 | [English](SKILL.en.md)
 >
 > **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
-# 创建筑界工作包
+# 创建Boundwright工作包
 
 自然语言请求「帮我创建一个工作包，修复订单重复提交」和直接调用 `/bw-workpack 修复订单重复提交` 进入同一流程。只收到调用或创建请求、还没有目标时，问「你想改什么？」。
 

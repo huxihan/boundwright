@@ -1,8 +1,7 @@
-中文 | [English](README.en.md)
-
 <div align="center">
   <img src="assets/logo.svg" alt="boundwright logo" width="88" height="88" />
   <h1>boundwright</h1>
+  <p><strong>中文</strong> | <a href="README.en.md">English</a></p>
   <p><strong>Bound right before AI writes.</strong></p>
   <p>
     让 Vibe Coding 快而不乱 —— 防止项目随 AI 快速扩展而失控的零依赖工程治理底座<br/>
@@ -218,7 +217,8 @@ flowchart LR
 
 | 类别 | 命令 | 核心作用 |
 | --- | --- | --- |
-| **自举与体检** | `bw bootstrap [--workspace .] [--auto-host] [--serve]` | 检测可选组件、登记工作区、挂载工作区技能并按需启动服务；用 `--install-plugin` 安装 Antigravity 原生插件 |
+| **自举与体检** | `bw bootstrap [--workspace .] [--group] [--auto-host] [--serve]` | 检测可选组件、登记工作区并按需启动服务；多子仓父目录加 `--group` 初始化项目组并逐子仓独立挂载；用 `--install-plugin` 安装 Antigravity 原生插件 |
+| **多仓协同联邦** | `bw group show\|init\|join` / `bw peer list\|publish\|link\|remove` | 双模编组关联仓库（`.boundwright-group.json` 与全局注册表）；在 `.boundwright/peers.json` 维护跨仓契约引用并驱动 L0 双向跳转 |
 | **自举与体检** | `bw doctor` / `bw status [--json]` | 检查 Python、沙箱 Git、模板与适配器健康度；精确判定工作区阶段、源码漂移与唯一推荐下一步 |
 | **破冰与靶场** | `bw playground --output <dir>` / `bw quickstart --focus <dir>` | 在空目录初始化迷你存量靶场（严格拒绝非空目录）；锁定单业务目录破冰并隔离外围为 `L0` 黑盒 |
 | **操作台与导出** | `bw serve [--daemon\|--stop\|--sync-branch]` | 启动或幂等复用本机 `127.0.0.1` 零依赖 HTTP+SSE 实时操作台服务，支持多工作区切换与分支同步 |

@@ -17,6 +17,7 @@ import type {
   StatechartIR,
   WorkbenchPayload,
 } from '../types';
+import { isEn, tx } from '../i18n/locale';
 
 export type HardeningLevel = 'blackbox' | 'clarified' | 'locked';
 
@@ -32,21 +33,21 @@ export interface HardeningInfo {
 }
 
 export const HARDENING_LABEL: Record<HardeningLevel, string> = {
-  blackbox: '黑盒保护',
-  clarified: '规则已理清',
-  locked: '测试已固化',
+  get blackbox() { return tx('黑盒保护', 'Black-Box Protected'); },
+  get clarified() { return tx('规则已理清', 'Rules Clarified'); },
+  get locked() { return tx('测试已固化', 'Locked by Tests'); },
 };
 
 export const HARDENING_SCOPE: Record<HardeningLevel, string> = {
-  blackbox: '暂不改动，作为保护边界防止被误伤',
-  clarified: '可在本模块范围内改动，建议先补测试锁定规则',
-  locked: '改动须让已固化的测试保持通过，越界写入会被拦截',
+  get blackbox() { return tx('暂不改动，作为保护边界防止被误伤', 'Protected as a read-only boundary to prevent accidental edits.'); },
+  get clarified() { return tx('可在本模块范围内改动，建议先补测试锁定规则', 'Editable within this module; adding tests first is recommended to lock rules.'); },
+  get locked() { return tx('改动须让已固化的测试保持通过，越界写入会被拦截', 'Changes must keep locked tests passing; out-of-bounds writes are blocked.'); },
 };
 
 export const SHELL_RISK_SCOPE: Record<Exclude<ShellVerificationStatus, 'verified' | 'not-required'>, string> = {
-  unverified: '核心逻辑单测已通过，但跨模块契约或外部环境验证尚未实跑，真实联调仍需留意边界',
-  'blocked-by-env': '核心逻辑单测已通过，但跨模块契约或外部环境验证因缺少外部依赖暂未实跑，真实联调仍需留意边界',
-  stale: '核心逻辑单测已通过，但跨模块契约或外部环境验证尚未随最新改动重跑，真实联调仍需留意边界',
+  get unverified() { return tx('核心逻辑单测已通过，但跨模块契约或外部环境验证尚未实跑，真实联调仍需留意边界', 'Core logic unit tests pass, but cross-module contract or external shell checks have not run yet — watch boundaries during live integration.'); },
+  get 'blocked-by-env'() { return tx('核心逻辑单测已通过，但跨模块契约或外部环境验证因缺少外部依赖暂未实跑，真实联调仍需留意边界', 'Core logic unit tests pass, but cross-module contract or external shell checks are blocked by missing external dependencies — watch boundaries during live integration.'); },
+  get stale() { return tx('核心逻辑单测已通过，但跨模块契约或外部环境验证尚未随最新改动重跑，真实联调仍需留意边界', 'Core logic unit tests pass, but cross-module contract or external shell checks are stale and need re-running after recent edits.'); },
 };
 
 const BLACKBOX_MODES = new Set([
@@ -87,7 +88,9 @@ export function deriveHardening(
 
 export function formatGuardCountNote(count: number | null | undefined): string | undefined {
   if (!count || count <= 0) return undefined;
-  return `已沉淀 ${count} 条历史回归防线，改动关联文件时自动复查`;
+  return isEn()
+    ? `${count} regression ${count === 1 ? 'guard' : 'guards'} active — automatically re-checked when linked files change.`
+    : `已沉淀 ${count} 条历史回归防线，改动关联文件时自动复查`;
 }
 
 export function hardeningInfo(

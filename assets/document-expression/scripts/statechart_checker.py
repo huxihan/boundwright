@@ -5,6 +5,7 @@
 import argparse
 import copy
 import json
+import os
 import re
 import sys
 from collections import deque
@@ -1467,7 +1468,128 @@ def build_rationale(model, ir, module_projections, *, groups=None):
             driftCount=sum(len(m['implementation']['designDrift']) for m in modules)))
 
 
-def build_ir(model, *, module_ids=None, decisions=(), groups=None):
+_PEER_ALIAS_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$')
+
+
+def _validate_m4_peer_alias(value, label):
+    clean = str(value or '').strip()
+    if not _PEER_ALIAS_RE.fullmatch(clean):
+        raise ModelError(f'{label}: 跨仓逻辑别名格式非法 ({value!r})，禁止写入路径或特殊字符')
+    return clean
+
+
+def _validate_m4_peer_rel_path(value, *, allow_parent, label):
+    if not isinstance(value, str) or not value.strip():
+        raise ModelError(f'{label}: 路径必须为非空相对路径字符串')
+    clean = value.strip()
+    if (
+        clean.startswith('~')
+        or os.path.isabs(clean)
+        or re.match(r'^[A-Za-z]:', clean)
+        or clean.startswith('\\\\')
+    ):
+        raise ModelError(f'{label}: 禁止使用本机绝对路径、~ 或盘符路径 ({value!r})')
+    posix_str = clean.replace('\\', '/')
+    if posix_str.startswith('/'):
+        raise ModelError(f'{label}: 必须使用相对路径 ({value!r})')
+    parts = [p for p in posix_str.split('/') if p not in ('', '.')]
+    if not parts:
+        raise ModelError(f'{label}: 相对路径不能为空 ({value!r})')
+    if not allow_parent and '..' in parts:
+        raise ModelError(f'{label}: 仓内契约路径禁止使用 .. 越出仓库根目录 ({value!r})')
+    return '/'.join(parts)
+
+
+def build_external_boundaries(peers, valid_module_ids):
+    """将可选跨仓对端配置（peers.json）确定性投影为 externalBoundaries，不混入规划需求且不执行任何跨仓 IO。"""
+    if not isinstance(peers, dict) or peers.get('contractVersion') != '1.0':
+        raise ModelError('peers: 不支持的契约版本；第四模块只接受 contractVersion="1.0"')
+    raw_repo_map = peers.get('repoMap')
+    if raw_repo_map is not None:
+        if not isinstance(raw_repo_map, dict):
+            raise ModelError('peers.repoMap: 必须为对象')
+        seen_map_aliases = set()
+        for k, v in raw_repo_map.items():
+            if not isinstance(k, str):
+                raise ModelError('peers.repoMap: 别名键必须为字符串')
+            alias = _validate_m4_peer_alias(k, 'peers.repoMap')
+            if alias in seen_map_aliases:
+                raise ModelError(f'peers.repoMap: 存在重复别名 {alias}')
+            seen_map_aliases.add(alias)
+            _validate_m4_peer_rel_path(v, allow_parent=True, label=f'peers.repoMap[{alias}]')
+
+    raw_pubs = peers.get('publishedContracts')
+    if raw_pubs is not None and not isinstance(raw_pubs, list):
+        raise ModelError('peers.publishedContracts: 必须为数组')
+    raw_links = peers.get('peerLinks')
+    if raw_links is not None and not isinstance(raw_links, list):
+        raise ModelError('peers.peerLinks: 必须为数组')
+
+    out = []
+    seen_cids = set()
+    for c in raw_pubs or ():
+        if not isinstance(c, dict) or not str(c.get('contractId') or '').strip() or not str(c.get('moduleId') or '').strip():
+            raise ModelError('peers.publishedContracts: 缺少 contractId 或 moduleId')
+        cid_str = str(c['contractId']).strip()
+        if cid_str in seen_cids:
+            raise ModelError(f'peers.publishedContracts: 存在重复 contractId {cid_str}')
+        seen_cids.add(cid_str)
+        mid = str(c['moduleId']).strip()
+        if mid not in valid_module_ids:
+            raise ModelError(f'peers.publishedContracts: 引用了未知的本仓模块 {mid}')
+        raw_cpaths = c.get('paths')
+        if raw_cpaths is not None and not isinstance(raw_cpaths, list):
+            raise ModelError(f'peers.publishedContracts[{cid_str}].paths: 必须为数组')
+        clean_paths = [
+            _validate_m4_peer_rel_path(p, allow_parent=False, label=f'peers.publishedContracts[{cid_str}].paths')
+            for p in (raw_cpaths or ())
+        ]
+        out.append(dict(
+            id=f'pub:{cid_str}',
+            direction='publishes',
+            localModuleId=mid,
+            contractId=cid_str,
+            kind=str(c.get('kind') or 'http-api'),
+            title=str(c.get('title') or cid_str),
+            peerRef=None,
+            status='PUBLISHED',
+            paths=clean_paths,
+        ))
+    seen_lids = set()
+    for lk in raw_links or ():
+        if not isinstance(lk, dict) or not isinstance(lk.get('peerRef'), dict):
+            raise ModelError('peers.peerLinks: 条目缺少 peerRef 对象')
+        mid = str(lk.get('localModuleId') or '').strip()
+        if mid not in valid_module_ids:
+            raise ModelError(f'peers.peerLinks: 引用了未知的本仓模块 {mid}')
+        pref = lk['peerRef']
+        repo = _validate_m4_peer_alias(pref.get('repo'), 'peers.peerLinks.peerRef.repo')
+        pmod = str(pref.get('moduleId') or '').strip()
+        if not pmod:
+            raise ModelError('peers.peerLinks.peerRef: 缺少 moduleId')
+        cid = str(pref['contractId']).strip() if pref.get('contractId') else None
+        lid = str(lk.get('linkId') or '').strip() or f'peer:{mid}:{repo}:{pmod}'
+        if lid in seen_lids:
+            raise ModelError(f'peers.peerLinks: 存在重复 linkId {lid}')
+        seen_lids.add(lid)
+        clean_ref = dict(repo=repo, moduleId=pmod)
+        if cid:
+            clean_ref['contractId'] = cid
+        out.append(dict(
+            id=lid,
+            direction='consumes',
+            localModuleId=mid,
+            contractId=cid,
+            kind=str(lk.get('kind') or 'external-contract'),
+            title=str(lk.get('title') or cid or f'{repo}:{pmod}'),
+            peerRef=clean_ref,
+            status=str(lk.get('status') or 'DECLARED'),
+            paths=[],
+        ))
+    return out
+
+
+def build_ir(model, *, module_ids=None, decisions=(), groups=None, peers=None):
     """从模型确定性生成 statechart-ir：四态诊断、完备性矩阵、Mini-TLC 结果、L0 边界与治理处方/挡位。
 
     `groups` 为蓝图配置的阅读分组，仅在模型没有阶段元素时作为主干阶段的展示回退顺序。
@@ -1513,6 +1635,8 @@ def build_ir(model, *, module_ids=None, decisions=(), groups=None):
     ir['understanding'] = build_understanding(model, ir, groups=groups)
     from governance_planner import plan
     ir['governance'] = plan(ir, proj, decisions)
+    if peers is not None:
+        ir['externalBoundaries'] = build_external_boundaries(peers, {m['id'] for m in modules})
     return ir
 
 

@@ -175,6 +175,7 @@ MODULE_OWNERSHIP = {
             'ui/inspector/src/components/WorkbenchShell.tsx',
             'ui/inspector/src/components/WorkboardView.tsx',
             'ui/inspector/src/i18n/humanize.ts',
+            'ui/inspector/src/i18n/locale.ts',
             'ui/inspector/src/layout/elkLayout.ts',
             'ui/inspector/src/presentation/brief.ts',
             'ui/inspector/src/presentation/copy.ts',
@@ -222,6 +223,7 @@ MODULE_OWNERSHIP = {
             'boundwright/__init__.py',
             'boundwright/__main__.py',
             'boundwright/paths.py',
+            'boundwright/federation_kernel.py',
             'boundwright/workspace_status.py',
             'boundwright/cli.py',
             'boundwright/installer.py',
@@ -1720,7 +1722,7 @@ def build_all(workspace: Path, *, run_tests: bool = True, mount_skill: bool = Tr
     bp_config = dict(
         contractVersion='1.0',
         id='boundwright-self-bootstrap-blueprint',
-        title='Boundwright（筑界）自举架构与核心状态协议蓝图',
+        title='Boundwright自举架构与核心状态协议蓝图',
         audience='项目维护者、贡献者与独立 AI 审阅代理',
         readerGoals=[
             '核对顶层分发入口、模块 1–5、ui/inspector 与 issue-feedback 的单向公开交接边界',

@@ -113,7 +113,42 @@ def rationale_section(rationale, module_paths):
     return lines
 
 
-def generate(model, config, readiness, decisions=()):
+def external_boundaries_section(ext_boundaries, module_paths, ir_modules):
+    """index.md 可选跨仓外部契约边界表（仅在提供 peers 输入时输出，保持既有单仓包逐字节零变化）。"""
+    lines = [
+        '## L0 跨仓外部契约边界（Multi-Repo External Contracts）',
+        '',
+        '| 方向 | 本仓模块 | 契约 / 链接标识 | 对端目标 | 类型与状态 | 说明 |',
+        '| --- | --- | --- | --- | --- | --- |',
+    ]
+    if not ext_boundaries:
+        lines.append('| `—` | `—` | `—` | 无外部跨仓绑定 | `NONE` | 已提供 peers 配置但尚未登记跨仓条目 |')
+        lines.append('')
+        return lines
+    for item in ext_boundaries:
+        mid = item['localModuleId']
+        m_name = ir_modules[mid]['name'] if mid in ir_modules else mid
+        mod_cell = f"[{esc(m_name)} (`{esc(mid)}`)]({module_paths[mid]})" if mid in module_paths else f"`{esc(mid)}`"
+        direction_label = '对外公开（publishes）' if item['direction'] == 'publishes' else '跨仓消费（consumes）'
+        pref = item.get('peerRef')
+        if isinstance(pref, dict):
+            target = f"`{esc(pref['repo'])}:{esc(pref['moduleId'])}" + (
+                f"#{esc(pref['contractId'])}`" if pref.get('contractId') else '`'
+            )
+        else:
+            target = '（供关联下游仓引用）'
+        id_cell = f"`{esc(item.get('contractId') or item['id'])}`"
+        paths_note = '、'.join(f"`{esc(p)}`" for p in item.get('paths') or ())
+        desc = esc(item['title']) + (f' · 入口：{paths_note}' if paths_note else '')
+        lines.append(
+            f"| {direction_label} | {mod_cell} | {id_cell} | {target} | "
+            f"`{esc(item['kind'])}` · `{esc(item['status'])}` | {desc} |"
+        )
+    lines.append('')
+    return lines
+
+
+def generate(model, config, readiness, decisions=(), *, peers=None):
     require_contract(model)
     errors = check_config(config, model)
     if errors:
@@ -132,7 +167,7 @@ def generate(model, config, readiness, decisions=()):
     allowed = {r for item in eligible for r in item['includedRefs']} | {ref(m) for m in modules}
     objects = index(model)
 
-    ir = build_ir(model, module_ids=sorted(ready_modules), decisions=decisions, groups=config['groups'])
+    ir = build_ir(model, module_ids=sorted(ready_modules), decisions=decisions, groups=config['groups'], peers=peers)
     ir_modules = {m['id']: m for m in ir['modules']}
     ir_machines = {sm['id']: sm for sm in ir['stateMachines']}
     ir_gov_modules = {g['moduleId']: g for g in ir['governance']['modules']}
@@ -144,9 +179,13 @@ def generate(model, config, readiness, decisions=()):
         'decisions.json': encode(decisions),
         'statechart-ir.json': encode(ir),
     }
+    delivery_seed = digest(model) + digest(config) + digest(readiness) + digest(decisions)
+    if peers is not None:
+        files['peers.json'] = encode(peers)
+        delivery_seed += digest(peers)
     manifest = dict(
         contractVersion='1.0',
-        deliveryId='delivery-' + filename(digest(model) + digest(config) + digest(readiness) + digest(decisions)),
+        deliveryId='delivery-' + filename(delivery_seed),
         model=binding(model),
         configId=config['id'],
         readinessIds=[r['id'] for r in readiness],
@@ -158,6 +197,8 @@ def generate(model, config, readiness, decisions=()):
         checks={k: dict(status='not-run', source='', reason='尚未执行该层检查')
                 for k in ('mechanical', 'rendering', 'semantic', 'reader')},
     )
+    if peers is not None:
+        manifest['peers'] = dict(path='peers.json', digest=digest(files['peers.json']))
 
     module_paths = {m['id']: f'modules/{slug(m["id"])}/blueprint.md' for m in modules}
     cross_relations = [
@@ -262,6 +303,8 @@ def generate(model, config, readiness, decisions=()):
     else:
         l0.append('| `[VERIFIED]` | 无跨模块边 | 单模块独立范围 | 已对齐 | 当前范围无跨模块调用或共享写入 |')
     l0.append('')
+    if peers is not None:
+        l0 += external_boundaries_section(ir.get('externalBoundaries') or (), module_paths, ir_modules)
 
     add_page('index.md', 'L0', f"{config['title']} · {model['project']['name']}", [m['id'] for m in modules], l0_refs, '\n'.join(l0))
     register_diagram('boundary-map', 'boundary-map', [m['id'] for m in modules], b_mmd_path, b_svg_path, 'index.md', l0_refs)
@@ -643,6 +686,7 @@ def main():
     parser.add_argument('--config', required=True)
     parser.add_argument('--readiness', required=True)
     parser.add_argument('--decisions')
+    parser.add_argument('--peers', help='可选跨仓对端声明 peers.json 路径')
     parser.add_argument('--root', required=True)
     parser.add_argument('--directory', required=True)
     parser.add_argument('--expected-revision', type=int, default=0)
@@ -651,7 +695,8 @@ def main():
     config = json.loads(Path(args.config).read_text())
     readiness = json.loads(Path(args.readiness).read_text())
     decisions = json.loads(Path(args.decisions).read_text()) if args.decisions else []
-    files = generate(model, config, readiness, decisions)
+    peers = json.loads(Path(args.peers).read_text()) if args.peers else None
+    files = generate(model, config, readiness, decisions, peers=peers)
     from expression_store import save
     result = save(args.root, args.directory, files, args.expected_revision)
     print(json.dumps(result, ensure_ascii=False))

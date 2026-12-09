@@ -607,6 +607,7 @@ export interface StatechartIR {
   readyModuleIds: string[];
   modules: IrModule[];
   boundaries: IrBoundary[];
+  externalBoundaries?: IrExternalBoundary[];
   sharedObjects?: IrSharedObject[];
   ownership?: IrGlobalOwnership;
   understanding?: IrUnderstanding;
@@ -821,10 +822,102 @@ export interface WorkpackAdapterInfo {
   roleModels?: SddRoleModels;
 }
 
+export interface PeerRef {
+  repo: string;
+  moduleId: string;
+  contractId?: string | null;
+}
+
+export interface IrExternalBoundary {
+  id: string;
+  direction: 'publishes' | 'consumes';
+  localModuleId: string;
+  contractId?: string | null;
+  kind: string;
+  title: string;
+  peerRef: PeerRef | null;
+  status: string;
+  paths?: string[];
+  targetWorkspacePath?: string | null;
+}
+
+export interface PublishedPeerContract {
+  contractId: string;
+  moduleId: string;
+  kind: string;
+  title: string;
+  paths?: string[];
+  summary?: string;
+}
+
+export interface FederationPeerLink {
+  linkId: string;
+  localModuleId: string;
+  direction: 'consumes';
+  title: string;
+  peerRef: PeerRef;
+  status: 'RESOLVED' | 'RESOLVED_MISSING_TARGET' | 'UNRESOLVED_PEER' | string;
+  targetWorkspacePath?: string | null;
+  targetBranch?: string | null;
+  targetContract?: PublishedPeerContract | null;
+  via?: string | null;
+}
+
+export interface ConsumedByPeerItem {
+  linkId: string;
+  repo: string;
+  workspacePath: string;
+  callerModuleId: string;
+  targetModuleId?: string | null;
+  contractId?: string | null;
+  title?: string;
+}
+
+export interface WorkbenchFederationView {
+  contractVersion: string;
+  repo: string;
+  group?: {
+    groupId: string;
+    name: string;
+    source: string;
+    memberCount: number;
+  } | null;
+  publishedContracts: PublishedPeerContract[];
+  peerLinks: FederationPeerLink[];
+  consumedByPeers: ConsumedByPeerItem[];
+}
+
+export interface GroupOverviewRepo {
+  id: string;
+  name: string;
+  relPath: string;
+  path: string;
+  branch?: string | null;
+  hasBlueprint: boolean;
+  blueprintRevision?: number | null;
+  moduleCount: number;
+  readyModuleCount: number;
+  driftCount: number;
+  pendingCount: number;
+  summary: string;
+}
+
+export interface WorkbenchGroupOverview {
+  groupId: string;
+  groupName: string;
+  rootDir: string;
+  totalRepos: number;
+  mappedRepos: number;
+  unmappedRepos: number;
+  repos: GroupOverviewRepo[];
+}
+
 export interface WorkbenchPayload {
   hardening?: Record<string, ModuleHardeningSummary>;
   workpacks?: Workpack[];
   sddConfig?: SddConfig | null;
+  federation?: WorkbenchFederationView | null;
+  groupOverview?: WorkbenchGroupOverview | null;
 }
 
 export interface InspectorPayload {

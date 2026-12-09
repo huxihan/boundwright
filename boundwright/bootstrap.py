@@ -14,10 +14,21 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import uuid
 
+from .federation_kernel import (
+    FederationError,
+    GROUP_MANIFEST_FILENAME,
+    discover_child_git_repos,
+    is_multi_repo_parent,
+    join_registry_group,
+    list_grouped_workspaces,
+    load_group_manifest,
+    write_group_manifest,
+)
 from .git_watcher import branch_slot_dir, probe_git_state
 from .installer import InstallerError, configure_workspace_onboarding, install_skills
 from .server import (
@@ -68,44 +79,8 @@ def list_available_workspaces(
     *,
     explicit_home: Path | str | None = None,
 ) -> list[dict]:
-    """返回本机已登记且仍存在的有效工作区摘要列表（若传入 current_ws 则确保包含在内）。"""
-    seen: set[Path] = set()
-    out: list[dict] = []
-
-    for item in load_registered_workspaces(explicit_home):
-        raw_path = item.get('path')
-        if not isinstance(raw_path, str) or not raw_path.strip():
-            continue
-        try:
-            p = Path(raw_path).expanduser().resolve()
-            if not p.is_dir() or p in seen:
-                continue
-        except OSError:
-            continue
-        seen.add(p)
-        out.append({
-            'path': str(p),
-            'name': str(item.get('name') or p.name),
-            'branch': item.get('branch') if isinstance(item.get('branch'), str) else None,
-        })
-
-    if current_ws is not None and str(current_ws).strip():
-        try:
-            cur = Path(str(current_ws).strip()).expanduser().resolve()
-            if cur.is_dir() and cur not in seen:
-                git_state = probe_git_state(cur)
-                out.insert(
-                    0,
-                    {
-                        'path': str(cur),
-                        'name': cur.name,
-                        'branch': git_state.get('branch'),
-                    },
-                )
-        except OSError:
-            pass
-
-    return out
+    """返回按当前项目组置顶及本机已登记顺序排列的有效工作区摘要列表。"""
+    return list_grouped_workspaces(current_ws, explicit_home=explicit_home)
 
 
 def register_workspace(
@@ -113,22 +88,24 @@ def register_workspace(
     *,
     explicit_home: Path | str | None = None,
 ) -> dict:
-    """将目标业务仓库幂等登记至 `~/.boundwright/workspaces.json`。"""
+    """将目标业务仓库幂等登记至 `~/.boundwright/workspaces.json`（保留既有项目组与别名元数据）。"""
     ws = Path(workspace_root).expanduser().resolve()
     if not ws.is_dir():
         raise BootstrapError(f'目标工作区目录不存在: {ws}')
 
     git_state = probe_git_state(ws)
     existing = load_registered_workspaces(explicit_home)
+    prev = next((item for item in existing if Path(item['path']).expanduser().resolve() == ws), {})
     now = _utc_now()
-    entry = {
+    entry: dict = {
+        **prev,
         'path': str(ws),
-        'name': ws.name,
+        'name': str(prev.get('name') or ws.name),
         'branch': git_state['branch'],
         'isGitRepo': git_state['isGitRepo'],
         'lastActiveAt': now,
     }
-    filtered = [item for item in existing if Path(item['path']).resolve() != ws]
+    filtered = [item for item in existing if Path(item['path']).expanduser().resolve() != ws]
     updated = [entry, *filtered]
 
     reg_file = workspaces_registry_path(explicit_home)
@@ -186,6 +163,9 @@ def run_bootstrap(
     install_openspec: bool = False,
     init_openspec: bool = False,
     install_plugin: bool = False,
+    group_mode: bool = False,
+    group_id: str | None = None,
+    group_name: str | None = None,
 ) -> dict:
     """执行一键环境核验、多宿主非破坏性插件/技能挂载、工作区注册与按需服务拉起。"""
     ws = Path(workspace_root).expanduser().resolve()
@@ -196,6 +176,108 @@ def run_bootstrap(
         raise BootstrapError(f'不支持的工作包适配器: {workpack_adapter}')
     if install_plugin and not auto_host:
         raise BootstrapError('--install-plugin 需要启用宿主探测，请去掉 --no-auto-host')
+
+    try:
+        is_parent, detected_children = is_multi_repo_parent(ws)
+    except FederationError as exc:
+        raise BootstrapError(str(exc)) from exc
+
+    if group_mode:
+        manifest_file = ws / GROUP_MANIFEST_FILENAME
+        try:
+            if manifest_file.is_file() and not group_id:
+                grp = load_group_manifest(manifest_file)
+                if group_name:
+                    grp = write_group_manifest(
+                        ws,
+                        group_id=grp['groupId'],
+                        name=group_name,
+                        members=[
+                            {'repo': m['repo'], 'path': m['relPath'], **({'role': m['role']} if m.get('role') else {})}
+                            for m in grp['members']
+                        ],
+                    )
+            else:
+                children = detected_children or discover_child_git_repos(ws)
+                if not children:
+                    raise BootstrapError(f'目录 {ws} 下未检测到独立 Git 子仓库，无法使用 --group 初始化项目组')
+                fallback_gid = re.sub(r'[^A-Za-z0-9._-]+', '-', ws.name).strip('-._') or 'group'
+                grp = write_group_manifest(
+                    ws,
+                    group_id=group_id or fallback_gid,
+                    name=group_name or ws.name,
+                    members=[{'repo': c['repo'], 'path': c['relPath']} for c in children],
+                )
+        except FederationError as exc:
+            raise BootstrapError(str(exc)) from exc
+
+        try:
+            register_workspace(ws, explicit_home=explicit_home)
+        except (BootstrapError, OSError) as exc:
+            group_warnings.append(f'项目组根目录全局登记跳过: {exc}')
+
+        member_results: list[dict] = []
+        group_warnings: list[str] = []
+        plugin_requested = install_plugin
+        for m in grp['members']:
+            if not m.get('exists'):
+                group_warnings.append(f"项目组成员目录不存在，已跳过: {m['repo']} ({m['path']})")
+                continue
+            sub_res = run_bootstrap(
+                m['path'],
+                auto_host=auto_host,
+                start_server=False,
+                workpack_adapter=workpack_adapter,
+                interactive=interactive,
+                input_fn=input_fn,
+                output_fn=output_fn,
+                explicit_home=explicit_home,
+                explicit_ag_plugins_dir=explicit_ag_plugins_dir,
+                install_openspec=install_openspec,
+                init_openspec=init_openspec,
+                install_plugin=plugin_requested,
+            )
+            plugin_requested = False
+            try:
+                ws_meta = join_registry_group(
+                    m['path'],
+                    group_id=grp['groupId'],
+                    alias=m['repo'],
+                    group_name=grp['name'],
+                    role=m.get('role'),
+                    explicit_home=explicit_home,
+                )
+                sub_res['workspace'] = ws_meta
+            except (FederationError, OSError) as exc:
+                group_warnings.append(f"成员 {m['repo']} 全局编组登记跳过: {exc}")
+            group_warnings.extend(sub_res.get('warnings') or ())
+            member_results.append(sub_res)
+
+        server_info = None
+        if start_server and member_results:
+            first_ws = member_results[0]['workspace']['path']
+            try:
+                server_info = ensure_daemon_server(first_ws, port=port)
+            except ServerError as exc:
+                group_warnings.append(f'项目组蓝图服务启动告警: {exc}')
+
+        return {
+            'status': 'bootstrapped-group',
+            'healthy': all(r.get('healthy', True) for r in member_results),
+            'group': load_group_manifest(manifest_file),
+            'members': member_results,
+            'registryPath': str(workspaces_registry_path(explicit_home)),
+            'server': server_info,
+            'warnings': group_warnings,
+        }
+
+    if is_parent:
+        summary = ', '.join(f"{c['repo']} ({c['relPath']})" for c in detected_children)
+        raise BootstrapError(
+            f'检测到非 Git 父目录下包含多个独立 Git 子仓库 [{summary}]：'
+            f'为保留各子仓独立的 Git 分支槽与最小回归，请附加 --group 初始化多仓项目组（bw bootstrap --group --workspace "{ws}"），'
+            '或直接进入具体子仓库目录执行自举。'
+        )
 
     host_mounts: list[dict] = []
     warnings: list[str] = []

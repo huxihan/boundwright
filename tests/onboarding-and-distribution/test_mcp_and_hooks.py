@@ -542,6 +542,154 @@ class McpAndLifecycleHooksTests(unittest.TestCase):
             self.assertEqual('completed', sc['intent']['status'])
             self.assertEqual(4, sc['applied']['result']['remainingPendingRationaleCount'])
 
+    def test_mcp_state_bundle_exposes_project_group_and_federation_view(self):
+        from boundwright.federation_kernel import (
+            add_peer_link,
+            join_registry_group,
+            publish_peer_contract,
+        )
+
+        mod = self._load_seed_helper()
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            web_ws = base / 'acme-web'
+            api_ws = base / 'acme-api'
+            initialize_playground(output=web_ws)
+            initialize_playground(output=api_ws)
+            mod._seed_workspace_with_orphan_blueprint(web_ws)
+            mod._seed_workspace_with_orphan_blueprint(api_ws)
+
+            join_registry_group(web_ws, group_id='acme', alias='acme-web', explicit_home=bw_home)
+            join_registry_group(api_ws, group_id='acme', alias='acme-api', explicit_home=bw_home)
+            publish_peer_contract(
+                api_ws,
+                contract_id='orders.pay.v1',
+                module_id='orders',
+                kind='http-api',
+                title='订单支付接口',
+            )
+            add_peer_link(
+                web_ws,
+                local_module_id='orders',
+                target_spec_or_repo='acme-api:orders#orders.pay.v1',
+                title='调用支付服务',
+                explicit_home=bw_home,
+            )
+
+            dispatcher = BoundwrightMcpDispatcher(web_ws, explicit_home=bw_home)
+            res_web = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 1,
+                'method': 'tools/call',
+                'params': {'name': 'bw_get_state', 'arguments': {}},
+            })
+            sc_web = res_web['result']['structuredContent']
+            in_grp = [w for w in sc_web['workspaces'] if w.get('inCurrentGroup')]
+            self.assertEqual(2, len(in_grp))
+            self.assertTrue(all(w.get('workspaceKind') == 'group' for w in in_grp))
+            fed_web = sc_web['payload']['workbench']['federation']
+            self.assertEqual('RESOLVED', fed_web['peerLinks'][0]['status'])
+
+            res_api = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 2,
+                'method': 'tools/call',
+                'params': {'name': 'bw_get_state', 'arguments': {'workspace': str(api_ws)}},
+            })
+            sc_api = res_api['result']['structuredContent']
+            fed_api = sc_api['payload']['workbench']['federation']
+            self.assertEqual('acme-web', fed_api['consumedByPeers'][0]['repo'])
+
+    def test_mcp_quickstart_invalid_focus_returns_tool_error_and_single_workspace_kind(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bw_home = root / 'bw-home'
+            ws = root / 'solo-app'
+            (ws / 'src').mkdir(parents=True)
+            (ws / 'src' / 'main.py').write_text('print("ok")\n', encoding='utf-8')
+            dispatcher = BoundwrightMcpDispatcher(ws, explicit_home=bw_home)
+
+            state_resp = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 1,
+                'method': 'tools/call',
+                'params': {'name': 'bw_get_state', 'arguments': {}},
+            })
+            workspaces = state_resp['result']['structuredContent']['workspaces']
+            self.assertEqual(1, len(workspaces))
+            self.assertEqual('single', workspaces[0].get('workspaceKind'))
+
+            bad_resp = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 2,
+                'method': 'tools/call',
+                'params': {
+                    'name': 'bw_create_intent',
+                    'arguments': {
+                        'kind': 'scope-quickstart',
+                        'autoApply': True,
+                        'payload': {'focus': 'non-existent-dir'},
+                    },
+                },
+            })
+            self.assertIn('result', bad_resp)
+            self.assertTrue(bad_resp['result']['isError'])
+            self.assertIn('不存在', bad_resp['result']['structuredContent']['error'])
+
+    def test_mcp_opening_unregistered_multi_repo_parent_persists_group_when_drilling_into_child(self) -> None:
+        import importlib.util
+
+        fed_test_path = Path(__file__).resolve().with_name('test_federation.py')
+        spec = importlib.util.spec_from_file_location('bw_test_federation_helper', fed_test_path)
+        assert spec and spec.loader
+        fed_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fed_mod)
+        _init_git_repo = fed_mod._init_git_repo
+        _write_fake_blueprint_ir = fed_mod._write_fake_blueprint_ir
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bw_home = root / 'bw-home'
+            suite = root / 'fresh-suite'
+            child_a = suite / 'svc-a'
+            child_b = suite / 'svc-b'
+            _init_git_repo(child_a, branch='main')
+            _init_git_repo(child_b, branch='main')
+            _write_fake_blueprint_ir(child_a, 'svc-a', ['orders'])
+            ir_file = child_a / '.boundwright/blueprint/snapshots/snapshot-00000001/statechart-ir.json'
+            ir_doc = json.loads(ir_file.read_text(encoding='utf-8'))
+            ir_doc['understanding'] = {'version': '1.0', 'defaultEntryView': True, 'projectGoal': {'statement': 'svc-a', 'reason': None, 'confirmed': True}, 'actors': [], 'modules': [], 'orphanTodos': [], 'summary': {'totalRequirements': 0, 'totalImplementations': 0, 'orphanUnitCount': 0, 'orphanTodoCount': 0, 'alignedRequirementCount': 0, 'unimplementedRequirementCount': 0}}
+            ir_file.write_text(json.dumps(ir_doc), encoding='utf-8')
+
+            # 全新未登记且无 .boundwright-group.json 的多子仓父目录
+            dispatcher = BoundwrightMcpDispatcher(suite, explicit_home=bw_home)
+            res_parent = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 1,
+                'method': 'tools/call',
+                'params': {'name': 'bw_get_state', 'arguments': {'workspace': str(suite)}},
+            })
+            sc_parent = res_parent['result']['structuredContent']
+            self.assertEqual('group-overview:fresh-suite', sc_parent['payload']['ir']['model']['modelId'])
+            self.assertEqual(1, sc_parent['payload']['workbench']['groupOverview']['mappedRepos'])
+            self.assertFalse((suite / '.boundwright').exists())
+
+            # 切入子仓 svc-a 后，依然保留 fresh-suite 仓库组根节点与兄弟子仓归属
+            res_child = dispatcher.handle_request({
+                'jsonrpc': '2.0',
+                'id': 2,
+                'method': 'tools/call',
+                'params': {'name': 'bw_get_state', 'arguments': {'workspace': str(child_a)}},
+            })
+            sc_child = res_child['result']['structuredContent']
+            in_grp = [w for w in sc_child['workspaces'] if w.get('inCurrentGroup')]
+            roots = [w for w in in_grp if w.get('isGroupRoot')]
+            members = [w for w in in_grp if not w.get('isGroupRoot')]
+            self.assertEqual(1, len(roots))
+            self.assertEqual(suite.resolve(), Path(roots[0]['path']).resolve())
+            self.assertEqual({'svc-a', 'svc-b'}, {m['name'] for m in members})
+
 
 if __name__ == '__main__':
     unittest.main()

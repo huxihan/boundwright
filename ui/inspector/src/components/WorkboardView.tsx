@@ -53,6 +53,7 @@ import {
   workpackModuleIds,
 } from '../presentation/workpack';
 import { EllipsisText } from './EllipsisText';
+import { tx, useI18n } from '../i18n/locale';
 
 const WORKPACK_CREATION_PROMPT = '/bw-workpack';
 const MAX_PASTE_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -78,15 +79,15 @@ function cleanParagraph(text: string | undefined): string {
 function readSingleImageFile(file: File, index: number): Promise<WorkpackAttachmentInput> {
   return new Promise((resolve, reject) => {
     if (!file.type || !file.type.startsWith('image/')) {
-      reject(new Error(`仅支持图片格式截图（${file.name || '未知文件'}）`));
+      reject(new Error(tx(`仅支持图片格式截图（${file.name || '未知文件'}）`, `Only image files are supported (${file.name || 'unknown file'})`)));
       return;
     }
     if (file.size > MAX_PASTE_IMAGE_BYTES) {
-      reject(new Error(`单张截图不能超过 2 MiB（${file.name || '截图'}）`));
+      reject(new Error(tx(`单张截图不能超过 2 MiB（${file.name || '截图'}）`, `Each screenshot must be under 2 MiB (${file.name || 'image'})`)));
       return;
     }
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('读取本地截图失败'));
+    reader.onerror = () => reject(new Error(tx('读取本地截图失败', 'Failed to read local image')));
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       const commaIdx = dataUrl.indexOf(',');
@@ -176,6 +177,7 @@ function AttachmentGallery({
   onPreview: (att: { name: string; dataUrl: string }) => void;
   onOpenFile?: (relPath: string) => void;
 }) {
+  const { tx: t } = useI18n();
   if (!attachments || attachments.length === 0) return null;
   return (
     <div className="bw-shot-gallery" data-attachment-gallery>
@@ -186,14 +188,14 @@ function AttachmentGallery({
             type="button"
             className="bw-shot-thumb-btn"
             onClick={() => onPreview({ name: att.name, dataUrl: att.dataUrl! })}
-            title={`点击放大查看 ${att.name}`}
+            title={t(`点击放大查看 ${att.name}`, `Click to enlarge ${att.name}`)}
           >
             <img src={att.dataUrl} alt={att.name} className="bw-shot-thumb-img" />
             <span className="bw-shot-thumb-caption">{att.name}</span>
           </button>
         ) : (
           <div key={att.path || att.name} className="bw-shot-fallback" data-attachment-fallback>
-            <span className="bw-shot-fallback-title">现场截图：{att.name}</span>
+            <span className="bw-shot-fallback-title">{t('现场截图：', 'Screenshot: ')}{att.name}</span>
             <code className="bw-inline-code">{att.path}</code>
             {canOpenFile && onOpenFile && (
               <button
@@ -201,7 +203,7 @@ function AttachmentGallery({
                 className="bw-mini-btn"
                 onClick={() => onOpenFile(att.path)}
               >
-                在工作区打开
+                {t('在工作区打开', 'Open in workspace')}
               </button>
             )}
           </div>
@@ -220,6 +222,7 @@ function DiffSummaryCard({
   summary: DiffSummary;
   id?: string;
 }) {
+  const { tx: t } = useI18n();
   return (
     <section
       className={`bw-diff-report-card ${summary.hasRegression ? 'has-regression' : 'is-clean'}`}
@@ -249,12 +252,12 @@ function DiffSummaryCard({
         <ul className="bw-diff-line-list">
           {summary.regressionLines.map((line, idx) => (
             <li key={`reg-${idx}`} className="is-regression">
-              回退：{line}
+              {t('回退：', 'Regression: ')}{line}
             </li>
           ))}
           {summary.progressLines.slice(0, 6).map((line, idx) => (
             <li key={`prog-${idx}`} className="is-progress">
-              进展：{line}
+              {t('进展：', 'Progress: ')}{line}
             </li>
           ))}
         </ul>
@@ -355,6 +358,7 @@ export function WorkboardView({
   initialArchiveOpen = false,
   initialSddConfigOpen = false,
 }: WorkboardViewProps) {
+  const { locale, isEn, tx: t } = useI18n();
   const effectiveAdapter: 'openspec' | 'builtin' =
     sddConfig?.adapter || workpackAdapter?.selected || 'builtin';
   const [sddConfigOpen, setSddConfigOpen] = useState(initialSddConfigOpen);
@@ -429,12 +433,12 @@ export function WorkboardView({
 
   const latestDiffSummary = useMemo(
     () => summarizeBlueprintDiff(blueprintDiff, ir),
-    [blueprintDiff, ir],
+    [blueprintDiff, ir, locale],
   );
 
   const selectedResultSummary = useMemo(
     () => (selected?.resultDiff ? summarizeBlueprintDiff(selected.resultDiff, ir) : null),
-    [selected?.resultDiff, ir],
+    [selected?.resultDiff, ir, locale],
   );
 
   const workpackEvents = useMemo(() => {
@@ -457,7 +461,7 @@ export function WorkboardView({
 
   const moduleNameOf = (mid: string) => {
     const m = ir.modules.find((x) => x.id === mid);
-    return m ? cleanModuleName(m) : mid || '未命名模块';
+    return m ? cleanModuleName(m) : mid || t('未命名模块', 'Unnamed module');
   };
 
   const appendImageFiles = async (
@@ -467,7 +471,7 @@ export function WorkboardView({
   ) => {
     if (files.length === 0) return;
     if (current.length + files.length > MAX_ATTACHMENTS) {
-      setNotice({ text: `单个工作包最多附带 ${MAX_ATTACHMENTS} 张现场截图。` });
+      setNotice({ text: t(`单个工作包最多附带 ${MAX_ATTACHMENTS} 张现场截图。`, `Up to ${MAX_ATTACHMENTS} screenshots per workpack.`) });
       return;
     }
     try {
@@ -507,7 +511,7 @@ export function WorkboardView({
       const cmd = offlineContextCommand(wp.name, { painPoint: cleanPain });
       copyTextSafe(cmd);
       setNotice({
-        text: '请复制以下命令补充工作包痛点上下文：',
+        text: t('请复制以下命令补充工作包痛点上下文：', 'Copy this command to update workpack context:'),
         command: cmd,
       });
       return;
@@ -521,10 +525,10 @@ export function WorkboardView({
       if (res.error) {
         setNotice({ text: res.error });
       } else if (res.readOnly && res.command) {
-        setNotice({ text: res.message || '当前为只读离线快照：', command: res.command });
+        setNotice({ text: res.message || t('当前为只读离线快照：', 'Read-only offline snapshot:'), command: res.command });
       } else {
         setEditAttachments([]);
-        setNotice({ text: '✓ 已保存痛点描述与现场截图，可点击「交给 Agent 推进」起草正式影响评估。' });
+        setNotice({ text: t('✓ 已保存痛点描述与现场截图，可点击「交给 Agent 推进」起草正式影响评估。', '✓ Saved context and screenshots. Click "Continue with Agent" to draft the impact assessment.') });
       }
     } finally {
       setBusy(false);
@@ -560,7 +564,7 @@ export function WorkboardView({
       const cmd = offlineSddConfigCommand(input);
       copyTextSafe(cmd);
       setNotice({
-        text: '当前为只读离线快照，请复制以下命令在工作区更新 SDD 配置：',
+        text: t('当前为只读离线快照，请复制以下命令在工作区更新 SDD 配置：', 'Read-only offline snapshot. Copy this command to update SDD settings:'),
         command: cmd,
       });
       return;
@@ -571,20 +575,23 @@ export function WorkboardView({
       if (res.error) {
         setNotice({ text: res.error });
       } else if (res.readOnly && res.command) {
-        setNotice({ text: res.message || '当前为只读离线快照：', command: res.command });
+        setNotice({ text: res.message || t('当前为只读离线快照：', 'Read-only offline snapshot:'), command: res.command });
       } else if (extra?.syncGuidance) {
-        setNotice({ text: '✓ 已向工作区 OpenSpec 配置非破坏性注入筑界托管协作指引。' });
+        setNotice({ text: t('✓ 已向工作区 OpenSpec 配置非破坏性注入Boundwright托管协作指引。', '✓ Non-destructively synced Boundwright collaboration guidance to OpenSpec config.') });
       } else if (extra?.syncOpenspec) {
         const count = res.syncedChanges?.length || 0;
         setNotice({
           text:
             count > 0
-              ? `✓ 已幂等扫描并纳管 ${count} 个存量 OpenSpec 变更。`
-              : '✓ 已完成 OpenSpec 变更扫描，所有目录均在看板纳管中。',
+              ? t(`✓ 已幂等扫描并纳管 ${count} 个存量 OpenSpec 变更。`, `✓ Scanned and adopted ${count} existing OpenSpec ${count === 1 ? 'change' : 'changes'}.`)
+              : t('✓ 已完成 OpenSpec 变更扫描，所有目录均在看板纳管中。', '✓ OpenSpec scan complete — all changes are already tracked on the board.'),
         });
       } else {
         setNotice({
-          text: `✓ 已更新工作区 SDD 承载模式为「${sddAdapterDraft === 'openspec' ? 'OpenSpec' : '内置模式'}」。`,
+          text: t(
+            `✓ 已更新工作区 SDD 承载模式为「${sddAdapterDraft === 'openspec' ? 'OpenSpec' : '内置模式'}」。`,
+            `✓ Updated workspace SDD adapter to "${sddAdapterDraft === 'openspec' ? 'OpenSpec' : 'Built-in'}".`,
+          ),
         });
       }
     } finally {
@@ -597,7 +604,7 @@ export function WorkboardView({
       const cmd = offlineConfirmCommand(wp.name, gate);
       copyTextSafe(cmd);
       setNotice({
-        text: '当前为只读离线快照，请复制以下命令在工作区确认门禁：',
+        text: t('当前为只读离线快照，请复制以下命令在工作区确认门禁：', 'Read-only offline snapshot. Copy this command to confirm the gate:'),
         command: cmd,
       });
       return;
@@ -608,16 +615,16 @@ export function WorkboardView({
       if (res.error) {
         setNotice({ text: res.error });
       } else if (res.readOnly && res.command) {
-        setNotice({ text: res.message || '当前为只读离线快照：', command: res.command });
+        setNotice({ text: res.message || t('当前为只读离线快照：', 'Read-only offline snapshot:'), command: res.command });
       } else {
         setNotice({
           text: isSingleGateWorkpack(wp)
-            ? '✓ 已确认漏测复盘，进入测试与施工阶段。'
+            ? t('✓ 已确认漏测复盘，进入测试与施工阶段。', '✓ Confirmed defect review — moving to Test & Build.')
             : wp.escalatedToSpec && gate === 'spec'
-              ? '✓ 已完成升挡规格确认，放宽边界恢复施工。'
+              ? t('✓ 已完成升挡规格确认，放宽边界恢复施工。', '✓ Confirmed escalated spec — boundary expanded, build resumed.')
               : gate === 'scope'
-                ? '✓ 已确认影响范围，进入规格设计阶段。'
-                : '✓ 已确认规格，进入测试与施工阶段。',
+                ? t('✓ 已确认影响范围，进入规格设计阶段。', '✓ Scope confirmed — moving to Spec Design.')
+                : t('✓ 已确认规格，进入测试与施工阶段。', '✓ Spec confirmed — moving to Test & Build.'),
         });
       }
     } finally {
@@ -630,7 +637,7 @@ export function WorkboardView({
     if (isReadOnly) {
       copyTextSafe(shortCmd);
       setNotice({
-        text: '当前为只读离线快照，请复制指令粘贴到 Agent 会话：',
+        text: t('当前为只读离线快照，请复制指令粘贴到 Agent 会话：', 'Read-only offline snapshot. Copy this command into your Agent conversation:'),
         command: shortCmd,
       });
       return;
@@ -643,13 +650,13 @@ export function WorkboardView({
           text:
             res.message ||
             (customPrompt
-              ? '✓ 已拉起 Agent 会话在当前工作包原地增补影响范围。'
-              : '✓ 已拉起新的 Agent 会话继续推进该工作包。'),
+              ? t('✓ 已拉起 Agent 会话在当前工作包原地增补影响范围。', '✓ Launched Agent conversation to expand scope in-place.')
+              : t('✓ 已拉起新的 Agent 会话继续推进该工作包。', '✓ Launched a new Agent conversation to continue this workpack.')),
         });
       } else {
         copyTextSafe(res.shortCommand || shortCmd);
         setNotice({
-          text: res.message || '已复制指令，粘贴到任意 Agent 会话即可继续：',
+          text: res.message || t('已复制指令，粘贴到任意 Agent 会话即可继续：', 'Command copied — paste into any Agent conversation to continue:'),
           command: res.shortCommand || shortCmd,
         });
       }
@@ -661,11 +668,11 @@ export function WorkboardView({
   const handleSubmitArchive = async (e: React.FormEvent, wp: Workpack) => {
     e.preventDefault();
     if (archiveMode === 'superseded' && !archiveTarget) {
-      setNotice({ text: '请选择要并入的目标工作包。' });
+      setNotice({ text: t('请选择要并入的目标工作包。', 'Select a target workpack to merge into.') });
       return;
     }
     if (archiveMode === 'cancelled' && !archiveReason.trim()) {
-      setNotice({ text: '直接关闭工作包时请填写一句话关闭原因。' });
+      setNotice({ text: t('直接关闭工作包时请填写一句话关闭原因。', 'Provide a brief reason when cancelling a workpack.') });
       return;
     }
     const payload = {
@@ -677,7 +684,7 @@ export function WorkboardView({
       const cmd = offlineArchiveCommand(wp.name, payload);
       copyTextSafe(cmd);
       setNotice({
-        text: '当前为只读离线快照，请复制以下命令在工作区执行归档：',
+        text: t('当前为只读离线快照，请复制以下命令在工作区执行归档：', 'Read-only offline snapshot. Copy this command to archive in your workspace:'),
         command: cmd,
       });
       return;
@@ -688,18 +695,18 @@ export function WorkboardView({
       if (res.error) {
         setNotice({ text: res.error });
       } else if (res.readOnly && res.command) {
-        setNotice({ text: res.message || '当前为只读离线快照：', command: res.command });
+        setNotice({ text: res.message || t('当前为只读离线快照：', 'Read-only offline snapshot:'), command: res.command });
       } else {
         setArchiveOpen(false);
         setArchiveReason('');
         const dirtyHint = res.hasDirtyWorkspace
-          ? '（检测到工作区仍有未提交代码，请由承接工作包统一纳管或还原）'
+          ? t('（检测到工作区仍有未提交代码，请由承接工作包统一纳管或还原）', ' (uncommitted changes detected in workspace — adopt or revert them)')
           : '';
         setNotice({
           text:
             archiveMode === 'superseded'
-              ? `✓ 已并入目标工作包并归档${dirtyHint}。`
-              : `✓ 已关闭并移入归档${dirtyHint}。`,
+              ? t(`✓ 已并入目标工作包并归档${dirtyHint}。`, `✓ Merged into target workpack and archived${dirtyHint}.`)
+              : t(`✓ 已关闭并移入归档${dirtyHint}。`, `✓ Cancelled and archived${dirtyHint}.`),
         });
       }
     } finally {
@@ -710,7 +717,7 @@ export function WorkboardView({
   const handleCopyContinue = (wp: Workpack) => {
     const cmd = continueCommand(wp.name);
     copyTextSafe(cmd);
-    setNotice({ text: '✓ 已复制续推指令：', command: cmd });
+    setNotice({ text: t('✓ 已复制续推指令：', '✓ Continue command copied:'), command: cmd });
   };
 
   const rawGate = selected ? confirmableGate(selected) : null;
@@ -721,7 +728,7 @@ export function WorkboardView({
   const impactedIds = selected ? workpackModuleIds(selected) : [];
   const activeTriggeredGuards = useMemo(
     () => (selected ? triggeredGuardsOf(selected) : []),
-    [selected],
+    [selected, locale],
   );
   const activeBlockingWps = useMemo(
     () => (selected ? blockingWorkpacksOf(selected, workpacks) : []),
@@ -759,12 +766,12 @@ export function WorkboardView({
       selected.progress.tasksTotal > 0 &&
       selected.progress.tasksDone >= selected.progress.tasksTotal &&
       missingRedBeforeGreen(selected) &&
-      !cleaned.some((b) => b.includes('先失败后通过'))
+      !cleaned.some((b) => b.includes('先失败后通过') || b.includes('Red-before-Green'))
     ) {
-      cleaned.push(RED_BEFORE_GREEN_BLOCKER);
+      cleaned.push(t(RED_BEFORE_GREEN_BLOCKER, 'Missing Red-before-Green test run evidence'));
     }
     return cleaned;
-  }, [selected, activeTriggeredGuards, activeBlockingWps]);
+  }, [selected, activeTriggeredGuards, activeBlockingWps, locale]);
 
   const hasTasksOrEvidence = Boolean(
     selected &&
@@ -780,7 +787,11 @@ export function WorkboardView({
   const renderImpactAndRationaleCard = (wp: Workpack, showRationale: boolean) => (
     <section className="bw-wp-card" data-section="impact">
       <div className="bw-wp-card-head">
-        <h4>{showRationale && wp.confirmedRationale?.length ? '影响模块与设计脉络符合性' : '影响模块'}</h4>
+        <h4>
+          {showRationale && wp.confirmedRationale?.length
+            ? t('影响模块与设计脉络符合性', 'Impacted Modules & Rationale Alignment')
+            : t('影响模块', 'Impacted Modules')}
+        </h4>
         {impactedIds.length > 0 && (
           <button
             type="button"
@@ -788,7 +799,7 @@ export function WorkboardView({
             data-action="view-in-blueprint"
             onClick={() => onViewImpactInBlueprint(wp)}
           >
-            在蓝图中查看 →
+            {t('在蓝图中查看 →', 'View in Blueprint →')}
           </button>
         )}
       </div>
@@ -801,16 +812,16 @@ export function WorkboardView({
           ))}
         </div>
       ) : (
-        <p className="bw-muted-note">尚未标记波及模块，完成影响评估后自动更新。</p>
+        <p className="bw-muted-note">{t('尚未标记波及模块，完成影响评估后自动更新。', 'No impacted modules tagged yet; updated automatically after impact assessment.')}</p>
       )}
 
       {showRationale && wp.confirmedRationale && wp.confirmedRationale.length > 0 && (
         <div className="bw-wp-rationale-box" data-confirmed-rationale>
-          <div className="bw-wp-subhead">已确认模块设计脉络对照</div>
+          <div className="bw-wp-subhead">{t('已确认模块设计脉络对照', 'Confirmed Module Design Rationale')}</div>
           <ul className="bw-wp-rationale-list">
             {wp.confirmedRationale.map((cr) => (
               <li key={cr.moduleId}>
-                <strong>{cr.moduleName}：</strong>
+                <strong>{cr.moduleName}{t('：', ': ')}</strong>
                 <span>
                   {[cr.solution, cr.design]
                     .filter(Boolean)
@@ -828,36 +839,36 @@ export function WorkboardView({
   const renderTasksEvidenceCard = (wp: Workpack) => (
     <section className="bw-wp-card" data-section="tasks-evidence">
       <div className="bw-wp-card-head">
-        <h4>任务与测试证据</h4>
+        <h4>{t('任务与测试证据', 'Tasks & Test Evidence')}</h4>
         <span className="bw-muted-note">
-          任务 {wp.progress.tasksDone}/{wp.progress.tasksTotal}
+          {t(`任务 ${wp.progress.tasksDone}/${wp.progress.tasksTotal}`, `Tasks ${wp.progress.tasksDone}/${wp.progress.tasksTotal}`)}
         </span>
       </div>
       <div className="bw-evidence-row">
         <span className="bw-evidence-pill" data-evidence-red-green>
-          测试回执：{evidenceText(wp)}
+          {t('测试回执：', 'Test runs: ')}{evidenceText(wp)}
         </span>
         <span className={`bw-evidence-pill reg-${wp.evidence.regression}`}>
-          最小回归：
+          {t('最小回归：', 'Minimal regression: ')}
           {wp.evidence.regression === 'passed'
-            ? '已通过'
+            ? t('已通过', 'Passed')
             : wp.evidence.regression === 'failed'
-              ? '未通过'
-              : '待运行'}
+              ? t('未通过', 'Failed')
+              : t('待运行', 'Pending')}
         </span>
       </div>
 
       {wp.tasks && wp.tasks.length > 0 ? (
         <ul className="bw-wp-task-list">
-          {wp.tasks.map((t, idx) => (
-            <li key={idx} className={t.done ? 'is-done' : ''}>
-              <span className="bw-task-mark">{t.done ? '✓' : '○'}</span>
-              <span>{cleanWorkpackSummary(t.text) || t.text}</span>
+          {wp.tasks.map((task, idx) => (
+            <li key={idx} className={task.done ? 'is-done' : ''}>
+              <span className="bw-task-mark">{task.done ? '✓' : '○'}</span>
+              <span>{cleanWorkpackSummary(task.text) || task.text}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="bw-muted-note">规格确认后拆解测试先行任务清单。</p>
+        <p className="bw-muted-note">{t('规格确认后拆解测试先行任务清单。', 'Test-first tasks will be broken down once the spec is confirmed.')}</p>
       )}
     </section>
   );
@@ -866,20 +877,20 @@ export function WorkboardView({
     <div className="bw-gate-stamps">
       {isSingleGateWorkpack(wp) ? (
         wp.gates.scope && wp.gateStatus?.scope !== 'stale' ? (
-          <span className="bw-stamp-pill">复盘已由 {wp.gates.scope.by} 确认</span>
+          <span className="bw-stamp-pill">{t(`复盘已由 ${wp.gates.scope.by} 确认`, `Review confirmed by ${wp.gates.scope.by}`)}</span>
         ) : wp.gateStatus?.scope === 'stale' || wp.gateStatus?.spec === 'stale' ? (
-          <span className="bw-stamp-pill is-stale">复盘已修改，待重新确认</span>
+          <span className="bw-stamp-pill is-stale">{t('复盘已修改，待重新确认', 'Review edited — re-confirm required')}</span>
         ) : null
       ) : (
         <>
           {wp.gates.scope && (
-            <span className="bw-stamp-pill">范围已由 {wp.gates.scope.by} 确认</span>
+            <span className="bw-stamp-pill">{t(`范围已由 ${wp.gates.scope.by} 确认`, `Scope confirmed by ${wp.gates.scope.by}`)}</span>
           )}
           {wp.gates.spec && wp.gateStatus?.spec !== 'stale' && (
-            <span className="bw-stamp-pill">规格已由 {wp.gates.spec.by} 确认</span>
+            <span className="bw-stamp-pill">{t(`规格已由 ${wp.gates.spec.by} 确认`, `Spec confirmed by ${wp.gates.spec.by}`)}</span>
           )}
           {wp.gateStatus?.spec === 'stale' && (
-            <span className="bw-stamp-pill is-stale">规格已修改，待重新确认</span>
+            <span className="bw-stamp-pill is-stale">{t('规格已修改，待重新确认', 'Spec edited — re-confirm required')}</span>
           )}
         </>
       )}
@@ -888,15 +899,15 @@ export function WorkboardView({
 
   const renderEventsCard = () => (
     <section className="bw-wp-card" data-section="events">
-      <h4>实时动态</h4>
+      <h4>{t('实时动态', 'Live Activity')}</h4>
       {workpackEvents.length > 0 ? (
         <ul className="bw-compact-list">
           {workpackEvents.map((ev) => (
-            <li key={ev.eventId}>{humanText(ev.summary || ev.step || '状态更新', 72)}</li>
+            <li key={ev.eventId}>{humanText(ev.summary || ev.step || t('状态更新', 'Status update'), 72)}</li>
           ))}
         </ul>
       ) : (
-        <p className="bw-muted-note">暂无新的施工动态</p>
+        <p className="bw-muted-note">{t('暂无新的施工动态', 'No recent build activity')}</p>
       )}
     </section>
   );
@@ -913,36 +924,39 @@ export function WorkboardView({
     return (
       <section className="bw-wp-card" data-section="benchmark" data-benchmark-card>
         <div className="bw-wp-card-head">
-          <h4>基准指标演进</h4>
+          <h4>{t('基准指标演进', 'Benchmark Trend')}</h4>
           {bm && (
             <span className={`bw-align-badge ${improved ? 'tone-aligned' : 'tone-orphan'}`}>
-              {bm.deltaPct > 0 ? `+${bm.deltaPct}%` : `${bm.deltaPct}%`} · 共 {bm.rounds} 轮
-              {bm.rollbacks > 0 ? `（回滚 ${bm.rollbacks} 次）` : ''}
+              {bm.deltaPct > 0 ? `+${bm.deltaPct}%` : `${bm.deltaPct}%`} · {t(`共 ${bm.rounds} 轮`, `${bm.rounds} ${bm.rounds === 1 ? 'round' : 'rounds'}`)}
+              {bm.rollbacks > 0 ? t(`（回滚 ${bm.rollbacks} 次）`, ` (${bm.rollbacks} ${bm.rollbacks === 1 ? 'rollback' : 'rollbacks'})`) : ''}
             </span>
           )}
         </div>
         {bm ? (
           <div className="bw-metric-grid">
             <div className="bw-metric-cell">
-              <span>度量指标</span>
+              <span>{t('度量指标', 'Metric')}</span>
               <strong>{bm.metricName}</strong>
             </div>
             <div className="bw-metric-cell">
-              <span>首轮基线</span>
+              <span>{t('首轮基线', 'Baseline')}</span>
               <strong>{`${bm.baselineValue}${unit}`}</strong>
             </div>
             <div className="bw-metric-cell">
-              <span>当前最优</span>
+              <span>{t('当前最优', 'Best')}</span>
               <strong className={improved ? 'tone-aligned' : ''}>{`${bm.bestValue}${unit}`}</strong>
             </div>
             <div className="bw-metric-cell">
-              <span>最新实测</span>
+              <span>{t('最新实测', 'Latest')}</span>
               <strong>{`${bm.latestValue}${unit}`}</strong>
             </div>
           </div>
         ) : (
           <p className="bw-muted-note">
-            尚未记录调优基准，实跑时附加度量参数即可对比首轮基线与最新实测变化。
+            {t(
+              '尚未记录调优基准，实跑时附加度量参数即可对比首轮基线与最新实测变化。',
+              'No benchmark recorded yet. Attach metric measurements during test runs to compare against baseline.',
+            )}
           </p>
         )}
       </section>
@@ -954,23 +968,26 @@ export function WorkboardView({
     if (!hyg) return null;
     const slimmed = hyg.netLines < 0;
     const netText = slimmed
-      ? `净瘦身 ${Math.abs(hyg.netLines)} 行`
+      ? t(`净瘦身 ${Math.abs(hyg.netLines)} 行`, `Net -${Math.abs(hyg.netLines)} lines`)
       : hyg.netLines === 0
-        ? '净行数为 0'
-        : `净增 +${hyg.netLines} 行`;
+        ? t('净行数为 0', 'Net 0 lines')
+        : t(`净增 +${hyg.netLines} 行`, `Net +${hyg.netLines} lines`);
     return (
       <section className="bw-wp-card" data-section="hygiene" data-hygiene-card>
         <div className="bw-wp-card-head">
-          <h4>代码净度摘要（Unslop）</h4>
+          <h4>{t('代码净度摘要（Unslop）', 'Code Hygiene (Unslop)')}</h4>
           <span className={`bw-align-badge ${hyg.clean ? 'tone-aligned' : 'tone-orphan'}`}>
-            {hyg.clean ? '✓ 零冗余异味' : '待收尾减法去噪'}
+            {hyg.clean ? t('✓ 零冗余异味', '✓ Clean') : t('待收尾减法去噪', 'Cleanup recommended')}
           </span>
         </div>
         <div className="bw-evidence-row">
           <span className="bw-evidence-pill">{`+${hyg.addedLines} / -${hyg.deletedLines}`}</span>
           <span className={`bw-evidence-pill ${slimmed ? 'reg-passed' : ''}`}>{netText}</span>
           <span className="bw-evidence-pill">
-            {`裸吞异常 ${hyg.bareExceptCount} · 透传包装 ${hyg.trivialWrapperCount}`}
+            {t(
+              `裸吞异常 ${hyg.bareExceptCount} · 透传包装 ${hyg.trivialWrapperCount}`,
+              `Bare except ${hyg.bareExceptCount} · Trivial wrappers ${hyg.trivialWrapperCount}`,
+            )}
           </span>
         </div>
         {hyg.warnings && hyg.warnings.length > 0 && (
@@ -990,37 +1007,40 @@ export function WorkboardView({
     const status = ba?.status || 'pending';
     const badgeLabel =
       status === 'passed'
-        ? '✓ 独立盲审通过'
+        ? t('✓ 独立盲审通过', '✓ Blind Audit Passed')
         : status === 'blocked'
-          ? '✕ 独立盲审阻断'
+          ? t('✕ 独立盲审阻断', '✕ Blind Audit Blocked')
           : status === 'stale'
-            ? '↻ 源码变动待重审'
-            : '待独立盲审';
+            ? t('↻ 源码变动待重审', '↻ Code Changed — Re-audit Needed')
+            : t('待独立盲审', 'Pending Blind Audit');
     const badgeTone =
       status === 'passed' ? 'tone-aligned' : status === 'blocked' ? 'tone-drift' : 'tone-orphan';
     return (
       <section className="bw-wp-card" data-section="blind-audit" data-blind-audit-card>
         <div className="bw-wp-card-head">
-          <h4>无上下文独立盲审</h4>
+          <h4>{t('无上下文独立盲审', 'Context-Free Blind Audit')}</h4>
           <span className={`bw-align-badge ${badgeTone}`}>{badgeLabel}</span>
         </div>
         {ba?.summary && <p className="bw-body-text">{cleanWorkpackSummary(ba.summary)}</p>}
         {ba && ba.blockingFindings.length > 0 && (
           <ul className="bw-compact-list bw-audit-blocking-list">
             {ba.blockingFindings.map((f, idx) => (
-              <li key={`bf-${idx}`}>阻断问题：{cleanWorkpackSummary(f) || f}</li>
+              <li key={`bf-${idx}`}>{t('阻断问题：', 'Blocker: ')}{cleanWorkpackSummary(f) || f}</li>
             ))}
           </ul>
         )}
         {ba && ba.scenarios.length > 0 ? (
           <ul className="bw-compact-list">
             {ba.scenarios.map((s, idx) => (
-              <li key={`sc-${idx}`}>挑刺场景：{cleanWorkpackSummary(s) || s}</li>
+              <li key={`sc-${idx}`}>{t('挑刺场景：', 'Adversarial case: ')}{cleanWorkpackSummary(s) || s}</li>
             ))}
           </ul>
         ) : (
           <p className="bw-muted-note">
-            跨模块高风险变更需由独立只读盲审子代理核验异常与幂等边界后登记回执。
+            {t(
+              '跨模块高风险变更需由独立只读盲审子代理核验异常与幂等边界后登记回执。',
+              'High-risk cross-module changes require an independent read-only blind audit to verify edge cases and idempotency.',
+            )}
           </p>
         )}
       </section>
@@ -1032,17 +1052,19 @@ export function WorkboardView({
       {latestDiffSummary && (
         <DiffSummaryCard
           id="blueprint-diff-banner"
-          title="最新蓝图快照对比摘要"
+          title={t('最新蓝图快照对比摘要', 'Latest Blueprint Snapshot Diff')}
           summary={latestDiffSummary}
         />
       )}
 
       <div className="bw-workboard-toolbar">
         <div>
-          <h2>演进看板</h2>
+          <h2>{t('演进看板', 'Evolution Workboard')}</h2>
           <p className="bw-muted-note">
-            按工作包风险轨道动态推进评估、规格、施工与验收闭环
-            {` · 当前承载：${effectiveAdapter === 'openspec' ? 'OpenSpec' : '内置模式'}`}
+            {t(
+              `按工作包风险轨道动态推进评估、规格、施工与验收闭环 · 当前承载：${effectiveAdapter === 'openspec' ? 'OpenSpec' : '内置模式'}`,
+              `Advance assessment, spec, build, and verification by risk track · Adapter: ${effectiveAdapter === 'openspec' ? 'OpenSpec' : 'Built-in'}`,
+            )}
           </p>
         </div>
         <div className="bw-workboard-toolbar-actions">
@@ -1053,9 +1075,9 @@ export function WorkboardView({
             data-sdd-badge={effectiveAdapter}
             onClick={() => setSddConfigOpen((v) => !v)}
           >
-            <span>{`SDD：${effectiveAdapter === 'openspec' ? 'OpenSpec' : '内置模式'}`}</span>
+            <span>{t(`SDD：${effectiveAdapter === 'openspec' ? 'OpenSpec' : '内置模式'}`, `SDD: ${effectiveAdapter === 'openspec' ? 'OpenSpec' : 'Built-in'}`)}</span>
             {effectiveAdapter === 'openspec' && (sddConfig?.openspecGuidanceSynced ?? workpackAdapter?.openspecGuidanceSynced) && (
-              <span className="bw-sdd-synced-dot" title="协作指引已注入">✓</span>
+              <span className="bw-sdd-synced-dot" title={t('协作指引已注入', 'Collaboration guidance synced')}>✓</span>
             )}
           </button>
           {!isReadOnly && onExportOfflineHtml && (
@@ -1067,7 +1089,7 @@ export function WorkboardView({
                 setNotice({ text: msg });
               }}
             >
-              导出离线快照
+              {t('导出离线快照', 'Export Offline Snapshot')}
             </button>
           )}
         </div>
@@ -1077,13 +1099,16 @@ export function WorkboardView({
         <section className="bw-sdd-config-card" data-sdd-configurator>
           <div className="bw-wp-card-head">
             <div>
-              <strong>SDD 框架与 OpenSpec 双向桥接配置</strong>
+              <strong>{t('SDD 框架与 OpenSpec 双向桥接配置', 'SDD Adapter & OpenSpec Bridge Settings')}</strong>
               <p className="bw-muted-note">
-                切换新工作包默认承载适配器，已登记的存量工作包继续按各自原目录无损读取。
+                {t(
+                  '切换新工作包默认承载适配器，已登记的存量工作包继续按各自原目录无损读取。',
+                  'Switch the default adapter for new workpacks. Existing workpacks continue to load from their original locations.',
+                )}
               </p>
             </div>
             <button type="button" className="bw-mini-btn" onClick={() => setSddConfigOpen(false)}>
-              收起配置
+              {t('收起配置', 'Close')}
             </button>
           </div>
 
@@ -1095,7 +1120,7 @@ export function WorkboardView({
                 checked={sddAdapterDraft === 'openspec'}
                 onChange={() => setSddAdapterDraft('openspec')}
               />
-              <span>OpenSpec 模式</span>
+              <span>{t('OpenSpec 模式', 'OpenSpec Mode')}</span>
             </label>
             <label className="bw-radio-pill">
               <input
@@ -1104,13 +1129,13 @@ export function WorkboardView({
                 checked={sddAdapterDraft === 'builtin'}
                 onChange={() => setSddAdapterDraft('builtin')}
               />
-              <span>零依赖内置模式</span>
+              <span>{t('零依赖内置模式', 'Zero-Dependency Built-in')}</span>
             </label>
           </div>
 
           {sddAdapterDraft === 'builtin' && (
             <label className="bw-field-label">
-              内置工作包承载相对目录
+              {t('内置工作包承载相对目录', 'Built-in Workpack Directory')}
               <input
                 type="text"
                 className="bw-input"
@@ -1127,12 +1152,12 @@ export function WorkboardView({
               checked={sddAutoSync}
               onChange={(e) => setSddAutoSync(e.target.checked)}
             />
-            <span>自动扫描并幂等纳管工作区 OpenSpec 活跃与归档变更</span>
+            <span>{t('自动扫描并幂等纳管工作区 OpenSpec 活跃与归档变更', 'Auto-scan and adopt active & archived OpenSpec changes')}</span>
           </label>
 
           {isReadOnly && (
             <div className="bw-readonly-box" data-sdd-readonly-command>
-              <p className="bw-muted-note">当前为只读离线快照，可在工作区执行以下命令更新配置：</p>
+              <p className="bw-muted-note">{t('当前为只读离线快照，可在工作区执行以下命令更新配置：', 'Read-only offline snapshot. Run this command in your workspace to update settings:')}</p>
               <code className="bw-cmd-code" data-offline-command>
                 {offlineSddConfigCommand({
                   adapter: sddAdapterDraft,
@@ -1154,7 +1179,7 @@ export function WorkboardView({
               disabled={busy}
               onClick={() => handleApplySddConfig()}
             >
-              {isReadOnly ? '复制配置命令' : '保存承载配置'}
+              {isReadOnly ? t('复制配置命令', 'Copy Config Command') : t('保存承载配置', 'Save Settings')}
             </button>
             <button
               type="button"
@@ -1163,7 +1188,7 @@ export function WorkboardView({
               disabled={busy}
               onClick={() => handleApplySddConfig({ syncOpenspec: true })}
             >
-              同步存量 OpenSpec 变更
+              {t('同步存量 OpenSpec 变更', 'Sync OpenSpec Changes')}
             </button>
             <button
               type="button"
@@ -1173,20 +1198,26 @@ export function WorkboardView({
               onClick={() => handleApplySddConfig({ syncGuidance: true })}
             >
               {(sddConfig?.openspecGuidanceSynced ?? workpackAdapter?.openspecGuidanceSynced)
-                ? '重新同步筑界协作指引（已注入）'
-                : '注入筑界协作指引'}
+                ? t('重新同步Boundwright协作指引（已注入）', 'Re-sync Boundwright Guidance (Synced)')
+                : t('注入Boundwright协作指引', 'Sync Boundwright Guidance')}
             </button>
           </div>
         </section>
       )}
 
-      <section className="bw-workpack-create-guide" aria-label="创建工作包" data-workpack-create-guide>
+      <section className="bw-workpack-create-guide" aria-label={t('创建工作包', 'Create workpack')} data-workpack-create-guide>
         <div>
           <p className="bw-muted-note">
-            {isReadOnly ? '离线快照为只读。请在目标项目的 Agent 对话中创建工作包。' : '在当前项目的 Agent 对话中创建工作包。'}
+            {isReadOnly
+              ? t('离线快照为只读。请在目标项目的 Agent 对话中创建工作包。', 'Offline snapshot is read-only. Create workpacks from your project\'s Agent conversation.')
+              : t('在当前项目的 Agent 对话中创建工作包。', 'Create a workpack from this project\'s Agent conversation.')}
           </p>
           <p className="bw-workpack-create-command">
-            发送 <code className="bw-cmd-code">{WORKPACK_CREATION_PROMPT}</code> 后，告诉 Agent 你想改什么。
+            {isEn ? (
+              <>Send <code className="bw-cmd-code">{WORKPACK_CREATION_PROMPT}</code> and tell your Agent what you want to change.</>
+            ) : (
+              <>发送 <code className="bw-cmd-code">{WORKPACK_CREATION_PROMPT}</code> 后，告诉 Agent 你想改什么。</>
+            )}
           </p>
         </div>
         <button
@@ -1196,29 +1227,29 @@ export function WorkboardView({
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(WORKPACK_CREATION_PROMPT);
-              setCreationCopyMessage('已复制创建指令');
+              setCreationCopyMessage(t('已复制创建指令', 'Command copied'));
             } catch {
-              setCreationCopyMessage('剪贴板不可用，可选中指令手动复制。');
+              setCreationCopyMessage(t('剪贴板不可用，可选中指令手动复制。', 'Clipboard unavailable — select and copy manually.'));
             }
           }}
         >
-          复制创建指令
+          {t('复制创建指令', 'Copy Command')}
         </button>
         {creationCopyMessage && <p className="bw-muted-note" role="status">{creationCopyMessage}</p>}
       </section>
 
       {workpacks.length === 0 ? (
         <section className="bw-empty-workboard" id="workboard-empty">
-          <strong>当前尚无立项的工作包</strong>
+          <strong>{t('当前尚无立项的工作包', 'No workpacks created yet')}</strong>
         </section>
       ) : (
         <div className="bw-workboard-layout">
           {/* 左侧分组列表 */}
-          <aside className="bw-workpack-list" id="workpack-list" aria-label="工作包列表">
+          <aside className="bw-workpack-list" id="workpack-list" aria-label={t('工作包列表', 'Workpack list')}>
             <div className="bw-wp-group" data-group="active">
-              <div className="bw-wp-group-title">进行中（{activeList.length}）</div>
+              <div className="bw-wp-group-title">{t(`进行中（${activeList.length}）`, `Active (${activeList.length})`)}</div>
               {activeList.length === 0 ? (
-                <p className="bw-muted-note bw-wp-empty-hint">暂无进行中的工作包</p>
+                <p className="bw-muted-note bw-wp-empty-hint">{t('暂无进行中的工作包', 'No active workpacks')}</p>
               ) : (
                 <ul className="bw-wp-items">
                   {activeList.map((wp) => {
@@ -1226,10 +1257,10 @@ export function WorkboardView({
                     const wpTrack = deriveWorkpackTrack(wp);
                     const modHint =
                       wp.impactModuleIds?.length > 0
-                        ? wp.impactModuleIds.map(moduleNameOf).join('、')
+                        ? wp.impactModuleIds.map(moduleNameOf).join(t('、', ', '))
                         : '';
                     const originSub = cleanWorkpackSummary(wp.origin?.summary) || modHint;
-                    const statusSub = isBlocked ? '等待前置修复' : stageStatusText(wp);
+                    const statusSub = isBlocked ? t('等待前置修复', 'Blocked by prerequisite') : stageStatusText(wp);
                     const subText = originSub ? `${originSub} · ${statusSub}` : statusSub;
                     return (
                       <li key={wp.name}>
@@ -1251,7 +1282,7 @@ export function WorkboardView({
                             <div className="bw-wp-item-tags">
                               {isBlocked && (
                                 <span className="bw-blocked-pill" data-blocked-badge>
-                                  等待前置修复
+                                  {t('等待前置修复', 'Blocked')}
                                 </span>
                               )}
                               <span className="bw-stage-tag">{STAGE_LABEL[wp.stage]}</span>
@@ -1268,9 +1299,9 @@ export function WorkboardView({
             </div>
 
             <div className="bw-wp-group" data-group="archived">
-              <div className="bw-wp-group-title">已归档（{archivedList.length}）</div>
+              <div className="bw-wp-group-title">{t(`已归档（${archivedList.length}）`, `Archived (${archivedList.length})`)}</div>
               {archivedList.length === 0 ? (
-                <p className="bw-muted-note bw-wp-empty-hint">暂无已归档工作包</p>
+                <p className="bw-muted-note bw-wp-empty-hint">{t('暂无已归档工作包', 'No archived workpacks')}</p>
               ) : (
                 <ul className="bw-wp-items">
                   {archivedList.map((wp) => {
@@ -1299,14 +1330,14 @@ export function WorkboardView({
                           <EllipsisText as="div" lines={2} className="bw-wp-item-title" text={wp.title} />
                           {res === 'superseded' && targetId && (
                             <div className="bw-wp-item-sub">
-                              已并入：{targetWp ? targetWp.title : targetId}
+                              {t('已并入：', 'Merged into: ')}{targetWp ? targetWp.title : targetId}
                             </div>
                           )}
                           {res === 'cancelled' && wp.archiveReason && (
                             <EllipsisText
                               as="div"
                               className="bw-wp-item-sub"
-                              text={`关闭原因：${cleanWorkpackSummary(wp.archiveReason)}`}
+                              text={t(`关闭原因：${cleanWorkpackSummary(wp.archiveReason)}`, `Reason: ${cleanWorkpackSummary(wp.archiveReason)}`)}
                             />
                           )}
                         </button>
@@ -1341,7 +1372,7 @@ export function WorkboardView({
                         </span>
                       )}
                     <span className="bw-adapter-pill">
-                      {selected.adapter === 'openspec' ? 'OpenSpec' : '内置模式'}
+                      {selected.adapter === 'openspec' ? 'OpenSpec' : t('内置模式', 'Built-in')}
                     </span>
                     <span className="bw-stage-tag">
                       {selected.stage === 'done' && selectedResolution
@@ -1378,7 +1409,9 @@ export function WorkboardView({
                       disabled={busy}
                       onClick={() => handleLaunch(selected)}
                     >
-                      {capabilities.canLaunchConversation ? '交给 Agent 推进' : '交给 Agent 推进（复制指令）'}
+                      {capabilities.canLaunchConversation
+                        ? t('交给 Agent 推进', 'Continue with Agent')
+                        : t('交给 Agent 推进（复制指令）', 'Continue with Agent (Copy)')}
                     </button>
 
                     {capabilities.canLaunchConversation && (
@@ -1388,7 +1421,7 @@ export function WorkboardView({
                         data-action="copy-continue"
                         onClick={() => handleCopyContinue(selected)}
                       >
-                        复制续推指令
+                        {t('复制续推指令', 'Copy Command')}
                       </button>
                     )}
 
@@ -1398,7 +1431,7 @@ export function WorkboardView({
                       data-action="toggle-archive-panel"
                       onClick={() => setArchiveOpen((v) => !v)}
                     >
-                      {archiveOpen ? '收起归档' : '归档 / 合并关闭'}
+                      {archiveOpen ? t('收起归档', 'Close Archive') : t('归档 / 合并关闭', 'Archive / Close')}
                     </button>
                   </div>
                 )}
@@ -1414,7 +1447,7 @@ export function WorkboardView({
                       className="bw-relation-pill is-blocking"
                       onClick={() => onSelectWorkpack(b.name)}
                     >
-                      前置阻塞：{b.title}（{STAGE_LABEL[b.stage]}）→
+                      {t(`前置阻塞：${b.title}（${STAGE_LABEL[b.stage]}）→`, `Blocked by: ${b.title} (${STAGE_LABEL[b.stage]}) →`)}
                     </button>
                   ))}
                   {activeBlockingWps.length === 0 &&
@@ -1425,7 +1458,7 @@ export function WorkboardView({
                         className="bw-relation-pill is-resolved"
                         onClick={() => onSelectWorkpack(b.name)}
                       >
-                        前置修复已归档：{b.title} · 可继续推进 →
+                        {t(`前置修复已归档：${b.title} · 可继续推进 →`, `Prerequisite archived: ${b.title} · Ready to proceed →`)}
                       </button>
                     ))}
                   {supersedesWps.map((s) => (
@@ -1435,7 +1468,7 @@ export function WorkboardView({
                       className="bw-relation-pill"
                       onClick={() => onSelectWorkpack(s.name)}
                     >
-                      替代自：{s.title}
+                      {t('替代自：', 'Supersedes: ')}{s.title}
                     </button>
                   ))}
                   {supersededByWp && (
@@ -1444,7 +1477,7 @@ export function WorkboardView({
                       className="bw-relation-pill is-superseded-by"
                       onClick={() => onSelectWorkpack(supersededByWp.name)}
                     >
-                      已并入：{supersededByWp.title} →
+                      {t('已并入：', 'Merged into: ')}{supersededByWp.title} →
                     </button>
                   )}
                 </div>
@@ -1466,7 +1499,7 @@ export function WorkboardView({
                         disabled={mergeCandidates.length === 0}
                         onChange={() => setArchiveMode('superseded')}
                       />
-                      <span>并入已有工作包</span>
+                      <span>{t('并入已有工作包', 'Merge into Existing Workpack')}</span>
                     </label>
                     <label className="bw-radio-pill">
                       <input
@@ -1475,14 +1508,14 @@ export function WorkboardView({
                         checked={archiveMode === 'cancelled'}
                         onChange={() => setArchiveMode('cancelled')}
                       />
-                      <span>直接关闭</span>
+                      <span>{t('直接关闭', 'Cancel Workpack')}</span>
                     </label>
                   </div>
 
                   {archiveMode === 'superseded' && mergeCandidates.length > 0 ? (
                     <div className="bw-create-grid">
                       <label className="bw-field-label">
-                        选择承接的目标工作包
+                        {t('选择承接的目标工作包', 'Target Workpack')}
                         <select
                           className="bw-select"
                           value={archiveTarget}
@@ -1490,46 +1523,49 @@ export function WorkboardView({
                         >
                           {mergeCandidates.map((c) => (
                             <option key={c.name} value={c.name}>
-                              {c.title}（{STAGE_LABEL[c.stage]}）
+                              {t(`${c.title}（${STAGE_LABEL[c.stage]}）`, `${c.title} (${STAGE_LABEL[c.stage]})`)}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="bw-field-label">
-                        合并备注（可选）
+                        {t('合并备注（可选）', 'Merge Note (optional)')}
                         <input
                           type="text"
                           className="bw-input"
                           value={archiveReason}
                           onChange={(e) => setArchiveReason(e.target.value)}
-                          placeholder="例如：与主重构工作包一并推进"
+                          placeholder={t('例如：与主重构工作包一并推进', 'e.g., Combined into main refactor workpack')}
                         />
                       </label>
                     </div>
                   ) : (
                     <label className="bw-field-label">
-                      一句话关闭原因（必填）
+                      {t('一句话关闭原因（必填）', 'Cancellation Reason (required)')}
                       <input
                         type="text"
                         className="bw-input"
                         value={archiveReason}
                         onChange={(e) => setArchiveReason(e.target.value)}
-                        placeholder="例如：范围已被其他方案覆盖，无需单独施工"
+                        placeholder={t('例如：范围已被其他方案覆盖，无需单独施工', 'e.g., Covered by another solution, no longer needed')}
                         required
                       />
                     </label>
                   )}
 
                   <p className="bw-muted-note">
-                    归档后将自动终止该工作包的独立施工边界；若工作区已有半成品改动，请由承接工作包纳管或手动还原。
+                    {t(
+                      '归档后将自动终止该工作包的独立施工边界；若工作区已有半成品改动，请由承接工作包纳管或手动还原。',
+                      'Archiving ends this workpack\'s isolated write boundary. Any uncommitted edits should be adopted by the target workpack or reverted.',
+                    )}
                   </p>
 
                   <div className="bw-draft-form-actions">
                     <button type="submit" className="bw-btn is-primary" disabled={busy}>
-                      {archiveMode === 'superseded' ? '确认并入归档' : '确认关闭归档'}
+                      {archiveMode === 'superseded' ? t('确认并入归档', 'Confirm Merge & Archive') : t('确认关闭归档', 'Confirm Cancel & Archive')}
                     </button>
                     <button type="button" className="bw-btn" onClick={() => setArchiveOpen(false)}>
-                      取消
+                      {t('取消', 'Cancel')}
                     </button>
                   </div>
                 </form>
@@ -1552,10 +1588,13 @@ export function WorkboardView({
                   (selected.boundary?.interceptCount || 0) > 0)) && (
                 <div className="bw-callout-box is-drift bw-escalation-banner" data-escalation-banner>
                   <div>
-                    <strong>内聚快车道已触发边界保护升挡：</strong>
+                    <strong>{t('内聚快车道已触发边界保护升挡：', 'Cohesive fast-track escalated by boundary protection: ')}</strong>
                     <span>
                       {cleanWorkpackSummary(selected.escalationReason) ||
-                        '施工触碰模块公开交接入口或跨模块契约，已自动挂起等待确认接口规格。'}
+                        t(
+                          '施工触碰模块公开交接入口或跨模块契约，已自动挂起等待确认接口规格。',
+                          'Edits touched a public module interface or cross-module contract — paused pending interface spec confirmation.',
+                        )}
                     </span>
                   </div>
                   {selected.stage !== 'done' &&
@@ -1567,7 +1606,7 @@ export function WorkboardView({
                         disabled={busy || Boolean(!isReadOnly && gitSync?.freezeActions)}
                         onClick={() => handleConfirm(selected, 'spec')}
                       >
-                        升挡确认规格
+                        {t('升挡确认规格', 'Confirm Escalated Spec')}
                       </button>
                     ) : (
                       <button
@@ -1576,14 +1615,14 @@ export function WorkboardView({
                         data-action="draft-escalation-spec"
                         onClick={() => handleLaunch(selected)}
                       >
-                        让 Agent 补写接口规格
+                        {t('让 Agent 补写接口规格', 'Ask Agent to Draft Spec')}
                       </button>
                     ))}
                 </div>
               )}
 
               {/* 按演进轨道动态生成的真实步骤进度条（2–4 步，无跳过空壳步） */}
-              <div className="bw-stage-stepper" id="workpack-stages" aria-label="演进阶段进度">
+              <div className="bw-stage-stepper" id="workpack-stages" aria-label={t('演进阶段进度', 'Workpack stage progress')}>
                 {stageSteps(selected).map((step, idx) => (
                   <button
                     key={step.stage}
@@ -1603,10 +1642,10 @@ export function WorkboardView({
               {isViewingHistory && (
                 <div className="bw-history-stage-banner" data-history-stage-banner role="status">
                   <span>
-                    正在回看「{STAGE_LABEL[viewingStage]}」阶段记录
-                    {selected.stage === 'done'
-                      ? '（该工作包已归档）'
-                      : `（当前活跃阶段：${STAGE_LABEL[selected.stage]}）`}
+                    {t(
+                      `正在回看「${STAGE_LABEL[viewingStage]}」阶段记录${selected.stage === 'done' ? '（该工作包已归档）' : `（当前活跃阶段：${STAGE_LABEL[selected.stage]}）`}`,
+                      `Viewing "${STAGE_LABEL[viewingStage]}" history${selected.stage === 'done' ? ' (workpack archived)' : ` (current stage: ${STAGE_LABEL[selected.stage]})`}`,
+                    )}
                   </span>
                   <button
                     type="button"
@@ -1614,7 +1653,7 @@ export function WorkboardView({
                     data-action="return-current-stage"
                     onClick={() => setViewingStage(defaultStage)}
                   >
-                    返回当前阶段
+                    {t('返回当前阶段', 'Return to Current Stage')}
                   </button>
                 </div>
               )}
@@ -1627,10 +1666,10 @@ export function WorkboardView({
                 <div className="bw-wp-alerts" data-section="blockers">
                   {selected.boundary?.baselineChanged && (
                     <div className="bw-callout-box is-drift">
-                      <span>基准已变化：工作区分支提交已偏离施工绑定基准，施工已暂停。</span>
+                      <span>{t('基准已变化：工作区分支提交已偏离施工绑定基准，施工已暂停。', 'Baseline changed: workspace commits diverged from the locked baseline; build paused.')}</span>
                       {!isReadOnly && (
                         <button type="button" className="bw-mini-btn" onClick={onSyncBranch}>
-                          同步分支基准
+                          {t('同步分支基准', 'Sync Branch Baseline')}
                         </button>
                       )}
                     </div>
@@ -1638,7 +1677,10 @@ export function WorkboardView({
                   {(selected.boundary?.interceptCount || 0) > 0 && (
                     <div className="bw-callout-box is-drift bw-scope-expand-alert" data-boundary-expand-guide>
                       <div>
-                        写前门禁已拦截 {selected.boundary!.interceptCount} 次越界修改尝试。若确需一并修改关联模块，请原地增补范围（保留既有任务与红绿记录），切勿重复新建工作包。
+                        {t(
+                          `写前门禁已拦截 ${selected.boundary!.interceptCount} 次越界修改尝试。若确需一并修改关联模块，请原地增补范围（保留既有任务与红绿记录），切勿重复新建工作包。`,
+                          `Pre-write gate blocked ${selected.boundary!.interceptCount} out-of-bounds edit ${selected.boundary!.interceptCount === 1 ? 'attempt' : 'attempts'}. If related modules must be changed, expand scope in-place rather than creating a duplicate workpack.`,
+                        )}
                       </div>
                       {selected.stage !== 'done' && (
                         <button
@@ -1647,19 +1689,19 @@ export function WorkboardView({
                           data-action="expand-current-scope"
                           onClick={() => handleLaunch(selected, expandScopeCommand(selected))}
                         >
-                          在当前工作包增补影响范围（推荐）
+                          {t('在当前工作包增补影响范围（推荐）', 'Expand Scope In-Place (Recommended)')}
                         </button>
                       )}
                     </div>
                   )}
                   {activeTriggeredGuards.length > 0 && (
                     <div className="bw-callout-box is-drift bw-guard-wakeup-box" data-triggered-guards>
-                      <strong>实跑失败唤醒历史回归防线（{activeTriggeredGuards.length}）</strong>
+                      <strong>{t(`实跑失败唤醒历史回归防线（${activeTriggeredGuards.length}）`, `Test failure triggered regression guards (${activeTriggeredGuards.length})`)}</strong>
                       <ul className="bw-guard-wakeup-list">
                         {activeTriggeredGuards.map((g) => (
                           <li key={g.key} data-triggered-guard-item>
-                            <div>触发场景：{g.scenario}</div>
-                            {g.reason && <div>防护原因：{g.reason}</div>}
+                            <div>{t('触发场景：', 'Scenario: ')}{g.scenario}</div>
+                            {g.reason && <div>{t('防护原因：', 'Guard rationale: ')}{g.reason}</div>}
                           </li>
                         ))}
                       </ul>
@@ -1667,7 +1709,7 @@ export function WorkboardView({
                   )}
                   {displayBlockers.map((b, idx) => (
                     <div key={idx} className="bw-blocker-chip">
-                      当前待办：{b}
+                      {t('当前待办：', 'Blocker: ')}{b}
                     </div>
                   ))}
                 </div>
@@ -1683,10 +1725,13 @@ export function WorkboardView({
                     (!selected.docs?.assess && selected.stage === 'assess')) && (
                     <section className="bw-wp-card bw-wp-focus-card" data-section="pain-context">
                       <div className="bw-wp-card-head">
-                        <h4>立项痛点与现场截图</h4>
+                        <h4>{t('立项痛点与现场截图', 'Problem Context & Screenshots')}</h4>
                         {!selected.docs?.assess && selected.stage === 'assess' && (
                           <span className="bw-muted-note">
-                            下一步：点击右上角「交给 Agent 推进」，Agent 将自动读取痛点与截图起草评估
+                            {t(
+                              '下一步：点击右上角「交给 Agent 推进」，Agent 将自动读取痛点与截图起草评估',
+                              'Next: click "Continue with Agent" to draft the impact assessment from this context.',
+                            )}
                           </span>
                         )}
                       </div>
@@ -1713,11 +1758,14 @@ export function WorkboardView({
                             value={editPainPoint}
                             onChange={(e) => setEditPainPoint(e.target.value)}
                             onPaste={(e) => handleClipboardPaste(e, editAttachments, setEditAttachments)}
-                            placeholder="补充痛点背景或直接粘贴剪贴板截图，帮助 Agent 一次写准影响范围…"
+                            placeholder={t(
+                              '补充痛点背景或直接粘贴剪贴板截图，帮助 Agent 一次写准影响范围…',
+                              'Add problem context or paste screenshots to help the Agent scope impact accurately…',
+                            )}
                           />
                           <div className="bw-attachment-row">
                             <label className="bw-attachment-picker" data-attachment-picker>
-                              <span>+ 粘贴或添加截图</span>
+                              <span>{t('+ 粘贴或添加截图', '+ Paste or Add Screenshot')}</span>
                               <input
                                 type="file"
                                 accept="image/png,image/jpeg,image/webp,image/gif"
@@ -1750,7 +1798,7 @@ export function WorkboardView({
                               disabled={busy || (!editPainPoint.trim() && editAttachments.length === 0)}
                               onClick={() => handleSaveContext(selected)}
                             >
-                              保存痛点与截图
+                              {t('保存痛点与截图', 'Save Context')}
                             </button>
                           </div>
                         </div>
@@ -1761,7 +1809,7 @@ export function WorkboardView({
                   {/* 完整影响评估 / 漏测复盘正文 */}
                   <section className="bw-wp-card bw-wp-focus-card" data-section="assess-doc">
                     <div className="bw-wp-card-head">
-                      <h4>{isSingleGateWorkpack(selected) ? '漏测复盘摘要' : '影响评估全文'}</h4>
+                      <h4>{isSingleGateWorkpack(selected) ? t('漏测复盘摘要', 'Escaped-Defect Review') : t('影响评估全文', 'Impact Assessment')}</h4>
                       {renderGateStamps(selected)}
                     </div>
                     {selected.assessText ? (
@@ -1770,7 +1818,10 @@ export function WorkboardView({
                       <p className="bw-body-text">{cleanWorkpackSummary(selected.assessSummary)}</p>
                     ) : (
                       <p className="bw-muted-note">
-                        尚无影响评估正文，点击右上角「交给 Agent 推进」自动调研影响模块并生成完整评估说明。
+                        {t(
+                          '尚无影响评估正文，点击右上角「交给 Agent 推进」自动调研影响模块并生成完整评估说明。',
+                          'No impact assessment yet. Click "Continue with Agent" to analyze impacted modules and draft the assessment.',
+                        )}
                       </p>
                     )}
                   </section>
@@ -1789,8 +1840,8 @@ export function WorkboardView({
                     <DiffSummaryCard
                       title={
                         selectedResultSummary.hasRegression
-                          ? '固化验收未通过 · 快照存在回退'
-                          : '固化验收结果 · 蓝图演进摘要'
+                          ? t('固化验收未通过 · 快照存在回退', 'Verification Failed · Snapshot Regression')
+                          : t('固化验收结果 · 蓝图演进摘要', 'Verification Result · Blueprint Diff')
                       }
                       summary={selectedResultSummary}
                     />
@@ -1799,14 +1850,14 @@ export function WorkboardView({
                   {/* 规格设计全文主焦点 */}
                   <section className="bw-wp-card bw-wp-focus-card" data-section="spec">
                     <div className="bw-wp-card-head">
-                      <h4>{isSingleGateWorkpack(selected) ? '漏测复盘摘要' : '规格设计与验收标准'}</h4>
+                      <h4>{isSingleGateWorkpack(selected) ? t('漏测复盘摘要', 'Escaped-Defect Review') : t('规格设计与验收标准', 'Spec Design & Acceptance Criteria')}</h4>
                       {renderGateStamps(selected)}
                     </div>
                     {selected.specText ? (
                       <>
                         <StructuredDocReader markdown={selected.specText} />
                         <details className="bw-subtle-details" data-spec-full>
-                          <summary>展开规格全文（原始文档）</summary>
+                          <summary>{t('展开规格全文（原始文档）', 'Expand Raw Spec Document')}</summary>
                           <pre className="bw-spec-pre">{selected.specText}</pre>
                         </details>
                       </>
@@ -1816,7 +1867,10 @@ export function WorkboardView({
                       </p>
                     ) : (
                       <p className="bw-muted-note">
-                        尚无规格设计文档，点击右上角「交给 Agent 推进」编写目标业务规则、流转变化与测试先行任务。
+                        {t(
+                          '尚无规格设计文档，点击右上角「交给 Agent 推进」编写目标业务规则、流转变化与测试先行任务。',
+                          'No spec document yet. Click "Continue with Agent" to author target rules, transitions, and test-first tasks.',
+                        )}
                       </p>
                     )}
                   </section>
@@ -1836,8 +1890,8 @@ export function WorkboardView({
                     <DiffSummaryCard
                       title={
                         selectedResultSummary.hasRegression
-                          ? '固化验收未通过 · 快照存在回退'
-                          : '固化验收结果 · 蓝图演进摘要'
+                          ? t('固化验收未通过 · 快照存在回退', 'Verification Failed · Snapshot Regression')
+                          : t('固化验收结果 · 蓝图演进摘要', 'Verification Result · Blueprint Diff')
                       }
                       summary={selectedResultSummary}
                     />
@@ -1866,10 +1920,10 @@ export function WorkboardView({
                       <div className="bw-wp-card-head">
                         <strong>
                           {selectedResolution === 'completed'
-                            ? '✓ 已通过最小回归与蓝图快照验收归档'
+                            ? t('✓ 已通过最小回归与蓝图快照验收归档', '✓ Verified & Archived (Minimal Regression & Snapshot Passed)')
                             : selectedResolution === 'superseded'
-                              ? `⇄ 已并入工作包：${supersededByWp ? supersededByWp.title : ''}`
-                              : '✕ 该工作包已人工关闭归档'}
+                              ? t(`⇄ 已并入工作包：${supersededByWp ? supersededByWp.title : ''}`, `⇄ Merged into workpack: ${supersededByWp ? supersededByWp.title : ''}`)
+                              : t('✕ 该工作包已人工关闭归档', '✕ Workpack manually cancelled and archived')}
                         </strong>
                         {selectedResolution === 'superseded' && supersededByWp && (
                           <button
@@ -1877,7 +1931,7 @@ export function WorkboardView({
                             className="bw-primary-link-btn"
                             onClick={() => onSelectWorkpack(supersededByWp.name)}
                           >
-                            跳转到承接工作包 →
+                            {t('跳转到承接工作包 →', 'Open Target Workpack →')}
                           </button>
                         )}
                       </div>
@@ -1891,8 +1945,8 @@ export function WorkboardView({
                     <DiffSummaryCard
                       title={
                         selectedResultSummary.hasRegression
-                          ? '固化验收未通过 · 快照存在回退'
-                          : '固化验收结果 · 蓝图演进摘要'
+                          ? t('固化验收未通过 · 快照存在回退', 'Verification Failed · Snapshot Regression')
+                          : t('固化验收结果 · 蓝图演进摘要', 'Verification Result · Blueprint Diff')
                       }
                       summary={selectedResultSummary}
                     />
@@ -1925,14 +1979,14 @@ export function WorkboardView({
           className="bw-lightbox-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={`预览截图 ${lightboxImage.name}`}
+          aria-label={t(`预览截图 ${lightboxImage.name}`, `Preview screenshot ${lightboxImage.name}`)}
           onClick={() => setLightboxImage(null)}
         >
           <div className="bw-lightbox-card" onClick={(e) => e.stopPropagation()}>
             <div className="bw-wp-card-head">
               <strong>{lightboxImage.name}</strong>
               <button type="button" className="bw-btn" onClick={() => setLightboxImage(null)}>
-                关闭预览
+                {t('关闭预览', 'Close Preview')}
               </button>
             </div>
             <img src={lightboxImage.dataUrl} alt={lightboxImage.name} className="bw-lightbox-img" />

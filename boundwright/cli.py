@@ -1,4 +1,4 @@
-"""Boundwright（筑界）统一全局命令行入口（bw / boundwright）。
+"""Boundwright统一全局命令行入口（bw / boundwright）。
 
 收敛分散的子目录脚本为直觉化顶层子命令：
 - 上手与诊断组：doctor、status、open、install、uninstall、quickstart、playground
@@ -15,6 +15,18 @@ import webbrowser
 
 from . import __version__
 from .bootstrap import BootstrapError, run_bootstrap
+from .federation_kernel import (
+    CONTRACT_KINDS,
+    FederationError,
+    add_peer_link,
+    build_federation_view,
+    discover_child_git_repos,
+    join_registry_group,
+    publish_peer_contract,
+    remove_peer_item,
+    resolve_workspace_group,
+    write_group_manifest,
+)
 from .hook_runner import main as hook_main
 from .installer import InstallerError, install_skills, uninstall_skills
 from .intent_store import (
@@ -352,12 +364,25 @@ def _cmd_bootstrap(args: argparse.Namespace) -> int:
             install_openspec=args.install_openspec,
             init_openspec=args.init_openspec,
             install_plugin=args.install_plugin,
+            group_mode=bool(getattr(args, 'group', False)),
+            group_id=getattr(args, 'group_id', None),
+            group_name=getattr(args, 'group_name', None),
         )
     except BootstrapError as exc:
         print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
         return 1
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
+    elif res.get('status') == 'bootstrapped-group':
+        grp = res['group']
+        print(f"已完成多仓项目组自举: {grp['name']} ({grp['groupId']}) · 成员 {len(res['members'])} 个")
+        for m_res in res['members']:
+            w = m_res['workspace']
+            print(f"  + [{w.get('alias') or w['name']}] {w['path']} (分支: {w.get('branch')})")
+        if res.get('server'):
+            print(f"  + 交互式蓝图实时服务: {res['server']['url']}")
+        for warning in res['warnings']:
+            print(f'  告警: {warning}')
     else:
         print(f"已完成一键自举绑定: {res['workspace']['path']} (分支: {res['workspace']['branch']})")
         for m in res['hostMounts']:
@@ -697,6 +722,140 @@ def _cmd_rationale(args: argparse.Namespace) -> int:
     return 1
 
 
+def _cmd_group(args: argparse.Namespace) -> int:
+    ws = Path(args.workspace).resolve()
+    action = args.group_action or 'show'
+    as_json = bool(getattr(args, 'json', False))
+    try:
+        if action == 'show':
+            grp = resolve_workspace_group(ws)
+            payload = {'status': 'ok', 'workspace': str(ws), 'group': grp}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            elif grp is None:
+                print(f'当前工作区尚未加入任何项目组: {ws}')
+            else:
+                print(f"项目组: {grp['name']} ({grp['groupId']}, 来源: {grp['source']})")
+                for m in grp['members']:
+                    print(f"  - {m['repo']}: {m['path']} (分支: {m.get('branch') or '未知'})")
+            return 0
+
+        if action == 'init':
+            children = discover_child_git_repos(ws)
+            if not children:
+                raise FederationError(f'在目录 {ws} 下未发现独立 Git 子仓库')
+            gid = args.group_id or ws.name
+            grp = write_group_manifest(
+                ws,
+                group_id=gid,
+                name=args.name or gid,
+                members=[{'repo': c['repo'], 'path': c['relPath']} for c in children],
+            )
+            for m in grp['members']:
+                if m.get('exists'):
+                    join_registry_group(m['path'], group_id=grp['groupId'], alias=m['repo'], group_name=grp['name'])
+            payload = {'status': 'initialized', 'group': grp}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"已初始化项目组清单: {grp['manifestPath']} ({len(grp['members'])} 个子仓库)")
+            return 0
+
+        if action == 'join':
+            entry = join_registry_group(
+                ws,
+                group_id=args.group_id,
+                alias=args.alias,
+                group_name=args.name,
+                role=args.role,
+            )
+            grp = resolve_workspace_group(ws)
+            payload = {'status': 'joined', 'workspace': entry, 'group': grp}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"已将 {ws} 编入项目组 {entry['groupId']}（别名: {entry['alias']}）")
+            return 0
+    except FederationError as exc:
+        err = {'status': 'error', 'error': str(exc)}
+        print(json.dumps(err, ensure_ascii=False, indent=2), file=sys.stdout if as_json else sys.stderr)
+        return 1
+    return 1
+
+
+def _cmd_peer(args: argparse.Namespace) -> int:
+    ws = Path(args.workspace).resolve()
+    action = args.peer_action or 'list'
+    as_json = bool(getattr(args, 'json', False))
+    try:
+        if action == 'list':
+            view = build_federation_view(ws)
+            payload = {'status': 'ok', 'workspace': str(ws), 'federation': view}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"跨仓契约视图 ({view['repo']}): "
+                    f"公开契约 {len(view['publishedContracts'])} 项 · "
+                    f"消费对端 {len(view['peerLinks'])} 项 · "
+                    f"下游消费方 {len(view['consumedByPeers'])} 项"
+                )
+                for lk in view['peerLinks']:
+                    pref = lk['peerRef']
+                    target_str = f"{pref['repo']}:{pref['moduleId']}" + (f"#{pref['contractId']}" if pref.get('contractId') else '')
+                    print(f"  -> [{lk['status']}] {lk['localModuleId']} 消费 {target_str} ({lk['linkId']})")
+                for cb in view['consumedByPeers']:
+                    print(f"  <- 被下游 {cb['repo']}:{cb['callerModuleId']} 消费本仓模块 {cb['targetModuleId']}")
+            return 0
+
+        if action == 'publish':
+            contract = publish_peer_contract(
+                ws,
+                contract_id=args.contract,
+                module_id=args.module,
+                kind=args.kind,
+                title=args.title or '',
+                paths=args.path,
+                summary=args.summary or '',
+            )
+            payload = {'status': 'published', 'workspace': str(ws), 'contract': contract}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"已登记公开契约面: {contract['contractId']} (所属模块: {contract['moduleId']})")
+            return 0
+
+        if action == 'link':
+            link = add_peer_link(
+                ws,
+                local_module_id=args.module,
+                target_spec_or_repo=args.to,
+                title=args.title or '',
+                link_id=args.link_id,
+                repo_rel_path=args.repo_path,
+            )
+            payload = {'status': 'linked', 'workspace': str(ws), 'link': link}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"已登记跨仓消费链接: {link['linkId']} -> {args.to}")
+            return 0
+
+        if action == 'remove':
+            res = remove_peer_item(ws, link_id=args.link_id, contract_id=args.contract_id)
+            payload = {'status': 'removed', 'workspace': str(ws), 'removedCount': res['removedCount']}
+            if as_json:
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(f"已移除跨仓配置项 {res['removedCount']} 条")
+            return 0
+    except FederationError as exc:
+        err = {'status': 'error', 'error': str(exc)}
+        print(json.dumps(err, ensure_ascii=False, indent=2), file=sys.stdout if as_json else sys.stderr)
+        return 1
+    return 1
+
+
 def _cmd_mcp_serve(args: argparse.Namespace) -> int:
     argv = ['--workspace', args.workspace] if args.workspace else []
     return int(mcp_main(argv))
@@ -763,7 +922,7 @@ def _cmd_feedback(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='bw',
-        description='Boundwright（筑界）：零依赖 Statechart 蓝图、Mini-TLC 秒验与原生仓库硬化 CLI',
+        description='Boundwright：零依赖 Statechart 蓝图、Mini-TLC 秒验与原生仓库硬化 CLI',
     )
     parser.add_argument('--version', action='version', version=f'bw {__version__}')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -870,13 +1029,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_boot.add_argument('--serve', action='store_true', help='同时在后台幂等启动或复用 bw serve 实时蓝图服务')
     p_boot.add_argument('--port', type=int, default=0, help='指定后台蓝图服务端口（默认自动分配）')
+    p_boot.add_argument('--group', action='store_true', help='针对含多个独立 Git 子仓库的父目录初始化项目组并逐子仓独立自举')
+    p_boot.add_argument('--group-id', help='项目组逻辑标识（配合 --group 使用，默认取父目录名）')
+    p_boot.add_argument('--group-name', help='项目组显示名称（配合 --group 使用）')
     p_boot.add_argument('--json', action='store_true', help='输出结构化 JSON')
     p_boot.set_defaults(handler=_cmd_bootstrap)
 
     for setup_parser in (p_inst, p_boot):
         setup_parser.add_argument('--install-openspec', action='store_true', help='确认安装 OpenSpec CLI')
         setup_parser.add_argument('--init-openspec', action='store_true', help='确认在目标仓库初始化 OpenSpec')
-        setup_parser.add_argument('--install-plugin', action='store_true', help='确认挂载受支持宿主的筑界原生插件')
+        setup_parser.add_argument('--install-plugin', action='store_true', help='确认挂载受支持宿主的Boundwright原生插件')
 
     p_wp = sub.add_parser(
         'workpack',
@@ -905,7 +1067,7 @@ def build_parser() -> argparse.ArgumentParser:
         '--inject-guidance',
         dest='sync_guidance',
         action='store_true',
-        help='向 openspec/config.yaml 非破坏性注入筑界托管协作指引',
+        help='向 openspec/config.yaml 非破坏性注入Boundwright托管协作指引',
     )
     wp_cfg.add_argument('--architect-model', help='可选：评估/规格架构子代理推荐模型（如 inherit / pro）')
     wp_cfg.add_argument('--executor-model', help='可选：测试与施工执行子代理推荐模型（如 flash / inherit）')
@@ -1005,6 +1167,68 @@ def build_parser() -> argparse.ArgumentParser:
     rat_res.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
 
     p_rat.set_defaults(handler=_cmd_rationale)
+
+    p_grp = sub.add_parser('group', help='管理多仓库协同项目组（show / init / join）')
+    p_grp.add_argument('--workspace', default='.', help='目标工作区或项目组父目录（默认当前目录）')
+    p_grp.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    grp_sub = p_grp.add_subparsers(dest='group_action')
+
+    grp_show = grp_sub.add_parser('show', help='查看当前工作区所属项目组及同组成员仓库')
+    grp_show.add_argument('--workspace', default=argparse.SUPPRESS, help='目标工作区目录')
+    grp_show.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    grp_init = grp_sub.add_parser('init', help='在多子仓父目录扫描独立 Git 子仓并生成 .boundwright-group.json')
+    grp_init.add_argument('--group-id', help='项目组逻辑标识（默认取目录名）')
+    grp_init.add_argument('--name', help='项目组显示名称')
+    grp_init.add_argument('--workspace', default=argparse.SUPPRESS, help='项目组父目录')
+    grp_init.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    grp_join = grp_sub.add_parser('join', help='将离散工作区编入指定本地项目组并绑定组内唯一逻辑别名')
+    grp_join.add_argument('group_id', help='目标项目组标识（如 acme）')
+    grp_join.add_argument('--alias', help='本仓库在组内的唯一逻辑别名（默认取目录名）')
+    grp_join.add_argument('--name', help='可选项目组显示名称')
+    grp_join.add_argument('--role', help='可选成员角色说明（如 frontend / backend）')
+    grp_join.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    grp_join.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    p_grp.set_defaults(handler=_cmd_group)
+
+    p_peer = sub.add_parser('peer', help='管理仓内 .boundwright/peers.json 公开契约面与跨仓消费链接（list / publish / link / remove）')
+    p_peer.add_argument('--workspace', default='.', help='目标业务仓库根目录（默认当前目录）')
+    p_peer.add_argument('--json', action='store_true', help='输出结构化 JSON')
+    peer_sub = p_peer.add_subparsers(dest='peer_action')
+
+    peer_ls = peer_sub.add_parser('list', help='查看当前仓库公开契约面、跨仓消费解析状态与反向被消费列表')
+    peer_ls.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    peer_ls.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    peer_pub = peer_sub.add_parser('publish', help='声明当前仓库模块的对外公开契约面')
+    peer_pub.add_argument('--module', required=True, help='所属本仓模块 ID')
+    peer_pub.add_argument('--contract', required=True, help='公开契约唯一标识（如 orders.create.v1）')
+    peer_pub.add_argument('--kind', choices=CONTRACT_KINDS, default='http-api', help='契约类别')
+    peer_pub.add_argument('--title', help='契约简短标题')
+    peer_pub.add_argument('--path', action='append', help='契约入口或 Schema 仓库内相对路径（可多次传入）')
+    peer_pub.add_argument('--summary', help='契约说明摘要')
+    peer_pub.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    peer_pub.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    peer_lk = peer_sub.add_parser('link', help='登记本仓模块对关联仓库模块或公开契约的消费引用')
+    peer_lk.add_argument('--module', required=True, help='发起消费的本仓模块 ID')
+    peer_lk.add_argument('--to', required=True, help='对端目标表达式：<repo>:<moduleId>[#<contractId>]')
+    peer_lk.add_argument('--title', help='消费用途简短标题')
+    peer_lk.add_argument('--link-id', help='显式指定链接 ID（默认自动派生）')
+    peer_lk.add_argument('--repo-path', help='可选：在 peers.json repoMap 中记录对端仓库相对路径')
+    peer_lk.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    peer_lk.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    peer_rm = peer_sub.add_parser('remove', help='移除已登记的跨仓消费链接或公开契约面')
+    peer_rm_target = peer_rm.add_mutually_exclusive_group(required=True)
+    peer_rm_target.add_argument('--link-id', help='要移除的跨仓链接 ID')
+    peer_rm_target.add_argument('--contract-id', help='要移除的公开契约 ID')
+    peer_rm.add_argument('--workspace', default=argparse.SUPPRESS, help='目标业务仓库根目录')
+    peer_rm.add_argument('--json', action='store_true', default=argparse.SUPPRESS, help='输出结构化 JSON')
+
+    p_peer.set_defaults(handler=_cmd_peer)
 
     p_mcp = sub.add_parser('mcp-serve', help='启动纯标准库 stdio JSON-RPC MCP Server（含 aux_pane 蓝图面板资源）')
     p_mcp.add_argument('--workspace', help='默认绑定的工作区根目录')

@@ -165,44 +165,85 @@ def _probe_git_head(workspace_root: Path) -> dict:
     return {'value': None, 'reason': 'Git 仓库尚无初始 HEAD 提交或不可读', 'refs': []}
 
 
+def _collect_peripheral_for_multiple_focus(workspace_root: Path, focus_rels: list[str]) -> list[str]:
+    """收集未被任一聚焦路径覆盖的外围兄弟业务目录集合。"""
+    ws = workspace_root.resolve()
+    focus_set = set(focus_rels)
+    all_candidates: set[str] = set()
+    for focus_rel in focus_rels:
+        for p in _collect_peripheral_business_dirs(ws, focus_rel):
+            all_candidates.add(p)
+
+    filtered: list[str] = []
+    for cand in sorted(all_candidates):
+        if cand in focus_set:
+            continue
+        if any(
+            cand.startswith(f'{f}/') or f.startswith(f'{cand}/')
+            for f in focus_set
+        ):
+            continue
+        filtered.append(cand)
+    return filtered
+
+
 def initialize_quickstart(
     workspace_root: Path | str,
     *,
-    focus: str,
+    focus: str | None = None,
+    focus_modules: list[str] | None = None,
     request_id: str = 'req-quickstart-1',
 ) -> dict:
-    """在 `<workspace>/.boundwright/quickstart/request.json` 生成单模块紧凑预算调查配置并校验契约合法性。"""
+    """在 `<workspace>/.boundwright/quickstart/request.json` 生成单模块或多模块范围调查配置并校验契约合法性。"""
     ws = Path(workspace_root).resolve()
     if not ws.is_dir():
         raise QuickstartError(f'工作区目录不存在: {ws}')
 
-    focus_rel = _normalize_focus_subpath(ws, focus)
-    peripheral_dirs = _collect_peripheral_business_dirs(ws, focus_rel)
+    raw_targets: list[str] = []
+    if isinstance(focus_modules, list) and focus_modules:
+        raw_targets = [str(item) for item in focus_modules if isinstance(item, str) and item.strip()]
+    elif isinstance(focus, str) and focus.strip():
+        raw_targets = [focus]
+    if not raw_targets:
+        raise QuickstartError('必须通过 --focus 指定非空的业务子目录相对路径')
 
-    declared = [f'{ROOT_ID}:{focus_rel}']
+    focus_rels = list(dict.fromkeys(_normalize_focus_subpath(ws, item) for item in raw_targets))
+    focus_rel = focus_rels[0]
+    peripheral_dirs = _collect_peripheral_for_multiple_focus(ws, focus_rels)
+
+    declared = [f'{ROOT_ID}:{rel}' for rel in focus_rels]
     for fname in ROOT_MANIFEST_CANDIDATES:
         candidate = ws / fname
         if candidate.is_file() and not candidate.is_symlink():
             declared.append(f'{ROOT_ID}:{fname}')
 
-    focus_slug = PurePosixPath(focus_rel).name
-    for test_root_name in ('tests', 'test'):
-        t_cand = ws / test_root_name / focus_slug
-        if t_cand.is_dir() and not t_cand.is_symlink():
-            declared.append(f'{ROOT_ID}:{test_root_name}/{focus_slug}')
-        t_file = ws / test_root_name / f'test_{focus_slug.replace("-", "_")}.py'
-        if t_file.is_file() and not t_file.is_symlink():
-            declared.append(f'{ROOT_ID}:{test_root_name}/{t_file.name}')
+    for rel in focus_rels:
+        focus_slug = PurePosixPath(rel).name
+        for test_root_name in ('tests', 'test'):
+            t_cand = ws / test_root_name / focus_slug
+            if t_cand.is_dir() and not t_cand.is_symlink():
+                declared.append(f'{ROOT_ID}:{test_root_name}/{focus_slug}')
+            t_file = ws / test_root_name / f'test_{focus_slug.replace("-", "_")}.py'
+            if t_file.is_file() and not t_file.is_symlink():
+                declared.append(f'{ROOT_ID}:{test_root_name}/{t_file.name}')
 
     quickstart_dir = ws / '.boundwright/quickstart'
     quickstart_dir.mkdir(parents=True, exist_ok=True)
 
-    request = {
-        'requestId': request_id,
-        'goal': (
+    focus_summary = '、'.join(focus_rels)
+    is_multi_focus = len(focus_rels) > 1
+    goal_text = (
+        f'批量范围建图：聚焦 {focus_summary} 提取核心生命周期状态机、四类病灶与宿主测试栈画像，'
+        '其余未选兄弟业务目录作为外围 L0 黑盒保护边界跳过深度展开'
+        if is_multi_focus
+        else (
             f'单模块极速破冰：聚焦 {focus_rel} 提取核心生命周期状态机、四类病灶与宿主测试栈画像，'
             '其余兄弟业务目录作为外围 L0 黑盒保护边界跳过深度展开'
-        ),
+        )
+    )
+    request = {
+        'requestId': request_id,
+        'goal': goal_text,
         'goalSource': 'user',
         'roots': [
             {
@@ -216,7 +257,7 @@ def initialize_quickstart(
             'declared': sorted(dict.fromkeys(declared)),
             'peripheral': [f'{ROOT_ID}:{p}' for p in peripheral_dirs],
             'excluded': [],
-            'focus': [f'{ROOT_ID}:{focus_rel}'],
+            'focus': [f'{ROOT_ID}:{rel}' for rel in focus_rels],
             'actual': [],
         },
         'context': [],
@@ -230,7 +271,7 @@ def initialize_quickstart(
             'capabilities': ['Python 3 stdlib', 'scoped-quickstart'],
             'extraActions': [],
         },
-        'previous': {'value': None, 'reason': '首次单模块极速破冰初始化', 'refs': []},
+        'previous': {'value': None, 'reason': '首次范围建图初始化', 'refs': []},
         'followup': [],
     }
 
@@ -248,12 +289,13 @@ def initialize_quickstart(
         'status': 'quickstart-initialized',
         'workspace': str(ws),
         'focusPath': focus_rel,
+        'focusPaths': focus_rels,
         'peripheralPaths': peripheral_dirs,
         'declaredScope': request['scope']['declared'],
         'budgets': dict(QUICKSTART_BUDGETS),
         'requestPath': str(req_path),
         'nextStep': {
-            'agentPrompt': f'使用 /bw 按 .boundwright/quickstart/request.json 完成 {focus_rel} 的单模块极速破冰（外围目录自动置为 L0 黑盒保护区）',
+            'agentPrompt': f'使用 /bw 按 .boundwright/quickstart/request.json 完成 {focus_summary} 的蓝图建图（其余外围目录自动置为 L0 黑盒保护区）',
             'statusCommand': 'bw status --workspace .',
         },
     }

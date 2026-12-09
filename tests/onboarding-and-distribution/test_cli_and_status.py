@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -878,6 +879,98 @@ class CliAndWorkspaceStatusTests(unittest.TestCase):
             self.assertEqual(1, ls_data['count'])
             self.assertEqual(['orders/pricing.py'], ls_data['guards'][0]['watchedPaths'])
             self.assertEqual('小额订单满减出现负数', ls_data['guards'][0]['scenario'])
+
+    def test_status_on_multi_repo_parent_and_group_and_peer_cli_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            bw_home = base / 'bw-home'
+            env = dict(
+                os.environ,
+                BOUNDWRIGHT_HOME=str(bw_home),
+                GIT_CONFIG_NOSYSTEM='1',
+                GIT_CONFIG_GLOBAL='/dev/null',
+                GIT_OPTIONAL_LOCKS='0',
+            )
+            suite = base / 'polyrepo-root'
+            web_dir = suite / 'web'
+            api_dir = suite / 'api'
+            web_dir.mkdir(parents=True)
+            api_dir.mkdir(parents=True)
+            subprocess.run(['git', 'init', '-b', 'main'], cwd=web_dir, env=env, check=True, capture_output=True)
+            subprocess.run(['git', 'init', '-b', 'main'], cwd=api_dir, env=env, check=True, capture_output=True)
+
+            p_st = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'status', '--workspace', str(suite), '--json'],
+                cwd=ROOT, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_st.returncode, p_st.stderr or p_st.stdout)
+            st_data = json.loads(p_st.stdout)
+            self.assertEqual('multi-repo-parent', st_data['stage'])
+            self.assertEqual(2, len(st_data['childGitRepos']))
+            self.assertIn('--group', st_data['recommendedNext']['command'])
+
+            # 离散编组 CLI 与父子 --workspace 继承
+            for target_dir, alias in ((web_dir, 'acme-web'), (api_dir, 'acme-api')):
+                p_join = subprocess.run(
+                    [
+                        sys.executable, '-m', 'boundwright', 'group', 'join', 'acme',
+                        '--alias', alias, '--workspace', str(target_dir), '--json',
+                    ],
+                    cwd=ROOT, env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(0, p_join.returncode, p_join.stderr or p_join.stdout)
+
+            p_gshow = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'group', '--workspace', str(web_dir), 'show', '--json'],
+                cwd=ROOT, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_gshow.returncode, p_gshow.stderr or p_gshow.stdout)
+            gshow = json.loads(p_gshow.stdout)
+            self.assertEqual('acme', gshow['group']['groupId'])
+            self.assertEqual({'acme-web', 'acme-api'}, {m['repo'] for m in gshow['group']['members']})
+
+            # 跨仓契约 CLI：publish -> link -> list -> remove
+            p_pub = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'peer', 'publish',
+                    '--module', 'orders', '--contract', 'orders.create.v1',
+                    '--kind', 'http-api', '--title', '创建订单接口',
+                    '--workspace', str(api_dir), '--json',
+                ],
+                cwd=ROOT, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_pub.returncode, p_pub.stderr or p_pub.stdout)
+
+            p_link = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'peer', 'link',
+                    '--module', 'checkout-ui', '--to', 'acme-api:orders#orders.create.v1',
+                    '--workspace', str(web_dir), '--json',
+                ],
+                cwd=ROOT, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_link.returncode, p_link.stderr or p_link.stdout)
+            link_data = json.loads(p_link.stdout)
+            self.assertTrue(link_data['link']['resolution']['resolved'])
+
+            p_plist = subprocess.run(
+                [sys.executable, '-m', 'boundwright', 'peer', '--workspace', str(web_dir), 'list', '--json'],
+                cwd=ROOT, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_plist.returncode, p_plist.stderr or p_plist.stdout)
+            plist = json.loads(p_plist.stdout)
+            self.assertEqual('RESOLVED', plist['federation']['peerLinks'][0]['status'])
+
+            lid = plist['federation']['peerLinks'][0]['linkId']
+            p_rm = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'peer', 'remove',
+                    '--link-id', lid, '--workspace', str(web_dir), '--json',
+                ],
+                cwd=ROOT, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(0, p_rm.returncode, p_rm.stderr or p_rm.stdout)
+            self.assertEqual(1, json.loads(p_rm.stdout)['removedCount'])
 
 
 if __name__ == '__main__':

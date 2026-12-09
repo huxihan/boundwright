@@ -25,6 +25,7 @@ import {
 } from '../layout/elkLayout';
 import { HEALTH_THEMES, type HealthStatus } from '../presentation/health';
 import { EllipsisText } from './EllipsisText';
+import { useI18n } from '../i18n/locale';
 
 export type AnyCanvasNodeData = StateNodeData | ModuleNodeData | RuleFlowNodeData;
 
@@ -40,6 +41,7 @@ const CanvasInteractionContext = createContext<CanvasInteractionCallbacks>({
 });
 
 function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
+  const { tx: t } = useI18n();
   const { onSelectNode } = useContext(CanvasInteractionContext);
   const opacity = data.dimmed ? 0.18 : 1;
 
@@ -61,7 +63,7 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
             onSelectNode(data.stateId, data.kind);
           }}
         >
-          <span className="bw-compound-kicker">阶段组</span>
+          <span className="bw-compound-kicker">{t('阶段组', 'Group')}</span>
           <span className="bw-compound-title">{data.primary}</span>
         </div>
         <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
@@ -73,7 +75,7 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
     return (
       <div
         className="bw-initial-dot"
-        title="起点"
+        title={t('起点', 'Start')}
         style={{ width: data.width, height: data.height, opacity }}
       >
         <Handle type="source" position={Position.Bottom} className="bw-hidden-handle" />
@@ -98,7 +100,7 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
       >
         <Handle type="target" position={Position.Top} className="bw-hidden-handle" />
         <div className="bw-state-primary">{data.primary}</div>
-        <div className="bw-state-secondary">点击连线查看待确认项</div>
+        <div className="bw-state-secondary">{t('点击连线查看待确认项', 'Click edge to inspect pending item')}</div>
       </div>
     );
   }
@@ -119,15 +121,15 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
       <Handle type="target" position={Position.Top} className="bw-hidden-handle" />
       <div className="bw-state-top-row">
         <span className="bw-state-primary">{data.primary}</span>
-        {data.kind === 'terminal' && <span className="bw-terminal-pill">结束</span>}
+        {data.kind === 'terminal' && <span className="bw-terminal-pill">{t('结束', 'End')}</span>}
       </div>
       {data.secondary && <div className="bw-state-secondary">{data.secondary}</div>}
       {data.forbiddenActions.length > 0 && (
         <div
           className="bw-forbidden-chip"
-          title={data.forbiddenActions.map((f) => `已拦截：${f.eventName}`).join('；')}
+          title={data.forbiddenActions.map((f) => t(`已拦截：${f.eventName}`, `Blocked: ${f.eventName}`)).join(t('；', '; '))}
         >
-          拦截 {data.forbiddenActions[0].eventName}
+          {t('拦截', 'Blocked')} {data.forbiddenActions[0].eventName}
           {data.forbiddenActions.length > 1 ? ` +${data.forbiddenActions.length - 1}` : ''}
         </div>
       )}
@@ -137,6 +139,7 @@ function StateNodeComponent({ data }: NodeProps<Node<StateNodeData>>) {
 }
 
 function ModuleNodeComponent({ data }: NodeProps<Node<ModuleNodeData>>) {
+  const { tx: t } = useI18n();
   const { onSelectNode, onEnterModule } = useContext(CanvasInteractionContext);
   const m = data.module;
   const opacity = data.dimmed ? 0.2 : 1;
@@ -195,7 +198,12 @@ function ModuleNodeComponent({ data }: NodeProps<Node<ModuleNodeData>>) {
               onEnterModule(m.id);
             }}
           >
-            {data.canDrillDown ? '进入子图 →' : '查看说明 →'}
+            {data.enterLabel ||
+              (data.canDrillDown
+                ? t('进入子图 →', 'Inspect Flow →')
+                : data.isBootstrap
+                  ? t('去建图 →', 'Scan Module →')
+                  : t('查看说明 →', 'View Details →'))}
           </button>
         )}
       </div>
@@ -468,24 +476,25 @@ function CanvasInner({
     onChange: recomputePopoverPosition,
   });
 
+  const { tx: t } = useI18n();
   const hasSelection = Boolean(selectedTargetId);
 
   return (
     <CanvasInteractionContext.Provider value={{ onSelectNode, onSelectEdge, onEnterModule }}>
       <div className="bw-canvas-stage-wrap" ref={wrapperRef}>
         <div className="bw-canvas-toolbar">
-          <div className="bw-legend-bar" aria-label="健康度图例">
+          <div className="bw-legend-bar" aria-label={t('健康度图例', 'Health legend')}>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-ok" /> 正常（实线）
+              <i className="bw-line-sample sample-ok" /> {t('正常（实线）', 'Healthy (solid)')}
             </span>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-drift" /> 有偏差（点划线）
+              <i className="bw-line-sample sample-drift" /> {t('有偏差（点划线）', 'Drift (dash-dot)')}
             </span>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-pending" /> 待确认（虚线）
+              <i className="bw-line-sample sample-pending" /> {t('待确认（虚线）', 'Pending (dashed)')}
             </span>
             <span className="bw-legend-item">
-              <i className="bw-line-sample sample-plan" /> 待实现（点线）
+              <i className="bw-line-sample sample-plan" /> {t('待实现（点线）', 'Planned (dotted)')}
             </span>
           </div>
 

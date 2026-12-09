@@ -1,6 +1,7 @@
 import type { InspectorPayload, SddConfig, Workpack, WorkpackAdapterInfo } from '../types';
 import { formatClarifyCommand } from '../presentation/guide';
 import { continueCommand } from '../presentation/workpack';
+import { tx } from '../i18n/locale';
 import type {
   ArchiveWorkpackInput,
   ArchiveWorkpackResult,
@@ -27,6 +28,11 @@ export interface InjectedLiveBridge {
     path: string,
     opts?: { method?: 'GET' | 'POST'; body?: unknown },
   ) => Promise<T>;
+  switchWorkspace?: (
+    nextWs: string,
+    opts?: { moduleId?: string | null },
+  ) => Promise<RuntimeStateBundle | null>;
+  syncUrlParams?: (params: { moduleId?: string | null }) => void;
   subscribe: (handler: (ev: RuntimeStreamEvent) => void) => () => void;
 }
 
@@ -72,6 +78,8 @@ export class LiveServiceAdapter implements BlueprintRuntime {
     } catch {
       const init = this.bridge.initialState;
       return {
+        workspace: init?.workspace,
+        workspaces: init?.workspaces || [],
         payload: this.fallbackPayload,
         blueprint: init?.blueprint || null,
         gitSync: init?.gitSync || null,
@@ -95,6 +103,39 @@ export class LiveServiceAdapter implements BlueprintRuntime {
 
   subscribe(listener: (event: RuntimeStreamEvent) => void): () => void {
     return this.bridge.subscribe(listener);
+  }
+
+  async switchWorkspace(
+    workspacePath: string,
+    opts?: { moduleId?: string | null },
+  ): Promise<RuntimeStateBundle | null> {
+    const target = workspacePath.trim();
+    if (!target) return null;
+    const state = this.bridge.switchWorkspace
+      ? await this.bridge.switchWorkspace(target, opts)
+      : await this.bridge.request<RuntimeStateBundle>(
+          `/api/state?ws=${encodeURIComponent(target)}`,
+          { method: 'GET' },
+        );
+    if (!state) return null;
+    return {
+      ...state,
+      workpacks: Array.isArray(state.workpacks)
+        ? state.workpacks
+        : state.payload?.workbench?.workpacks || [],
+      workpackAdapter: state.workpackAdapter || null,
+      sddConfig: state.sddConfig || state.payload?.workbench?.sddConfig || null,
+      capabilities: {
+        mode: 'live',
+        canLaunchConversation: Boolean(state.capabilities?.canLaunchConversation),
+        canOpenWorkspaceFile: false,
+        hostKind: state.capabilities?.hostKind || 'live-http',
+      },
+    };
+  }
+
+  syncFocusModule(moduleId: string | null): void {
+    this.bridge.syncUrlParams?.({ moduleId });
   }
 
   async saveDecisions(
@@ -230,7 +271,10 @@ export class LiveServiceAdapter implements BlueprintRuntime {
         launched: false,
         channel: 'copy-command-fallback',
         shortCommand: customPrompt.trim(),
-        message: '已复制原地扩权指令，粘贴到当前或新建 Agent 会话即可在当前工作包增补范围：',
+        message: tx(
+          '已复制原地扩权指令，粘贴到当前或新建 Agent 会话即可在当前工作包增补范围：',
+          'In-place scope expansion command ready — paste into your Agent conversation to expand this workpack:',
+        ),
       };
     }
     const res = await this.bridge.request<{
@@ -300,7 +344,7 @@ export class LiveServiceAdapter implements BlueprintRuntime {
     return {
       status: res.status,
       outputPath: res.outputPath,
-      message: `已导出离线蓝图快照：${res.outputPath}`,
+      message: tx(`已导出离线蓝图快照：${res.outputPath}`, `Exported offline blueprint snapshot: ${res.outputPath}`),
     };
   }
 

@@ -1,15 +1,15 @@
 ---
 name: bw
-description: Boundwright（筑界）阶段感知顶层总控入口。当用户调用 /bw、发送 /bw clarify [模块…]、/bw workpack <name> 或 /bw apply <intent-id>，或希望理解存量代码、对齐设计脉络、开展单模块极速破冰、打开筑界操作台（bw serve / MCP App）、推进工作包与最小回归路由（bw route）时激活。Activate for /bw, /bw clarify [modules], /bw workpack <name>, or /bw apply <intent-id>, or when the user wants to understand a legacy codebase, align design rationale, run a single-module quickstart, open the Boundwright workbench (bw serve / MCP App), or advance workpacks with minimal regression routing (bw route).
+description: Boundwright阶段感知顶层总控入口。当用户调用 /bw、发送 /bw clarify [模块…]、/bw workpack <name> 或 /bw apply <intent-id>，或希望理解存量代码、对齐设计脉络、开展单模块极速破冰、打开Boundwright操作台（bw serve / MCP App）、推进工作包与最小回归路由（bw route）时激活。Activate for /bw, /bw clarify [modules], /bw workpack <name>, or /bw apply <intent-id>, or when the user wants to understand a legacy codebase, align design rationale, run a single-module quickstart, open the Boundwright workbench (bw serve / MCP App), or advance workpacks with minimal regression routing (bw route).
 ---
 
 > 中文 | [English](SKILL.en.md)
 >
 > **语言 / Language**：显式语言要求优先；否则跟随用户当前消息语言。For English, read and follow [SKILL.en.md](SKILL.en.md) instead of the Chinese body below. Load only one language version; if an English version is unavailable, fall back to this Chinese file.
 
-# Boundwright（筑界）顶层阶段感知总控规程（`bw`）
+# Boundwright顶层阶段感知总控规程（`bw`）
 
-本技能是模块 1–5、筑界操作台（全景蓝图 + 演进看板）与脱敏诊断反馈的唯一顶层导航入口。**核心纪律：先探针定阶段，再按需单步渐进披露，严禁在会话初始一次性全量读取全部 6 份底层模块 `SKILL.md`。**
+本技能是模块 1–5、Boundwright操作台（全景蓝图 + 演进看板）与脱敏诊断反馈的唯一顶层导航入口。**核心纪律：先探针定阶段，再按需单步渐进披露，严禁在会话初始一次性全量读取全部 6 份底层模块 `SKILL.md`。**
 
 ## 第一步（强制）：识别工作包 / 意图单或运行确定性工作区状态探针
 
@@ -88,7 +88,7 @@ description: Boundwright（筑界）阶段感知顶层总控入口。当用户�
 | 目标 | 命令 |
 | --- | --- |
 | 一键自举挂载并注册当前仓库 | `bw bootstrap --workspace . --auto-host` |
-| 启动/复用本机实时筑界操作台服务 | `bw serve --workspace .` |
+| 启动/复用本机实时Boundwright操作台服务 | `bw serve --workspace .` |
 | 立项 / 查看 / 配置 / 盲审 / 验收工作包 | `bw workpack new\|list\|show\|config\|context\|confirm\|audit\|complete\|archive --workspace .`（漏测加 `--escaped`，内聚调优/重构用 `--kind tune\|refactor`） |
 | 切换 SDD 适配器与同步 OpenSpec 指引 | `bw workpack config --adapter openspec --sync-openspec --sync-guidance --workspace .` |
 | 登记 / 查询 / 合并 / 重锚回归防线 | `bw guard add\|list\|merge\|reanchor\|retire --workspace .`（热修补录加 `--post-hoc`） |

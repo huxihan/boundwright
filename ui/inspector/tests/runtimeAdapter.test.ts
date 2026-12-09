@@ -558,4 +558,93 @@ describe('8.1 runtime adapters 工作包读写、订阅与离线只读行为', (
     assert.equal(mcpCalls[1].name, 'bw_configure_workpack');
     assert.equal(mcpCalls[1].arguments.workspace, '/repo/alpha');
   });
+
+  it('LiveServiceAdapter 支持经注入桥接调用 switchWorkspace 切换关联工作区且保持零网络字面量', async () => {
+    const switchedCalls: Array<{ ws: string; opts?: unknown }> = [];
+    const live = new LiveServiceAdapter(
+      { ir: sampleIr, config: { contractVersion: '1.0', id: 'c', title: 't', audience: 'a', readerGoals: [] } },
+      {
+        mode: 'live',
+        async request<T>(): Promise<T> {
+          throw new Error('should use bridge.switchWorkspace when provided');
+        },
+        async switchWorkspace(nextWs: string, opts?: { moduleId?: string | null }): Promise<RuntimeStateBundle> {
+          switchedCalls.push({ ws: nextWs, opts });
+          return {
+            workspace: '/suite/acme-api',
+            workspaces: [
+              { path: '/suite/acme-web', name: 'acme-web', branch: 'main' },
+              { path: '/suite/acme-api', name: 'acme-api', branch: 'feat/v2' },
+            ],
+            payload: { ir: sampleIr, config: { contractVersion: '1.0', id: 'c', title: 'acme-api', audience: 'a', readerGoals: [] } },
+            gitSync: null,
+            intents: [],
+            workpacks: [],
+            recentEvents: [],
+            blueprintDiff: null,
+            capabilities: { mode: 'live', canLaunchConversation: true, canOpenWorkspaceFile: false, hostKind: 'antigravity' },
+          };
+        },
+        subscribe: () => () => {},
+      } as unknown as ConstructorParameters<typeof LiveServiceAdapter>[1],
+    ) as unknown as {
+      switchWorkspace?: (ws: string, opts?: { moduleId?: string | null }) => Promise<RuntimeStateBundle | null>;
+    };
+
+    assert.equal(typeof live.switchWorkspace, 'function');
+    const nextBundle = await live.switchWorkspace!('/suite/acme-api', { moduleId: 'posts' });
+    assert.equal(switchedCalls.length, 1);
+    assert.equal(switchedCalls[0].ws, '/suite/acme-api');
+    assert.deepEqual(switchedCalls[0].opts, { moduleId: 'posts' });
+    assert.equal(nextBundle?.workspace, '/suite/acme-api');
+    assert.equal(nextBundle?.capabilities.mode, 'live');
+  });
+
+  it('McpAppAdapter.submitIntent 在工具返回 isError 时透传后端真实错误信息', async () => {
+    const payload: InspectorPayload = {
+      ir: sampleIr,
+      config: { contractVersion: '1.0', id: 'c', title: 'pengcook', audience: 'a', readerGoals: [] },
+    };
+    const mockClient: McpAppClientLike = {
+      async connect() {},
+      getHostCapabilities: () => ({ message: false, serverTools: true }),
+      async callServerTool({ name }) {
+        if (name === 'bw_get_state') {
+          return {
+            structuredContent: {
+              workspace: '/suite/pengcook',
+              workspaces: [{ path: '/suite/pengcook', name: 'pengcook', workspaceKind: 'single' }],
+              payload,
+              gitSync: null,
+              intents: [],
+              workpacks: [],
+              recentEvents: [],
+              blueprintDiff: null,
+              capabilities: { mode: 'mcp-app', canLaunchConversation: false, canOpenWorkspaceFile: true, hostKind: 'antigravity-mcp-app' },
+            },
+          };
+        }
+        return {
+          isError: true,
+          structuredContent: { error: '聚焦子目录不存在: missing-mod' },
+        };
+      },
+      async sendMessage() {
+        return { isError: false };
+      },
+    };
+
+    const mcp = new McpAppAdapter(payload, () => mockClient);
+    await mcp.connect();
+    await assert.rejects(
+      () =>
+        mcp.submitIntent({
+          kind: 'scope-quickstart',
+          autoApply: true,
+          launchSession: true,
+          payload: { focus: 'missing-mod' },
+        }),
+      /聚焦子目录不存在: missing-mod/,
+    );
+  });
 });

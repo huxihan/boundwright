@@ -9,6 +9,7 @@ import {
   type RuleFlowNodeData,
 } from '../layout/elkLayout';
 import { StatechartCanvas } from './StatechartCanvas';
+import { useLocale } from '../i18n/locale';
 
 interface RuleFlowCanvasProps {
   ir: StatechartIR;
@@ -33,6 +34,7 @@ export function RuleFlowCanvas({
   selectedTargetId,
   onClearSelection,
 }: RuleFlowCanvasProps) {
+  const locale = useLocale();
   const [nodes, setNodes] = useState<Array<Node<RuleFlowNodeData>>>([]);
   const [edges, setEdges] = useState<Array<Edge<OrthogonalEdgeData>>>([]);
   const [bounds, setBounds] = useState<GraphBounds>({
@@ -59,7 +61,7 @@ export function RuleFlowCanvas({
     return () => {
       cancelled = true;
     };
-  }, [ir, moduleId, direction, visKey, visibleStatuses]);
+  }, [ir, moduleId, direction, visKey, visibleStatuses, locale]);
 
   const styledNodes = useMemo(
     () =>

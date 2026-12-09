@@ -9,6 +9,7 @@
  * | 正常 | VERIFIED、FORBIDDEN（防呆拦截属于正常规则） |
  */
 import type { DiagnosticStatus, IrBoundary, IrMatrixCell, IrStateMachine, IrTransition, StatechartIR } from '../types';
+import { isEn, tx } from '../i18n/locale';
 
 export type HealthStatus = 'ok' | 'drift' | 'pending' | 'plan';
 
@@ -23,10 +24,34 @@ export interface HealthTheme {
 }
 
 export const HEALTH_THEMES: Record<HealthStatus, HealthTheme> = {
-  ok: { label: '正常', edgeTag: '', stroke: '#0f766e', dash: '', strokeWidth: 1.8 },
-  drift: { label: '有偏差', edgeTag: '偏差', stroke: '#dc2626', dash: '9 3 2 3', strokeWidth: 2.9 },
-  pending: { label: '待确认', edgeTag: '待确认', stroke: '#b45309', dash: '6 4', strokeWidth: 2.2 },
-  plan: { label: '待实现', edgeTag: '待实现', stroke: '#64748b', dash: '2 4', strokeWidth: 1.8 },
+  ok: {
+    get label() { return tx('正常', 'Healthy'); },
+    edgeTag: '',
+    stroke: '#0f766e',
+    dash: '',
+    strokeWidth: 1.8,
+  },
+  drift: {
+    get label() { return tx('有偏差', 'Drift'); },
+    get edgeTag() { return tx('偏差', 'Drift'); },
+    stroke: '#dc2626',
+    dash: '9 3 2 3',
+    strokeWidth: 2.9,
+  },
+  pending: {
+    get label() { return tx('待确认', 'Pending'); },
+    get edgeTag() { return tx('待确认', 'Pending'); },
+    stroke: '#b45309',
+    dash: '6 4',
+    strokeWidth: 2.2,
+  },
+  plan: {
+    get label() { return tx('待实现', 'Planned'); },
+    get edgeTag() { return tx('待实现', 'Planned'); },
+    stroke: '#64748b',
+    dash: '2 4',
+    strokeWidth: 1.8,
+  },
 };
 
 export function formatEdgeHealthLabel(action: string, health: HealthStatus): string {
@@ -37,10 +62,10 @@ export function formatEdgeHealthLabel(action: string, health: HealthStatus): str
 }
 
 export const HEALTH_LABEL: Record<HealthStatus, string> = {
-  ok: HEALTH_THEMES.ok.label,
-  drift: HEALTH_THEMES.drift.label,
-  pending: HEALTH_THEMES.pending.label,
-  plan: HEALTH_THEMES.plan.label,
+  get ok() { return HEALTH_THEMES.ok.label; },
+  get drift() { return HEALTH_THEMES.drift.label; },
+  get pending() { return HEALTH_THEMES.pending.label; },
+  get plan() { return HEALTH_THEMES.plan.label; },
 };
 
 /** 迁移 / 边界诊断码 → 健康度。缺省诊断（尚未有证据）视为待实现规划。 */
@@ -142,6 +167,11 @@ export function overallHealth(counts: HealthCounts): HealthStatus {
 /** 「1 处偏差 · 2 处待确认」；无问题时为「正常」。待实现不计入。 */
 export function formatHealthCounts(counts: HealthCounts): string {
   const parts: string[] = [];
+  if (isEn()) {
+    if (counts.drift > 0) parts.push(`${counts.drift} ${counts.drift === 1 ? 'drift' : 'drifts'}`);
+    if (counts.pending > 0) parts.push(`${counts.pending} pending`);
+    return parts.length ? parts.join(' · ') : 'Healthy';
+  }
   if (counts.drift > 0) parts.push(`${counts.drift} 处偏差`);
   if (counts.pending > 0) parts.push(`${counts.pending} 处待确认`);
   return parts.length ? parts.join(' · ') : '正常';
