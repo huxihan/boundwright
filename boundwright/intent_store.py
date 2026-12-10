@@ -1432,6 +1432,23 @@ def _apply_decisions_to_blueprint(ws: Path, decisions_input: list[dict]) -> dict
     }
 
 
+def _mark_intent_failed(ws: Path, intent_path: Path, intent: dict, exc: Exception) -> None:
+    intent['status'] = 'failed'
+    intent['error'] = str(exc)
+    intent['updatedAt'] = _utc_now()
+    _atomic_write_json(intent_path, intent)
+    append_live_event(
+        ws,
+        'intent.failed',
+        intent_id=intent.get('intentId'),
+        module_ids=intent.get('targetModules'),
+        paths=intent.get('allowedPaths'),
+        step='failed',
+        status='failed',
+        summary=str(exc),
+    )
+
+
 def apply_intent(
     workspace_root: Path | str,
     intent_id: str,
@@ -1451,10 +1468,14 @@ def apply_intent(
         diff = None
         if intent.get('startingIrPath') and Path(intent['startingIrPath']).is_file() and bp_info and bp_info.get('statechartIr'):
             ensure_module_scripts_on_path('understanding-model', 'document-expression')
+            from understanding_model_api import ModelError
             from document_expression_api import blueprint_diff
-            old_ir = json.loads(Path(intent['startingIrPath']).read_text(encoding='utf-8'))
-            new_ir = json.loads(Path(bp_info['statechartIr']).read_text(encoding='utf-8'))
-            diff = blueprint_diff(old_ir, new_ir)
+            try:
+                old_ir = json.loads(Path(intent['startingIrPath']).read_text(encoding='utf-8'))
+                new_ir = json.loads(Path(bp_info['statechartIr']).read_text(encoding='utf-8'))
+                diff = blueprint_diff(old_ir, new_ir)
+            except (OSError, ValueError, ModelError) as exc:
+                raise IntentError(str(exc)) from exc
             append_live_event(
                 ws,
                 'snapshot.updated',
@@ -1519,6 +1540,7 @@ def apply_intent(
             raise BaselineMismatchError('；'.join(check['mismatches']), check)
 
     intent['status'] = 'running'
+    intent.pop('error', None)
     intent['updatedAt'] = _utc_now()
     _atomic_write_json(intent_path, intent)
     append_live_event(
@@ -1543,7 +1565,9 @@ def apply_intent(
                 str(r).strip() for r in group_repos if isinstance(r, str) and str(r).strip()
             ]
             if not clean_repos:
-                raise IntentError('scope-quickstart 仓库组批量建图缺少有效的子仓列表')
+                err = IntentError('scope-quickstart 仓库组批量建图缺少有效的子仓列表')
+                _mark_intent_failed(ws, intent_path, intent, err)
+                raise err
             qs_res = {
                 'status': 'group-batch-planned',
                 'workspace': str(ws),
@@ -1575,7 +1599,9 @@ def apply_intent(
         )
         focus = payload.get('focus')
         if not focus and not focus_modules:
-            raise IntentError('scope-quickstart 意图单缺少 payload.focus 聚焦目录')
+            err = IntentError('scope-quickstart 意图单缺少 payload.focus 聚焦目录')
+            _mark_intent_failed(ws, intent_path, intent, err)
+            raise err
         try:
             qs_res = initialize_quickstart(
                 ws,
@@ -1584,9 +1610,7 @@ def apply_intent(
                 request_id=f'req-{intent_id.lower()}',
             )
         except QuickstartError as exc:
-            intent['status'] = 'failed'
-            intent['updatedAt'] = _utc_now()
-            _atomic_write_json(intent_path, intent)
+            _mark_intent_failed(ws, intent_path, intent, exc)
             raise IntentError(str(exc)) from exc
         intent['status'] = 'completed'
         intent['updatedAt'] = _utc_now()
@@ -1604,13 +1628,15 @@ def apply_intent(
         return {'status': 'completed', 'intent': intent, 'result': qs_res}
 
     if kind == 'clarify-understanding':
+        ensure_module_scripts_on_path('understanding-model')
+        from understanding_model_api import ModelError
         try:
             clar_res = _apply_clarify_understanding(ws, intent)
-        except IntentError:
-            intent['status'] = 'failed'
-            intent['updatedAt'] = _utc_now()
-            _atomic_write_json(intent_path, intent)
-            raise
+        except (IntentError, ModelError) as exc:
+            _mark_intent_failed(ws, intent_path, intent, exc)
+            if isinstance(exc, IntentError):
+                raise
+            raise IntentError(str(exc)) from exc
         intent['status'] = 'completed'
         intent['updatedAt'] = _utc_now()
         intent['executionSummary'] = clar_res
@@ -1641,7 +1667,15 @@ def apply_intent(
         return {'status': 'completed', 'intent': intent, 'result': clar_res}
 
     # approve-and-harden 或 implement-solutions
-    decisions_res = _apply_decisions_to_blueprint(ws, payload.get('decisions') or [])
+    ensure_module_scripts_on_path('understanding-model')
+    from understanding_model_api import ModelError
+    try:
+        decisions_res = _apply_decisions_to_blueprint(ws, payload.get('decisions') or [])
+    except (IntentError, ModelError) as exc:
+        _mark_intent_failed(ws, intent_path, intent, exc)
+        if isinstance(exc, IntentError):
+            raise
+        raise IntentError(str(exc)) from exc
     if decisions_res and decisions_res.get('blueprintDiff'):
         append_live_event(
             ws,

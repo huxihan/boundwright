@@ -1,6 +1,7 @@
 """蓝图交付包机械校验、离线零外部请求检查、影响分析与跨快照 blueprint_diff 演进进退对比。"""
 import argparse
 import copy
+from html.parser import HTMLParser
 import json
 import posixpath
 import re
@@ -17,6 +18,36 @@ LEVEL_RANK = {'L0': 0, 'L1': 1, 'L2': 2, 'L3': 3}
 REQUIRED_JSON = ('model.json', 'config.json', 'readiness.json', 'decisions.json', 'statechart-ir.json', 'manifest.json')
 
 
+class _CssContextExtractor(HTMLParser):
+    """提取 HTML 中所有 <style> 块正文与元素内联 style 属性值，忽略 <script> 脚本文本。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._in_style = False
+        self.chunks = []
+
+    def _collect_inline_style(self, attrs):
+        for name, value in attrs:
+            if name and name.lower() == 'style' and value:
+                self.chunks.append(value)
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == 'style':
+            self._in_style = True
+        self._collect_inline_style(attrs)
+
+    def handle_startendtag(self, tag, attrs):
+        self._collect_inline_style(attrs)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == 'style':
+            self._in_style = False
+
+    def handle_data(self, data):
+        if self._in_style:
+            self.chunks.append(data)
+
+
 def check_offline_html(text, path, errors):
     """机械检查单文件 HTML 不含外部 CDN、远程样式/脚本、运行时网络请求或未替换的模板占位符。"""
     legacy_ns = 'A' + 'EK'
@@ -28,13 +59,17 @@ def check_offline_html(text, path, errors):
         errors.append(path + ': 离线检查器存在未替换的模板占位符')
     if re.search(r'(?:src|href)\s*=\s*["\']\s*(?:https?:|//)', stripped, flags=re.I):
         errors.append(path + ': 离线检查器禁止引用外部网络资源')
-    if re.search(r'@import\s+url\(|url\(\s*["\']?\s*(?:https?:|//)', stripped, flags=re.I):
+    css_extractor = _CssContextExtractor()
+    css_extractor.feed(stripped)
+    css_extractor.close()
+    css_text = '\n'.join(css_extractor.chunks)
+    if re.search(r'@import\s+url\(|@import\s+["\']\s*(?:https?:|//)|url\(\s*["\']?\s*(?:https?:|//)', css_text, flags=re.I):
         errors.append(path + ': 离线检查器禁止加载远程样式或字体')
     if re.search(r'\b(?:fetch\s*\(|new\s+XMLHttpRequest\b|new\s+WebSocket\b)', stripped):
         errors.append(path + ': 离线检查器禁止发起运行时网络请求')
 
 
-def validate(files):
+def validate(files, *, check_regeneration=True):
     errors = []
     try:
         for name in files:
@@ -138,7 +173,7 @@ def validate(files):
                 peers = json.loads(files['peers.json'])
         if set(files) != declared:
             errors.append('包包含未登记文件或缺少声明文件')
-        if not errors:
+        if not errors and check_regeneration:
             from expression_package import generate
             expected = generate(model, config, readiness, decisions, peers=peers)
             if files != expected:
@@ -153,8 +188,8 @@ def validate(files):
     return errors
 
 
-def verify(files):
-    errors = validate(files)
+def verify(files, *, check_regeneration=True):
+    errors = validate(files, check_regeneration=check_regeneration)
     if errors:
         raise ModelError('\n'.join(errors))
 
@@ -382,7 +417,7 @@ def rationale_diff(old_ir, new_ir):
 
 def impact_report(files, new_model):
     """沿显式依赖计算新模型对既有蓝图页面与图形的影响；纯证据重锚定不误标为语义失效。"""
-    verify(files)
+    verify(files, check_regeneration=False)
     old = json.loads(files['model.json'])
     manifest = json.loads(files['manifest.json'])
     before, after = index(old), index(new_model)

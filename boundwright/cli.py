@@ -255,6 +255,10 @@ def _cmd_diff(args: argparse.Namespace) -> int:
 
 
 def _cmd_apply(args: argparse.Namespace) -> int:
+    as_json = bool(getattr(args, 'json', False))
+    ensure_module_scripts_on_path('understanding-model')
+    from understanding_model_api import ModelError  # noqa: WPS433
+
     try:
         result = apply_intent(
             Path(args.workspace),
@@ -269,10 +273,11 @@ def _cmd_apply(args: argparse.Namespace) -> int:
             'error': str(exc),
             'baselineCheck': exc.details,
         }
-        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr if not args.json else sys.stdout)
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stdout if as_json else sys.stderr)
         return 1
-    except IntentError as exc:
-        print(json.dumps({'status': 'error', 'error': str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+    except (IntentError, ModelError) as exc:
+        payload = {'status': 'error', 'intentId': args.intent_id, 'error': str(exc)}
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stdout if as_json else sys.stderr)
         return 1
 
     if args.json:
@@ -662,6 +667,8 @@ def _cmd_rationale(args: argparse.Namespace) -> int:
     ws = Path(args.workspace).resolve()
     action = args.rationale_action or 'list'
     as_json = bool(getattr(args, 'json', False))
+    ensure_module_scripts_on_path('understanding-model')
+    from understanding_model_api import ModelError  # noqa: WPS433
     try:
         if action == 'list':
             report = list_rationale_items(
@@ -712,7 +719,7 @@ def _cmd_rationale(args: argparse.Namespace) -> int:
             file=sys.stdout if as_json else sys.stderr,
         )
         return 1
-    except IntentError as exc:
+    except (IntentError, ModelError) as exc:
         err_payload = {'status': 'error', 'error': str(exc)}
         print(
             json.dumps(err_payload, ensure_ascii=False, indent=2),
