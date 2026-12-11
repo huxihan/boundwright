@@ -9,7 +9,7 @@ from understanding_model_api import commit, load_files  # noqa: E402
 
 
 def save(root, directory, files, expected_revision=0, before_publish=None):
-    verify(files)
+    verify(files, check_regeneration=True)
     manifest = json.loads(files['manifest.json'])
     identity = manifest['model']['modelId'] + ':' + manifest['configId']
     return commit(root, directory, 'document-expression', identity, expected_revision,
@@ -18,5 +18,5 @@ def save(root, directory, files, expected_revision=0, before_publish=None):
 
 def load(root, directory):
     files, manifest = load_files(root, directory, 'document-expression')
-    verify(files)
+    verify(files, check_regeneration=False)
     return files, manifest

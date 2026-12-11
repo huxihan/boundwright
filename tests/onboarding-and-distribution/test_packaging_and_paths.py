@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -94,6 +95,23 @@ class PackagingAndPathsTests(unittest.TestCase):
 
                 self.assertIn('boundwright/paths.py', names)
                 self.assertIn('boundwright/_bundled_assets/document-expression/templates/inspector-template.html', names)
+                tpl_text = zf.read('boundwright/_bundled_assets/document-expression/templates/inspector-template.html').decode('utf-8')
+                self.assertFalse('modulepreload' in tpl_text, 'wheel 内置模板仍包含 Vite modulepreload polyfill')
+                self.assertIsNone(re.search(r'\bfetch\s*\(', tpl_text), 'wheel 内置模板仍包含 fetch( 调用')
+                self.assertFalse('(void 0)(' in tpl_text, 'wheel 内置模板仍包含破坏性 (void 0)( 正则补丁')
+                self.assertFalse('new URL("data:,")' in tpl_text, 'wheel 内置模板仍包含破坏性 new URL("data:,") 正则补丁')
+                bw_paths.ensure_module_scripts_on_path('understanding-model', 'document-expression')
+                from expression_check import check_offline_html  # noqa: WPS433
+
+                rendered_tpl = (
+                    tpl_text
+                    .replace('__BW_TITLE__', 'Wheel Offline Audit')
+                    .replace('__BW_FALLBACK__', '<section></section>')
+                    .replace('__BW_DATA__', '{}')
+                )
+                offline_errs: list[str] = []
+                check_offline_html(rendered_tpl, 'inspector-template.html', offline_errs)
+                self.assertEqual([], offline_errs, offline_errs)
                 self.assertIn('boundwright/_bundled_assets/bw-workpack/SKILL.md', names)
                 self.assertIn('boundwright/_bundled_assets/bw-workpack/SKILL.en.md', names)
                 for mod in bw_paths.CORE_MODULES:

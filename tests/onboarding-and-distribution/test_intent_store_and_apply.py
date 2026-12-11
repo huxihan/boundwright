@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -656,6 +657,163 @@ class IntentStoreAndApplyTests(unittest.TestCase):
 
             # 5) 定性与动刀分离：业务仓全部文件（含过期文档 docs/sync.md 与残留代码 coupons/wallet.py）逐字节不变
             self.assertEqual(before_files, _business_snapshot())
+
+    def _rewrite_blueprint_with_legacy_template(self, ws: Path, marker: str = '<!-- legacy-template-v0.9 -->') -> int:
+        """在受控旧版模板下生成并原子提交一份带有效 commit.json 摘要的历史蓝图快照。"""
+        ensure_module_scripts_on_path('understanding-model', 'document-expression')
+        import expression_visuals
+        from document_expression_api import generate, save_blueprint
+
+        bp_dir = ws / '.boundwright/blueprint'
+        cur_ptr = json.loads((bp_dir / 'CURRENT.json').read_text(encoding='utf-8'))
+        snap_dir = bp_dir / cur_ptr['directory']
+        model = json.loads((snap_dir / 'model.json').read_text(encoding='utf-8'))
+        cfg = json.loads((snap_dir / 'config.json').read_text(encoding='utf-8'))
+        readiness = json.loads((snap_dir / 'readiness.json').read_text(encoding='utf-8'))
+        decisions = json.loads((snap_dir / 'decisions.json').read_text(encoding='utf-8'))
+
+        legacy_tpl = ws.parent / f'legacy-tpl-{cur_ptr["revision"]}.html'
+        legacy_tpl.write_text(
+            expression_visuals.TEMPLATE_PATH.read_text(encoding='utf-8') + f'\n{marker}\n',
+            encoding='utf-8',
+        )
+        with mock.patch.object(expression_visuals, 'TEMPLATE_PATH', legacy_tpl):
+            legacy_files = generate(model, cfg, readiness, decisions)
+            meta = save_blueprint(ws, bp_dir, legacy_files, int(cur_ptr['revision']))
+        return int(meta['revision'])
+
+    def test_rationale_resolve_and_apply_succeed_on_legacy_template_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-legacy-upgrade'
+            initialize_playground(output=ws)
+            _seed_workspace_with_orphan_blueprint(ws)
+            self._seed_rationale_elements_into_workspace(ws)
+            legacy_rev = self._rewrite_blueprint_with_legacy_template(ws)
+
+            # 1) 旧模板历史快照下执行 bw rationale resolve --json 必须无阻断通过并刷新至新模板快照
+            decisions_path = Path(tmp) / 'legacy-rationale.json'
+            decisions_path.write_text(
+                json.dumps([
+                    {
+                        'targetId': 'rationale-orders-design',
+                        'decision': 'confirm',
+                        'ownerReply': '确认取消前校验支付状态设计',
+                    },
+                ], ensure_ascii=False),
+                encoding='utf-8',
+            )
+            p_rat = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'rationale', 'resolve',
+                    '--file', str(decisions_path), '--workspace', str(ws), '--json',
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, p_rat.returncode, p_rat.stdout + p_rat.stderr)
+            rat_data = json.loads(p_rat.stdout)
+            self.assertEqual('completed', rat_data['status'])
+            self.assertGreater(rat_data['result']['blueprintRevision'], legacy_rev)
+
+            # 2) 再次回置旧模板快照后执行 bw apply（approve-and-harden 写入治理挡位）也必须无阻断通过
+            legacy_rev2 = self._rewrite_blueprint_with_legacy_template(ws, marker='<!-- legacy-template-v0.95 -->')
+            gov_intent = create_intent(
+                ws,
+                kind='approve-and-harden',
+                target_modules=['orders'],
+                payload={
+                    'decisions': [
+                        {'moduleId': 'orders', 'level': 'L2', 'owner': 'Owner', 'reason': '升级订单硬化挡位'},
+                    ],
+                },
+            )
+            p_app = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'apply', gov_intent['intentId'],
+                    '--workspace', str(ws), '--json',
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(0, p_app.returncode, p_app.stdout + p_app.stderr)
+            app_data = json.loads(p_app.stdout)
+            self.assertEqual('completed', app_data['status'])
+            self.assertGreater(app_data['result']['executionPacket']['decisionsApplied']['blueprintRevision'], legacy_rev2)
+
+    def test_model_error_marks_intent_failed_and_cli_json_returns_structured_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp).resolve() / 'pg-model-err'
+            initialize_playground(output=ws)
+            _seed_workspace_with_orphan_blueprint(ws)
+            self._seed_rationale_elements_into_workspace(ws)
+
+            # 真实磁盘手改快照文件，触发底层 load_blueprint 抛出 ModelError
+            bp_dir = ws / '.boundwright/blueprint'
+            cur_ptr = json.loads((bp_dir / 'CURRENT.json').read_text(encoding='utf-8'))
+            tampered_index = bp_dir / cur_ptr['directory'] / 'index.md'
+            tampered_index.write_bytes(tampered_index.read_bytes() + b'\n<!-- tampered-on-disk -->\n')
+
+            # 1) bw rationale resolve --json 遇 ModelError：意图单落盘为 failed，CLI 输出结构化 JSON 且无 Traceback
+            decisions_path = Path(tmp) / 'tampered-rationale.json'
+            decisions_path.write_text(
+                json.dumps([
+                    {
+                        'targetId': 'rationale-orders-design',
+                        'decision': 'confirm',
+                        'ownerReply': '确认设计',
+                    },
+                ], ensure_ascii=False),
+                encoding='utf-8',
+            )
+            p_rat = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'rationale', 'resolve',
+                    '--file', str(decisions_path), '--workspace', str(ws), '--json',
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(1, p_rat.returncode, p_rat.stdout + p_rat.stderr)
+            self.assertNotIn('Traceback', p_rat.stdout + p_rat.stderr)
+            rat_err = json.loads(p_rat.stdout)
+            self.assertEqual('error', rat_err['status'])
+            self.assertIn('摘要改变', rat_err['error'])
+            rat_intents = list_intents(ws)
+            self.assertEqual(1, len(rat_intents))
+            self.assertEqual('failed', rat_intents[0]['status'])
+            self.assertIn('摘要改变', rat_intents[0].get('error', ''))
+
+            # 2) bw apply --json 遇 _apply_decisions_to_blueprint 的 ModelError：意图单同样转为 failed 且返回结构化 JSON
+            gov_intent = create_intent(
+                ws,
+                kind='approve-and-harden',
+                target_modules=['orders'],
+                payload={
+                    'decisions': [
+                        {'moduleId': 'orders', 'level': 'L2', 'owner': 'Owner', 'reason': '升级硬化'},
+                    ],
+                },
+            )
+            p_app = subprocess.run(
+                [
+                    sys.executable, '-m', 'boundwright', 'apply', gov_intent['intentId'],
+                    '--workspace', str(ws), '--json',
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(1, p_app.returncode, p_app.stdout + p_app.stderr)
+            self.assertNotIn('Traceback', p_app.stdout + p_app.stderr)
+            app_err = json.loads(p_app.stdout)
+            self.assertEqual('error', app_err['status'])
+            self.assertIn('摘要改变', app_err['error'])
+            reloaded = load_intent(ws, gov_intent['intentId'])
+            self.assertEqual('failed', reloaded['status'])
+            self.assertIn('摘要改变', reloaded.get('error', ''))
 
 
 if __name__ == '__main__':

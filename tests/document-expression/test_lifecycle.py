@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,6 +16,7 @@ from expression_readiness import evaluate, verify_readiness, request_for  # noqa
 from expression_package import generate  # noqa: E402
 from expression_store import save as save_expression, load as load_expression  # noqa: E402
 from expression_check import blueprint_diff, impact_report  # noqa: E402
+import expression_visuals  # noqa: E402
 from statechart_checker import build_ir  # noqa: E402
 from governance_planner import decision_for  # noqa: E402
 from test_readiness import load_example, default_config  # noqa: E402
@@ -61,6 +63,46 @@ class LifecycleAndDiffTests(unittest.TestCase):
             old_files, old_manifest = load_expression(root, root / 'expr')
             self.assertEqual(1, old_manifest['revision'])
             self.assertEqual(files['index.md'], old_files['index.md'])
+
+    def test_impact_report_and_load_succeed_after_template_upgrade(self):
+        m, t = load_example('community')
+        cfg = default_config()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            saved_m, saved_t = save_model(root, root / 'model', m, t, 0)
+            why = '饮食标签交接尚待确认'
+            r_posts = evaluate(saved_m, request_for(saved_m, ['posts'], excluded=[('diet-tag-handoff@1', why), ('c-diet-handoff-plan@1', why)]))
+            r_im = evaluate(saved_m, request_for(saved_m, ['im']))
+
+            legacy_tpl = root / 'legacy-template.html'
+            legacy_tpl.write_text(
+                expression_visuals.TEMPLATE_PATH.read_text(encoding='utf-8') + '\n<!-- template-v0.9 -->\n',
+                encoding='utf-8',
+            )
+            with mock.patch.object(expression_visuals, 'TEMPLATE_PATH', legacy_tpl):
+                legacy_files = generate(saved_m, cfg, [r_posts, r_im])
+                save_expression(root, root / 'expr', legacy_files, 0)
+
+            # 模板升级后仍可加载历史快照并正确运行 impact_report（纯重锚定与语义修订）
+            loaded_files, loaded_manifest = load_expression(root, root / 'expr')
+            self.assertEqual(1, loaded_manifest['revision'])
+            self.assertIn(b'<!-- template-v0.9 -->', loaded_files['inspector.html'])
+
+            claim = next(c for c in saved_m['claims'] if c['id'] == 'c-review-rule')
+            reanchored_m, _ = reanchor_evidence(
+                saved_m, saved_t, 'c-review-rule@1',
+                dict(implementation=dict(claim['implementation'], date='2026-11-24T09:00:00+08:00')),
+                '重锚定行号',
+            )
+            reanchor_impact = impact_report(loaded_files, reanchored_m)
+            self.assertEqual([], reanchor_impact['affectedPages'])
+            self.assertEqual([], reanchor_impact['affectedDiagrams'])
+
+            revised_m, _ = revise(saved_m, saved_t, 'c-review-rule@1', dict(statement='改为双人复审通过后发布'), '强化审核规则')
+            rev_impact = impact_report(loaded_files, revised_m)
+            self.assertEqual('outdated', rev_impact['readiness'])
+            self.assertTrue(rev_impact['affectedPages'])
+            self.assertTrue(rev_impact['unaffectedPages'])
 
     def test_blueprint_diff_positive_evolution_has_no_regression(self):
         m, _ = load_example('community')

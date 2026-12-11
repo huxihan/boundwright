@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,8 +13,9 @@ sys.path.insert(0, str(ROOT / 'assets/understanding-model/scripts'))
 from model_common import ModelError, digest  # noqa: E402
 from expression_readiness import evaluate, request_for  # noqa: E402
 from expression_package import generate  # noqa: E402
-from expression_check import validate, verify  # noqa: E402
+from expression_check import check_offline_html, validate, verify  # noqa: E402
 from expression_store import save, load  # noqa: E402
+import expression_visuals  # noqa: E402
 from statechart_checker import build_ir  # noqa: E402
 from governance_planner import decision_for  # noqa: E402
 from test_readiness import load_example, default_config  # noqa: E402
@@ -238,6 +240,78 @@ class PackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ModelError, '摘要改变'):
                 save(root, directory, files, 1)
             self.assertTrue(edited.read_bytes().endswith(b'<!-- user note -->\n'))
+
+    def test_check_offline_html_allows_js_url_and_blocks_remote_css_urls(self):
+        # JS 中的 new URL("https://...") 与脚本内字符串不应被 CSS url(...) 规则误判
+        safe_html = (
+            '<!doctype html><html><head><style>'
+            'body { background: url(data:image/svg+xml;base64,AAAA); color: #111; }'
+            '</style></head><body>'
+            '<div style="color: #222; background: none">ok</div>'
+            '<script>'
+            'const base = new URL("https://github.com/cfworker");'
+            'const fakeCss = "<style>body{background:url(https://cdn.example.com/a.png)}</style>";'
+            '</script></body></html>'
+        )
+        errs = []
+        check_offline_html(safe_html, 'inspector.html', errs)
+        self.assertEqual([], errs, errs)
+
+        # <style> 块与内联 style= 属性中的远程资源仍必须拦截
+        for label, bad_html in (
+            ('style-url-https', '<style>body{background:url("https://cdn.example.com/bg.png")}</style>'),
+            ('style-import-url', '<style>@import url("https://fonts.googleapis.com/css2?family=Inter");</style>'),
+            ('style-import-str', '<style>@import "https://fonts.googleapis.com/css2?family=Inter";</style>'),
+            ('inline-style-dq', '<div style="background-image: url(https://cdn.example.com/a.png)"></div>'),
+            ('inline-style-sq', "<div style='background: url(//cdn.example.com/font.woff2)'></div>"),
+        ):
+            bad_errs = []
+            check_offline_html(f'<!doctype html><html><body>{bad_html}</body></html>', 'inspector.html', bad_errs)
+            self.assertTrue(
+                any('禁止加载远程样式或字体' in e for e in bad_errs),
+                f'{label} 未被拦截: {bad_errs}',
+            )
+
+        net_errs = []
+        check_offline_html('<!doctype html><html><body><script>fetch("/api")</script></body></html>', 'inspector.html', net_errs)
+        self.assertTrue(any('禁止发起运行时网络请求' in e for e in net_errs), net_errs)
+
+    def test_save_rejects_forged_package_while_load_accepts_previous_template_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            directory = root / 'blueprint'
+            legacy_tpl = root / 'legacy-inspector-template.html'
+            legacy_tpl.write_text(
+                expression_visuals.TEMPLATE_PATH.read_text(encoding='utf-8') + '\n<!-- legacy-template-v0.9 -->\n',
+                encoding='utf-8',
+            )
+
+            # 1) 在旧版模板下生成并原子提交历史快照
+            with mock.patch.object(expression_visuals, 'TEMPLATE_PATH', legacy_tpl):
+                _, legacy_files = build_community_package()
+                save(root, directory, legacy_files, 0)
+
+            # 2) 退出旧模板上下文（模拟工具升级）：load() 仍可无阻断加载历史快照，且验证自包含完整性
+            loaded, manifest = load(root, directory)
+            self.assertEqual(1, manifest['revision'])
+            self.assertEqual(legacy_files, loaded)
+            self.assertEqual([], validate(legacy_files, check_regeneration=False))
+            self.assertTrue(any('不一致' in e for e in validate(legacy_files)))
+
+            # 3) save() 仍严格要求与当前生成器逐字节一致，拒绝写盘伪造/过期产物包
+            with self.assertRaisesRegex(ModelError, '不一致'):
+                save(root, directory, legacy_files, 1)
+
+            forged = copy.deepcopy(legacy_files)
+            forged['index.md'] += b'\n<!-- forged-in-memory -->\n'
+            with self.assertRaisesRegex(ModelError, '不一致'):
+                save(root, directory, forged, 1)
+
+            # 4) 磁盘手改快照文件仍被 load() 的 commit.json SHA-256 验真拦截
+            tampered = directory / 'snapshots/snapshot-00000001/index.md'
+            tampered.write_bytes(tampered.read_bytes() + b'\n<!-- manual-disk-edit -->\n')
+            with self.assertRaisesRegex(ModelError, '摘要改变'):
+                load(root, directory)
 
     def test_optional_peers_additive_projection_and_byte_identical_default(self):
         m, _ = load_example('community')
